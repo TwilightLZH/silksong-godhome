@@ -418,6 +418,17 @@ internal static class Hk1Lobby
                     fsms++;
                 }
             }
+            // 前作的伤害组件读成丝之歌的 DamageEnemies 后，前作数据里没有的事件名是 null（丝之歌自己的是空串）。
+            // 丝之歌只跳过空串，null 照样发出去，PlayMaker 查事件时抛 ArgumentNullException：前厅湖的 Splash Surface
+            // 每次有东西落进湖里报二十多条。补成空串，和丝之歌的默认一样。
+            foreach (DamageEnemies de in r.GetComponentsInChildren<DamageEnemies>(true))
+            {
+                de.contactFSMEvent ??= "";
+                de.damageFSMEvent ??= "";
+                de.dealtDamageFSMEvent ??= "";
+                de.targetRecordedFSMEvent ??= "";
+                de.deathEvent ??= "";
+            }
         }
         return (triggers, debug, fsms);
     }
@@ -631,6 +642,15 @@ internal static class Hk1Lobby
                 {
                     // 水花和进出水事件仍由前作控制，回复由 Hk1HotSpring 计时。
                     spring.Enabled = false;
+                    changed = true;
+                }
+                else if (pm.FsmName == Hk1SpringSurface.LakeName && pm.name == Hk1SpringSurface.LakeName
+                    && st.Name is "Splash In Norm" or "Splash In Big" && a is HutongGames.PlayMaker.Actions.SetPosition lakeLift && lakeLift.Enabled)
+                {
+                    // 前厅的湖一进水就把主角放到前作小骑士浮着的高度（湖面 +1.53），之后靠前作主角自己的浮水 FSM 托着。
+                    // 大黄蜂没有那个 FSM：放上去就沉到湖底，被水盖住（玩家反馈“大黄蜂不会浮起来”）。现在由丝之歌的水面
+                    // （Hk1SpringSurface）托着她，这一步停用，免得把她抬到前作小骑士的高度、悬在水面上。水花照旧。
+                    lakeLift.Enabled = false;
                     changed = true;
                 }
                 else if (a != null && a.GetType().Name == "CallMethodProper" && MethodNameOf(a) == "CanTalk")

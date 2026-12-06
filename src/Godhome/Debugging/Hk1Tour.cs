@@ -414,6 +414,8 @@ internal static class Hk1Tour
             MeshRenderer? bpr = bp != null ? bp.GetComponent<MeshRenderer>() : null;
             Check(bpr == null || bpr.sortingOrder == short.MinValue, $"模糊背景板排在最底下 / blur plane sorted to the bottom: {(bpr != null ? bpr.sortingOrder.ToString() : "-")}");
             yield return Shot("atrium-arrive");
+            // 前厅的温泉：大黄蜂要浮在水面上（玩家反馈“大黄蜂不会浮起来”）。
+            yield return SpringFloatCheck.Run("前厅 / atrium", "atrium", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
 
             // 1. 门。
             List<BossSequenceDoor> doors = Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
@@ -937,6 +939,7 @@ internal static class Hk1Tour
                 if (Scene() == Hk1Lobby.Roof)
                 {
                     yield return Shot("roof-arrive");
+                    yield return SpringFloatCheck.Run("屋顶 / roof", "roof", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
                     BossSequenceDoor? fifth = Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(d => Hk1Doors.DefOf(d) != null);
                     Check(fifth != null && Hk1Doors.DefOf(fifth)!.Id == "p5", $"第五扇门 / fifth door: {fifth?.name ?? "-"}");
                     if (fifth != null)
@@ -1052,10 +1055,16 @@ internal static class Hk1Tour
                 Collider2D? heroCol = h.GetComponent<Collider2D>();
                 float half = heroCol != null ? heroCol.bounds.extents.y : 1f;
                 Sanctum.StandAt(h, bb.center.x, bb.min.y - 1.5f - 2f * half);
+                // 当成按住跳键：没按跳键时游戏每帧把往上的速度减半（HeroController.JumpReleased，上一次跳跃留下的 jumped_steps 够了就减），
+                // 减半前走了几个物理帧看帧率，以前只升 1.0～1.4 格，时过时不过（差 0.1 碰不到出口）。SetDoFullJump 落地时游戏自己清掉。
+                h.SetDoFullJump();
                 if (h.Body != null)
                 {
                     h.Body.linearVelocity = new Vector2(0f, 20f);
                 }
+                // 诊断：逐个物理帧记速度和主角状态、撞到什么，再碰不到出口时看是谁把往上的速度削掉的。
+                var jumpTrace = h.gameObject.AddComponent<JumpTrace>();
+                jumpTrace.Above(bb);
                 Log($"从出口下沿往上跳 / jumping up into top2 from below: {Where()}，能操作 / input {h.acceptingInput}，过场移动 / cutscene movement {h.cState.isInCutsceneMovement}，后坐 / recoiling {h.cState.recoiling}，缚丝 / binding {h.cState.isBinding}"
                     + $"；主角碰撞体 / hero collider {(heroCol != null ? $"{heroCol.name} layer {heroCol.gameObject.layer}，和出口那层碰不碰 / collides with layer {up.gameObject.layer} {!Physics2D.GetIgnoreLayerCollision(heroCol.gameObject.layer, up.gameObject.layer)}" : "-")}"
                     + $"；出口 / gate gm {(Traverse.Create(up).Field("gm").GetValue() != null ? "有 / set" : "没有 / null")}，activated {Traverse.Create(up).Field("activated").GetValue()}");
@@ -1077,6 +1086,11 @@ internal static class Hk1Tour
                     yield return null;
                 }
                 bool went = GameManager.instance.IsInSceneTransition || Scene() == Hk1Lobby.Roof;
+                if (jumpTrace != null)
+                {
+                    Log("往上跳的过程 / jump trace（每个物理帧 / per physics step）:" + jumpTrace.Text);
+                    Object.Destroy(jumpTrace);
+                }
                 Check(went, $"往上跳进 top2 切场景 / jumping into top2 starts the scene change: 切了 / transitioning {went}，最高 / highest y {highest:0.0}，碰撞体顶 / collider top {top:0.0}（出口下沿 / exit bottom {bb.min.y:0.0}），"
                     + $"碰到出口 / overlapped the gate {touched}，出口收到的调用 / gate trigger calls {TopGateTrace.Calls}，{Where()}");
                 if (!went)
@@ -1338,5 +1352,75 @@ internal static class TopGateTrace
             + $"gm {(Traverse.Create(__instance).Field("gm").GetValue() != null ? "有 / set" : "没有 / null")}，状态 / state {gm?.GameState}，被挡 / blocked {TransitionPoint.IsTransitionBlocked}，"
             + $"后坐 / recoiling {h?.cState.recoiling}，过场移动 / cutscene {h?.cState.isInCutsceneMovement}，缚丝 / binding {h?.cState.isBinding}，"
             + $"目的地 / target {__instance.targetScene}@{__instance.entryPoint}");
+    }
+}
+
+/// <summary>[调试] 前作巡视往上跳进 top2 时挂在主角身上，逐个物理帧记位置、速度和主角状态（前 25 帧）。</summary>
+internal sealed class JumpTrace : MonoBehaviour
+{
+    internal readonly StringBuilder Text = new();
+    private HeroController? hero;
+    private Rigidbody2D? body;
+    private int steps;
+
+    private void Awake()
+    {
+        hero = GetComponent<HeroController>();
+        body = GetComponent<Rigidbody2D>();
+    }
+
+    private int hits;
+
+    // 头顶上方出口下沿以下的实心碰撞体（不算触发区），起跳时记一次。
+    internal void Above(Bounds exit)
+    {
+        Collider2D? self = GetComponent<Collider2D>();
+        if (self == null)
+        {
+            return;
+        }
+        Bounds b = self.bounds;
+        Collider2D[] found = Physics2D.OverlapAreaAll(new Vector2(b.min.x, b.max.y), new Vector2(b.max.x, exit.max.y));
+        Text.Append(" 头顶 / overhead:");
+        foreach (Collider2D c in found)
+        {
+            if (c == self || c.isTrigger)
+            {
+                continue;
+            }
+            Text.Append($" [{Describe(c)}]");
+        }
+    }
+
+    private static string Describe(Collider2D c)
+    {
+        string path = c.name;
+        for (Transform? p = c.transform.parent; p != null; p = p.parent)
+        {
+            path = p.name + "/" + path;
+        }
+        return $"{path} layer {c.gameObject.layer} {c.GetType().Name} ({c.bounds.min.x:0.00}, {c.bounds.min.y:0.00})~({c.bounds.max.x:0.00}, {c.bounds.max.y:0.00}) {c.gameObject.scene.name}";
+    }
+
+    private void OnCollisionEnter2D(Collision2D c)
+    {
+        if (hits++ >= 6)
+        {
+            return;
+        }
+        ContactPoint2D? p = c.contactCount > 0 ? c.GetContact(0) : null;
+        Text.Append($" #{steps} 碰到 / hit [{Describe(c.collider)}] 点 / at {(p.HasValue ? $"({p.Value.point.x:0.00}, {p.Value.point.y:0.00}) 法线 / normal ({p.Value.normal.x:0.00}, {p.Value.normal.y:0.00})" : "-")}");
+    }
+
+    private void FixedUpdate()
+    {
+        if (steps++ >= 25 || hero == null || body == null)
+        {
+            return;
+        }
+        HeroControllerStates s = hero.cState;
+        Text.Append($" #{steps} y{transform.position.y:0.00}/rb{body.position.y:0.00} v{body.linearVelocity.y:0.0} g{body.gravityScale:0.##} {hero.hero_state}"
+            + $"{(s.jumping ? " jumping" : "")}{(s.falling ? " falling" : "")}{(s.onGround ? " onGround" : "")}{(s.recoiling ? " recoiling" : "")}"
+            + $"{(s.mantleRecovery ? " mantle" : "")}{(s.swimming ? " swimming" : "")}{(hero.controlReqlinquished ? " relinquished" : "")}{(s.transitioning ? " transitioning" : "")}");
     }
 }

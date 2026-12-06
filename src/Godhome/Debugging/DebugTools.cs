@@ -2095,6 +2095,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 yield return Shots.Capture(shot + "-0-rest.jpg", row.Shots);
                 if (hk1 && GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa)
                 {
+                    yield return SpringFloatCheck.Run("温泉休息点 / spa rest stop", "spa", Check, n => Shots.Capture(shot + "-0-" + n + ".jpg", row.Shots));
                     yield return SpaBenchTest(shot, row.Shots);
                 }
                 // 像玩家在长椅上那样换个纹章（第一次休息点换一次），看之后每一场都还是它。

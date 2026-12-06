@@ -3,12 +3,16 @@ using UnityEngine;
 
 namespace Godhome;
 
-/// <summary>前作神居三处温泉共用原场景的水域。进水后逐格回复，离水重新计时。</summary>
+/// <summary>
+/// 前作神居三处温泉共用原场景的水域。进水后逐格回复，离水重新计时。
+/// 每处温泉另有一块丝之歌的水面（Hk1SpringSurface），大黄蜂浮在上面。
+/// </summary>
 internal sealed class Hk1HotSpring : MonoBehaviour
 {
     private const float HealthDelay = 1.25f;
     private const float HealthInterval = 1f;
     private BoxCollider2D water = null!;
+    private Hk1SpringSurface? surface;
     private Collider2D? body;
     private bool restStop;
     private float healthRemaining = HealthDelay;
@@ -33,9 +37,26 @@ internal sealed class Hk1HotSpring : MonoBehaviour
         var spring = region.AddComponent<Hk1HotSpring>();
         spring.water = water;
         spring.restStop = region.scene.name == Hk1Lobby.Spa;
+        spring.surface = Hk1SpringSurface.Attach(region, water, roots);
     }
 
-    private void OnDisable() => ResetTimers();
+    // 水面跟着前作的温泉区域开关。
+    private void OnEnable()
+    {
+        if (surface != null)
+        {
+            surface.gameObject.SetActive(true);
+        }
+    }
+
+    private void OnDisable()
+    {
+        ResetTimers();
+        if (surface != null)
+        {
+            surface.gameObject.SetActive(false);
+        }
+    }
 
     private void ResetTimers()
     {
@@ -66,6 +87,7 @@ internal sealed class Hk1HotSpring : MonoBehaviour
         {
             body = hero.GetComponent<Collider2D>();
         }
+        // 回复只算前作温泉自己的水域（前厅的水面连着整片湖，湖里别处不回复）；大黄蜂浮着时身体照样伸进这块水域。
         if (body == null || !body.enabled || !water.Distance(body).isOverlapped)
         {
             ResetTimers();

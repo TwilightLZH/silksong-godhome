@@ -2,6 +2,18 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.12.9 (2026-12-06)
+
+Hornet floats in the hot springs. Saves need no changes; pantheon records carry over.
+
+- **Hornet floats in the hot springs** (Hollow Knight Godhome: the atrium, the roof and the pantheon rest stop). The springs only had Hollow Knight's own splashes and healing and no Silksong water surface, so Hornet stood on the bottom, under the water. In the atrium, the lake around the spring also lifted her to the Knight's floating height, and she then sank to the bottom of the lake. Each spring now has a Silksong water surface at its waterline; in the atrium it covers the whole lake. Hornet floats with Silksong's hot-spring animations, can swim and jump out, and still heals while floating. Healing still counts only the spring itself, not the rest of the lake.
+- **The atrium lake no longer floods the log with errors.** Anything falling into it used to log more than twenty errors each time.
+
+前作温泉里大黄蜂能浮起来了。存档不用动，万神殿纪录照常保留。
+
+- **大黄蜂浮在温泉水面上**（前作神居：前厅、屋顶和万神殿的温泉休息点）。前作温泉只有前作自己的水花和回复，没有丝之歌的水面，大黄蜂就站在池底，被水盖住。前厅温泉外面那片湖还会把她抬到小骑士浮着的高度，接着她就沉到湖底。现在每处温泉都有一块丝之歌的水面，上沿就是温泉的水面，前厅连整片湖一起铺。大黄蜂用本作温泉的漂浮动画浮着，能游、能跳出来，漂着照样回血。回血范围不变，只算温泉本身，湖里别处不回。
+- **前厅的湖不再刷错误日志。** 以前每次有东西落进湖里，日志里都会报二十多条错误。
+
 ## 0.12.8 (2026-12-05)
 
 Hornet is no longer dimmed in the Hall of Gods, contributed by Nanagokyuu (PR #6). Saves need no changes; pantheon records carry over.
