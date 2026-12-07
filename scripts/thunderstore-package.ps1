@@ -37,7 +37,7 @@ function TomlValue([string]$key) {
 $Namespace = TomlValue 'namespace'
 $Name = TomlValue 'name'
 $Website = TomlValue 'websiteUrl'
-$depBlock = [regex]::Match($toml, '(?ms)^\[package\.dependencies\]\s*$(.*?)^\[')
+$depBlock = [regex]::Match($toml, '(?ms)^\[package\.dependencies\]\s*$(.*?)(?=^\[|\z)')
 if (-not $depBlock.Success) { throw 'thunderstore.toml: [package.dependencies] missing' }
 $wantDeps = @([regex]::Matches($depBlock.Groups[1].Value, '(?m)^\s*([A-Za-z0-9_]+-[A-Za-z0-9_]+)\s*=\s*"(\d+\.\d+\.\d+)"') | ForEach-Object { $_.Groups[1].Value + '-' + $_.Groups[2].Value } | Sort-Object)
 "package: $Namespace-$Name $Version"
@@ -79,7 +79,7 @@ try {
     if (Test-Path $changelog) {
         Copy-Item $changelog (Join-Path (Join-Path $ts 'temp') 'CHANGELOG.md')
         $cl = [IO.File]::ReadAllText($changelog, [Text.Encoding]::UTF8)
-        Check ($cl -match ('(?m)^##\s+\[?v?' + [regex]::Escape($Version) + '\b')) "CHANGELOG.md has a section for $Version"
+        Check ($cl -match ('(?m)^##\s+\[?v?' + [regex]::Escape($Version) + '(?![0-9A-Za-z.\-+])')) "CHANGELOG.md has a section for $Version"
     }
     foreach ($f in 'thunderstore.toml', 'icon.png', 'README.md') { Copy-Item (Join-Path $tsDir $f) (Join-Path $ts $f) }
 

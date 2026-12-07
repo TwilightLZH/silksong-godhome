@@ -12,12 +12,30 @@ import sys
 
 import UnityPy
 from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
+
+COMPOUND_LANGS = ("ZH_TW", "ZH_CN", "PT_BR", "ES_LA", "FR_CA")
+
+
+def extract_lang(name: str) -> str:
+    for prefix in COMPOUND_LANGS:
+        if name.startswith(prefix + "_"):
+            return prefix
+    return name.split("_", 1)[0]
+
+
+def decrypt_sheet(script: str, key: bytes) -> str:
+    raw = AES.new(key, AES.MODE_ECB).decrypt(base64.b64decode(script.strip()))
+    return unpad(raw, AES.block_size).decode("utf-8")
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     src, out, keyfile = sys.argv[1], sys.argv[2], sys.argv[3]
     langs = set(sys.argv[4:]) or {"EN", "ZH"}
-    key = open(keyfile, encoding="utf-8").read().strip().encode("utf-8")
+    with open(keyfile, encoding="utf-8") as kf:
+        key = kf.read().strip().encode("utf-8")
     os.makedirs(out, exist_ok=True)
     env = UnityPy.load(src)
     count = 0
@@ -26,14 +44,13 @@ def main():
             continue
         data = obj.read()
         name = data.m_Name
-        if name.split("_", 1)[0] not in langs:
+        if extract_lang(name) not in langs:
             continue
         script = data.m_Script
         if isinstance(script, bytes):
             script = script.decode("utf-8", "replace")
         try:
-            raw = AES.new(key, AES.MODE_ECB).decrypt(base64.b64decode(script.strip()))
-            txt = raw[: -raw[-1]].decode("utf-8")
+            txt = decrypt_sheet(script, key)
         except Exception as e:
             print(f"[Godhome] plain or failed ({e}): {name}")
             txt = script

@@ -11,6 +11,9 @@ import os
 import re
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 DATA, OUT = sys.argv[1], sys.argv[2]
 PATS = [b"door_dreamEnter", b"Dream Enter Next Scene", b"Boss Scene Controller", b"GG_Arena", b"Godseeker",
         b"BossChallengeUI", b"BossDoorChallengeUI", b"BossSceneController", b"BossStatue", b"GG_Workshop",

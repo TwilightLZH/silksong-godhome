@@ -8,17 +8,22 @@ $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 $__home = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $__sep = [IO.Path]::PathSeparator
-$env:PATH = "$(Join-Path $__home '.dotnet/tools')$__sep$env:PATH"
-$__defaultGame = if ($IsMacOS) {
+$__tools = Join-Path $__home '.dotnet/tools'
+if (($env:PATH -split [regex]::Escape([string]$__sep)) -notcontains $__tools) {
+  $env:PATH = "$__tools$__sep$env:PATH"
+}
+$__isMac = (Get-Variable -Name IsMacOS -ValueOnly -ErrorAction SilentlyContinue) -eq $true
+$__isLinux = (Get-Variable -Name IsLinux -ValueOnly -ErrorAction SilentlyContinue) -eq $true
+$__defaultGame = if ($__isMac) {
   Join-Path $__home 'Library/Application Support/Steam/steamapps/common/Hollow Knight Silksong'
-} elseif ($IsLinux) {
+} elseif ($__isLinux) {
   Join-Path $__home '.local/share/Steam/steamapps/common/Hollow Knight Silksong'
 } else {
   'C:\Program Files (x86)\Steam\steamapps\common\Hollow Knight Silksong'
 }
-$__defaultSaves = if ($IsMacOS) {
+$__defaultSaves = if ($__isMac) {
   Join-Path $__home 'Library/Application Support/unity.Team-Cherry.Silksong'
-} elseif ($IsLinux) {
+} elseif ($__isLinux) {
   Join-Path $__home '.config/unity3d/Team Cherry/Hollow Knight Silksong'
 } else {
   Join-Path $__home 'AppData\LocalLow\Team Cherry\Hollow Knight Silksong'
@@ -27,6 +32,7 @@ $Godhome = @{
   Root        = Split-Path -Parent $PSScriptRoot
   Game        = $(if ($env:SILKSONG_DIR) { $env:SILKSONG_DIR } else { $__defaultGame })
   Saves       = $__defaultSaves
+  # 以下两项仅供可选的 env.local.ps1 覆盖镜像源使用
   NuGetMirror = ''
   PyPIMirror  = ''
 }
@@ -34,15 +40,15 @@ $__godhomeLocal = Join-Path $PSScriptRoot 'env.local.ps1'
 if (Test-Path $__godhomeLocal) {
   . $__godhomeLocal
 }
-Remove-Variable __home, __sep, __defaultGame, __defaultSaves, __godhomeLocal
 # 由游戏目录推出来的（env.local.ps1 改了 Game 也跟着变）。
-if ($IsMacOS) {
+if ($__isMac) {
   $Godhome.Managed = Join-Path $Godhome.Game 'Hollow Knight Silksong.app/Contents/Resources/Data/Managed'
   $Godhome.Bundles = Join-Path $Godhome.Game 'Hollow Knight Silksong.app/Contents/Resources/Data/StreamingAssets/aa/StandaloneOSX'
-} elseif ($IsLinux) {
+} elseif ($__isLinux) {
   $Godhome.Managed = Join-Path $Godhome.Game 'Hollow Knight Silksong_Data/Managed'
   $Godhome.Bundles = Join-Path $Godhome.Game 'Hollow Knight Silksong_Data/StreamingAssets/aa/StandaloneLinux64'
 } else {
   $Godhome.Managed = Join-Path $Godhome.Game 'Hollow Knight Silksong_Data\Managed'
-  $Godhome.Bundles = Join-Path $Godhome.Game 'Hollow Knight Silksong_Data\StreamingAssets\aa\StandaloneWindows64'
+  $Godhome.Bundles = Join-Path $Godhome.Game 'Hollow Knight Silksong_Data\StreamingAssets/aa/StandaloneWindows64'
 }
+Remove-Variable __home, __sep, __tools, __isMac, __isLinux, __defaultGame, __defaultSaves, __godhomeLocal

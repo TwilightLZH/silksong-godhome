@@ -21,7 +21,12 @@ __pycache__/
 .idea/
 # 归档的插件构建（第一版 0.2.11 等）
 builds/
+thunderstore-out/
+# 本机生成的依赖安装清单
+docs/*-install-manifest.txt
 # 临时调试脚本
 scratch/
 # 本机的路径（见 scripts/env.ps1）
 scripts/env.local.ps1
+# 系统垃圾文件
+.DS_Store

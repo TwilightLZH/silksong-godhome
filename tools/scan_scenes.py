@@ -183,25 +183,34 @@ def load_done(out):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     sdir, monos, names_path, out = sys.argv[1:5]
     only = sys.argv[5:]
-    names = json.load(open(names_path, encoding="utf-8"))
+    with open(names_path, encoding="utf-8") as nf:
+        names = json.load(nf)
     flags, titles = set(names["flags"]), set(names["titles"])
     files = only or sorted(f for f in os.listdir(sdir) if f.endswith(".bundle"))
     done = load_done(out)
     t0 = time.time()
+    errors = 0
     with open(out, "a", encoding="utf-8") as f:
         for i, fn in enumerate(files):
-            if fn in done:
+            bundle = os.path.basename(fn)
+            if bundle in done:
                 continue
+            path = fn if os.path.isfile(fn) else os.path.join(sdir, fn)
             try:
-                res = scan(os.path.join(sdir, fn), flags, titles)
+                res = scan(path, flags, titles)
             except Exception as e:
+                errors += 1
                 res = {"error": repr(e), "trace": traceback.format_exc()[-800:]}
-            res["bundle"] = fn
+            res["bundle"] = bundle
             f.write(json.dumps(res, ensure_ascii=False) + "\n")
             f.flush()
-            print(f"[Godhome] {i + 1}/{len(files)} {fn} {time.time() - t0:.0f}s", flush=True)
+            print(f"[Godhome] {i + 1}/{len(files)} {bundle} {time.time() - t0:.0f}s", flush=True)
+    if errors:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

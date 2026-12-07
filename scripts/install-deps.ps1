@@ -1,8 +1,9 @@
-﻿# [Godhome] 把运行时依赖插件（DataManager、I18N）从 NuGet 缓存复制到 BepInEx\plugins。
-# 只往 BepInEx\plugins 放 dll，不碰游戏原文件。游戏运行时拒绝执行。
-# 两个包都由 src\Godhome 的 dotnet restore 下载（DataManager 是包引用，I18N 是 PackageDownload）。
+﻿# [Godhome] 开发便捷脚本：把运行时依赖插件（DataManager、I18N）的托管 DLL 从 NuGet 缓存复制到 BepInEx/plugins。
+# 注意：NuGet 包不含 Thunderstore 包里的 manifest.json 与 DataManager 的 languages/*.json；
+# 玩家装模组及发布验收请使用 packaging/install.ps1 或 packaging/install.sh（直接安装完整的 Thunderstore 包）。
+# 只往 BepInEx/plugins 放 dll，不碰游戏原文件。游戏运行时拒绝执行。
+# 两个包都由 src/Godhome 的 dotnet restore 下载（DataManager 是包引用，I18N 是 PackageDownload）。
 # 先确认每个来源都在，再开始复制（Codex 审计 0.10.3 F02：不留半装的状态）。
-# 玩家装模组用发布包里的一键安装 install.bat（packaging\install.ps1，从 Thunderstore 下载前置），不用这个。
 param([switch]$WhatIf)
 . (Join-Path $PSScriptRoot 'env.ps1')
 $ErrorActionPreference = 'Stop'

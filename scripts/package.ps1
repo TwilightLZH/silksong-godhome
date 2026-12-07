@@ -92,6 +92,39 @@ try {
         $fs.Dispose()
     }
 
+    # Windows 上 .NET ZipArchive 默认把 VersionMadeBy 高字节写成 0 (MS-DOS)，导致 macOS / Linux unzip 忽略 ExternalAttributes 的 Unix 0755 权限位。
+    # 这里直接定位 ZIP 中央目录（Central Directory），把带 Unix 模式位（高 16 位非 0）条目的 host OS 字节修正为 3 (Unix)。
+    $bytes = [IO.File]::ReadAllBytes($zip)
+    $eocd = -1
+    $minEocd = [Math]::Max(0, $bytes.Length - 65557)
+    for ($pos = $bytes.Length - 22; $pos -ge $minEocd; $pos--) {
+        if ($bytes[$pos] -eq 0x50 -and $bytes[$pos + 1] -eq 0x4B -and $bytes[$pos + 2] -eq 0x05 -and $bytes[$pos + 3] -eq 0x06) {
+            $eocd = $pos; break
+        }
+    }
+    if ($eocd -lt 0) { throw "[Godhome] ZIP 中央目录定位失败 / EOCD not found: $zip" }
+    $entryCount = [BitConverter]::ToUInt16($bytes, $eocd + 10)
+    $cdOffset = [BitConverter]::ToUInt32($bytes, $eocd + 16)
+    $cur = [int]$cdOffset
+    $patchedUnix = 0
+    for ($idx = 0; $idx -lt $entryCount; $idx++) {
+        if ($cur + 46 -gt $bytes.Length -or $bytes[$cur] -ne 0x50 -or $bytes[$cur + 1] -ne 0x4B -or $bytes[$cur + 2] -ne 0x01 -or $bytes[$cur + 3] -ne 0x02) {
+            throw "[Godhome] ZIP 中央目录记录损坏 / invalid CD header at $cur"
+        }
+        $nameLen = [BitConverter]::ToUInt16($bytes, $cur + 28)
+        $extraLen = [BitConverter]::ToUInt16($bytes, $cur + 30)
+        $commentLen = [BitConverter]::ToUInt16($bytes, $cur + 32)
+        $extAttr = [BitConverter]::ToUInt32($bytes, $cur + 38)
+        if (($extAttr -band 0xFFFF0000) -ne 0) {
+            $bytes[$cur + 5] = 3
+            $patchedUnix++
+        }
+        $cur += 46 + $nameLen + $extraLen + $commentLen
+    }
+    if ($patchedUnix -gt 0) {
+        [IO.File]::WriteAllBytes($zip, $bytes)
+    }
+
     "zip: $zip"
     "version: $ver  commit: $commit$(if ($dirty) { '（工作区有未提交的改动 / dirty）' })"
     "sha256: " + (Get-FileHash $zip -Algorithm SHA256).Hash
