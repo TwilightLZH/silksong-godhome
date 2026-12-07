@@ -16,14 +16,15 @@
 不碰存档，不改游戏原文件，不改配置文件。游戏开着时它不会装。
 游戏不是 Steam 版、装在别处的：在这个文件夹里打开 PowerShell，运行
   powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "游戏文件夹"
-macOS 用户：在终端进入解压后的文件夹，运行
+macOS / Linux（含 SteamOS）用户：在终端进入解压后的文件夹，运行
   bash install.sh
-  （装在别处的加 --game-dir "游戏文件夹"；卸载用 bash install.sh --uninstall）。
-  安装后会同时清除新装文件的隔离标记。用 Steam 启动时，在游戏属性 → 启动选项填：
-  - Intel Mac：./run_bepinex.sh %command%
+  （装在别处的加 --game-dir "游戏文件夹"；强制装 UnitySceneRepacker 加 --with-repacker；卸载用 bash install.sh --uninstall）。
+  macOS 上安装后会同时清除新装文件的隔离标记。用 Steam 启动时，在游戏属性 → 启动选项填：
+  - Intel Mac / Linux 原生版：./run_bepinex.sh %command%
   - Apple Silicon（M 系列）：arch -x86_64 ./run_bepinex.sh %command%
-    （当前 BepInExPack_Silksong 的 libdoorstop.dylib 仅支持 x86_64，需通过 Rosetta 2 运行，也可在访达对 Hollow Knight Silksong.app 勾选“使用 Rosetta 打开”）。
-用 r2modman 等模组管理器的：不要用 install.bat / install.sh，见下面“手动安装”。
+    （当前 BepInExPack_Silksong 的 libdoorstop.dylib 仅支持 x86_64，必须通过上面的 arch -x86_64 命令经 Rosetta 2 运行，不能省略）。
+  - Linux 若在 Steam 中强制使用 Proton 跑 Windows 版，请改用 Windows 安装方式并设置 WINEDLLOVERRIDES="winhttp=n,b" %command%。
+用 r2modman / Gale 等模组管理器的：请直接在管理器里从 Thunderstore 搜索安装 passionsugar-Godhome（不要再用 install.bat / install.sh 重复安装，避免两份 Godhome.dll 冲突）。
 
 【需要】
 - 正版《空洞骑士：丝之歌》（测试用的游戏版本 1.0.30000）
@@ -38,11 +39,11 @@ macOS 用户：在终端进入解压后的文件夹，运行
 前作的场景在运行时从你本机的游戏文件里读取。没装前作或者不想用，就用丝之歌素材搭的圣所（配置里 Hk1Godhome = false）。
 
 【手动安装】
-先装好 BepInEx 5 和上面两个前置插件，再把压缩包里的 BepInEx 文件夹合并到游戏目录（Windows 和 Hollow Knight Silksong.exe 同层，macOS 和 Hollow Knight Silksong.app 同层）。
-自己装前置插件时，每个包在 BepInEx\plugins 里建一个文件夹，把包里最外层的 dll（macOS 上 UnitySceneRepacker 还需连同 libunityscenerepacker.dylib）和 plugins 文件夹里的东西都放进去
-（例如 DataManager：Silksong.DataManager.dll 和 languages 文件夹放在一起）。
+先装好 BepInEx 5 和上面两个前置插件，再把压缩包里的 BepInEx 文件夹合并到游戏目录（Windows 和 Hollow Knight Silksong.exe 同层，macOS 和 Hollow Knight Silksong.app 同层，Linux 和 Hollow Knight Silksong 同层）。
+自己装前置插件时，每个包在 BepInEx\plugins 里建一个文件夹，把包里最外层的 dll、manifest.json（macOS 上 UnitySceneRepacker 还需 libunityscenerepacker.dylib，Linux 上还需 libunityscenerepacker.so）和 plugins 文件夹里的东西都放进去
+（例如 DataManager：Silksong.DataManager.dll、manifest.json 和 languages 文件夹放在一起）。
 装好以后是：BepInEx\plugins\Godhome\Godhome.dll（旁边有 data、languages、music 三个文件夹）。
-用 r2modman 等管理器的：先在管理器里装好前置，再把 BepInEx\plugins\Godhome 整个文件夹放进那个配置的 BepInEx\plugins。
+用 r2modman / Gale 等管理器的：推荐直接在管理器中搜索安装 passionsugar-Godhome；如手动导入本压缩包，请在管理器装好前置后仅保留一份 Godhome 文件夹，切勿与管理器里的版本并存。
 
 【开始玩】
 主菜单 → 选一个空的存档槽 → “模式选择”里选「织忆圣所」。
@@ -57,7 +58,7 @@ macOS 用户：在终端进入解压后的文件夹，运行
 前置插件和 BepInEx 留着（别的模组可能也在用）。神居存档还在原来的存档槽里，不要了可以在游戏里删掉。
 
 【说明】
-- 压缩包里不含任何游戏文件。一键安装只从 thunderstore.io 下载上面列出的前置，并核对包名和版本。
+- 压缩包里不含任何游戏文件。一键安装只从 thunderstore.io 下载上面列出的前置，并核对 SHA-256 校验和、包名与版本。
 - 调试功能默认关闭，不用管配置文件里 [Debug] 那一段。
 - 还没手动实测的：几位 Boss 的入场点离 Boss 很近（进场时可能马上被撞到）；寡妇要按特殊挑战才开打。
 - 出问题时请在上面的 GitHub 地址提 issue，附上 BepInEx\LogOutput.log。
@@ -82,14 +83,15 @@ One-click install (recommended)
 It never touches your saves, the game's own files or config files, and refuses while the game runs.
 Game installed somewhere else / not on Steam: open PowerShell in this folder and run
   powershell -ExecutionPolicy Bypass -File install.ps1 -GameDir "<game folder>"
-On macOS: open Terminal in the extracted folder and run
+On macOS / Linux (including SteamOS): open Terminal in the extracted folder and run
   bash install.sh
-  (pass --game-dir "<game folder>" if installed elsewhere; uninstall with bash install.sh --uninstall).
-  The script clears macOS quarantine flags on installed files. To launch through Steam, set Launch Options to:
-  - Intel Mac: ./run_bepinex.sh %command%
+  (pass --game-dir "<game folder>" if installed elsewhere; --with-repacker to force UnitySceneRepacker; uninstall with bash install.sh --uninstall).
+  On macOS, the script also clears quarantine flags on installed files. To launch through Steam, set Launch Options to:
+  - Intel Mac / Linux native: ./run_bepinex.sh %command%
   - Apple Silicon (M-series): arch -x86_64 ./run_bepinex.sh %command%
-    (BepInExPack_Silksong's libdoorstop.dylib is x86_64-only, so Rosetta 2 is required; you can also check "Open using Rosetta" on Hollow Knight Silksong.app in Finder).
-Using r2modman or another mod manager: don't use install.bat / install.sh, see "Manual install" below.
+    (BepInExPack_Silksong's libdoorstop.dylib is x86_64-only, so running with arch -x86_64 via Rosetta 2 is required).
+  - Linux running the Windows build via Proton: use the Windows install layout and set WINEDLLOVERRIDES="winhttp=n,b" %command%.
+Using r2modman / Gale or another mod manager: install passionsugar-Godhome directly from Thunderstore in your mod manager (do not also run install.bat / install.sh, to avoid duplicate Godhome.dll copies).
 
 Requirements
 - Hollow Knight: Silksong (tested on game version 1.0.30000)
@@ -109,13 +111,12 @@ the mod builds its own sanctum from Silksong's assets.
 
 Manual install
 Install BepInEx 5 and the two dependencies first, then merge the BepInEx folder from this archive into
-the game folder (next to Hollow Knight Silksong.exe on Windows, or Hollow Knight Silksong.app on macOS). When installing a dependency by hand, give it its
-own folder in BepInEx\plugins and put both the DLLs (and on macOS, libunityscenerepacker.dylib for UnitySceneRepacker) at the top of its package and the contents of its
-plugins folder there (for DataManager: Silksong.DataManager.dll together with the languages folder).
+the game folder (next to Hollow Knight Silksong.exe on Windows, Hollow Knight Silksong.app on macOS, or Hollow Knight Silksong on Linux). When installing a dependency by hand, give it its
+own folder in BepInEx\plugins and put the DLLs, manifest.json (plus libunityscenerepacker.dylib on macOS or libunityscenerepacker.so on Linux for UnitySceneRepacker) from the top of its package together with the contents of its
+plugins folder there (for DataManager: Silksong.DataManager.dll, manifest.json and the languages folder).
 You should end up with
 BepInEx\plugins\Godhome\Godhome.dll (plus the data, languages and music folders).
-With r2modman or another manager: install the dependencies there, then copy the whole
-BepInEx\plugins\Godhome folder into that profile's BepInEx\plugins.
+With r2modman / Gale or another manager: installing passionsugar-Godhome directly from Thunderstore is recommended; if copying manually, make sure only one copy of Godhome.dll exists in the profile.
 
 Play
 Main menu → pick an empty save slot → choose "The Loom of Recollection" in the play mode menu.
@@ -135,7 +136,7 @@ game if you no longer want it.
 
 Notes
 - The archive contains no game files. The installer downloads only the dependencies listed above, from
-  thunderstore.io, and checks each package's name and version.
+  thunderstore.io, and verifies each package's SHA-256 checksum, name and version.
 - Debug features are off by default; ignore the [Debug] section of the config file.
 - Not yet checked by hand: for a few bosses the entry point is very close to the boss; Widow needs
   the special challenge to start.

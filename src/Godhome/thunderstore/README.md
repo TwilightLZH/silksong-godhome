@@ -13,11 +13,14 @@ A boss-revisit and pantheon boss-rush mod for *Hollow Knight: Silksong*. Unoffic
 
 ## Install
 
-Install with a Thunderstore-compatible mod manager (r2modman / Thunderstore Mod Manager); BepInEx, DataManager and I18N are installed as dependencies. Do not also install the GitHub release archive into the same game: use one or the other.
+Install with a Thunderstore-compatible mod manager (r2modman / Gale / Thunderstore Mod Manager); BepInEx, DataManager and I18N are installed as dependencies. Do not also install the GitHub release archive into the same game: use one or the other.
 
-使用 r2modman / Thunderstore Mod Manager 安装，前置（BepInEx、DataManager、I18N）会自动装上。不要再用 GitHub 压缩包往同一个游戏里装一份，二选一。
+- **Optional Hollow Knight's Godhome**: also install `jakobhellermann-UnitySceneRepacker` and have *Hollow Knight* installed on the same machine. Non-Steam installs can be configured via `Experimental.Hk1GameDir` in `BepInEx/config/local.silksong.godhome.cfg`.
+- **macOS (Apple Silicon)**: `BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only; launch via Rosetta 2 (`arch -x86_64 ./run_bepinex.sh %command%`).
 
-想用前作神居场景的，另外装 `jakobhellermann-UnitySceneRepacker`，并在同一台电脑装好《空洞骑士》。
+使用 r2modman / Gale / Thunderstore Mod Manager 安装，前置（BepInEx、DataManager、I18N）会自动装上。不要再用 GitHub 压缩包往同一个游戏里装一份，二选一。
+
+想用前作神居场景的，另外装 `jakobhellermann-UnitySceneRepacker`，并在同一台电脑装好《空洞骑士》（非 Steam 版可在 `BepInEx/config/local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 中手动填写目录）。macOS Apple Silicon 需通过 Rosetta 2 启动（`arch -x86_64 ./run_bepinex.sh %command%`）。
 
 ## Links
 
