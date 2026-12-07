@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 织忆圣所 The Loom of Recollection {VERSION} — macOS / Linux 一键安装 / macOS & Linux one-click installer
+# 织忆圣所 The Loom of Recollection {VERSION} — macOS / Linux（实验性）一键安装 / macOS & Linux (experimental) installer
 #
 # 在终端里运行：bash install.sh。卸载：bash install.sh --uninstall
+# 说明：macOS 已实机验证；Linux / SteamOS 支持目前为实验性实现，尚未在真机测试。
 # 做的事（只做这些）：
 #   1. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找不到会让你粘贴路径；也可以用 --game-dir 指定）。
 #   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（校验 SHA-256，只加当前系统所需文件，不改游戏原文件）。
@@ -12,12 +13,12 @@
 #
 # 参数 / Options:
 #   --game-dir <path>     游戏文件夹（macOS 含 Hollow Knight Silksong.app；Linux 含 Hollow Knight Silksong）
-#   --uninstall           卸载：删 BepInEx/plugins 里所有织忆圣所文件夹及缓存（前置插件和 BepInEx 留着）
+#   --uninstall           卸载：删已知织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他副本单独询问（绝不删 plugins 根目录）
 #   --no-repacker         不装 UnitySceneRepacker
 #   --with-repacker       即使未自动检测到前作也安装 UnitySceneRepacker（适合后续手动填写 Hk1GameDir）
 #   --no-download         不联网：缺什么就停下来告诉你
 #   --package-dir <path>  前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip）
-#   --yes, -y             不问，直接装（删除别处旧版 Godhome.dll 仍需手动确认）
+#   --yes, -y             不问，直接装（删除非标准目录或散落的旧版 Godhome.dll 仍需手动确认）
 #   --help, -h            显示帮助 / show help
 
 set -euo pipefail
@@ -162,7 +163,7 @@ usage() {
 
 选项 / Options:
   --game-dir <path>     指定游戏目录（包含 ${APP_NAME}）/ game folder
-  --uninstall           卸载模组（删 BepInEx/plugins 里所有织忆圣所目录及缓存）/ uninstall mod only
+  --uninstall           卸载模组（删已知织忆圣所目录及缓存；其他副本单独询问）/ uninstall mod only
   --no-repacker         不装 UnitySceneRepacker / skip UnitySceneRepacker
   --with-repacker       强制安装 UnitySceneRepacker / force install UnitySceneRepacker
   --no-download         离线模式，不联网下载 / do not download from Thunderstore
@@ -851,13 +852,37 @@ install_godhome() {
     mkdir -p "$plugins"
 
     # 别的地方还有一份 Godhome.dll（以前手动装在别的文件夹、模组管理器装的）会和这份冲突。
-    local existing_list o odir rel
+    local plugins_abs dst_abs_check existing_list o odir odir_abs rel rel_file
+    local existing_files=()
+    plugins_abs="$(abs_dir "$plugins")"
+    dst_abs_check=''
+    if [ -d "$dst" ]; then
+        dst_abs_check="$(abs_dir "$dst")"
+    fi
     existing_list="$(find_installed "$plugins" 'Godhome.dll')"
     if [ -n "$existing_list" ]; then
         while IFS= read -r o; do
             [ -n "$o" ] || continue
+            existing_files+=("$o")
+        done <<< "$existing_list"
+    fi
+    if [ "${#existing_files[@]}" -gt 0 ]; then
+        for o in "${existing_files[@]}"; do
             odir="$(dirname "$o")"
-            if [ "$odir" = "$dst" ]; then
+            odir_abs="$(abs_dir "$odir")"
+            if [ "$odir" = "$dst" ] || { [ -n "$dst_abs_check" ] && [ "$odir_abs" = "$dst_abs_check" ]; }; then
+                continue
+            fi
+            if [ "$odir_abs" = "$plugins_abs" ]; then
+                rel_file="${o#"$game"/}"
+                warn "BepInEx/plugins 根目录直接放了一份 Godhome.dll（不会删除 plugins 目录）/ loose Godhome.dll in BepInEx/plugins: ${rel_file}"
+                if ask_to_delete "  仅删掉这一个文件（${rel_file}）？两份同时在会冲突 / delete only this file?"; then
+                    rm -f "$o"
+                    ok "删掉了 / removed ${rel_file}"
+                    warn "若 BepInEx/plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx/plugins"
+                else
+                    warn "留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself"
+                fi
                 continue
             fi
             rel="${odir#"$game"/}"
@@ -868,7 +893,7 @@ install_godhome() {
             else
                 warn "留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself"
             fi
-        done <<< "$existing_list"
+        done
     fi
 
     local src_abs dst_abs=''
@@ -931,7 +956,7 @@ print_launch_notes() {
             printf '     %scd "%s" && ./run_bepinex.sh%s\n' "$C_CYAN" "$game" "$C_RESET"
         fi
     else
-        say "Linux / SteamOS 启动说明（非常重要）：" "Linux / SteamOS launch notes (important):"
+        say "Linux / SteamOS（实验性，尚未实机测试）启动说明：" "Linux / SteamOS (experimental, untested) launch notes:"
         say "  1. 用 Steam（Linux 原生版）启动时，右键游戏 → 属性 → 通用 → 启动选项，填：" \
             "  1. In Steam (Linux native build): right click the game → Properties → General → Launch Options, set:"
         printf '     %s./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
@@ -968,49 +993,111 @@ fi
 
 if [ "$UNINSTALL" -eq 1 ]; then
     PLUGINS_DIR="$GAME_DIR/BepInEx/plugins"
-    DEFAULT_DST="$PLUGINS_DIR/Godhome"
     CACHE_DIR="$GAME_DIR/BepInEx/cache/Godhome"
-    TARGETS=()
-    SEEN_T='|'
-    if [ -d "$DEFAULT_DST" ]; then
-        TARGETS+=("$DEFAULT_DST")
-        SEEN_T="${SEEN_T}${DEFAULT_DST}|"
+    AUTO_DIRS=()
+    AUTO_ABS=()
+    for kn in 'Godhome' 'local-Godhome' 'passionsugar-Godhome'; do
+        kd="$PLUGINS_DIR/$kn"
+        if [ -d "$kd" ]; then
+            AUTO_DIRS+=("$kd")
+            AUTO_ABS+=("$(abs_dir "$kd")")
+        fi
+    done
+    LOOSE_FILES=()
+    OTHER_DIRS=()
+    SEEN_OTHER='|'
+    if [ -d "$PLUGINS_DIR" ]; then
+        PLUGINS_ABS="$(abs_dir "$PLUGINS_DIR")"
+        FOUND_GODHOME="$(find_installed "$PLUGINS_DIR" 'Godhome.dll')"
+        if [ -n "$FOUND_GODHOME" ]; then
+            while IFS= read -r gf; do
+                [ -n "$gf" ] || continue
+                gd="$(dirname "$gf")"
+                gd_abs="$(abs_dir "$gd")"
+                in_auto=0
+                if [ "${#AUTO_ABS[@]}" -gt 0 ]; then
+                    for af in "${AUTO_ABS[@]}"; do
+                        if [ "$gd_abs" = "$af" ] || [[ "$gd_abs" == "$af/"* ]]; then
+                            in_auto=1
+                            break
+                        fi
+                    done
+                fi
+                if [ "$in_auto" -eq 1 ]; then
+                    continue
+                fi
+                if [ "$gd_abs" = "$PLUGINS_ABS" ]; then
+                    LOOSE_FILES+=("$gf")
+                elif [[ "$SEEN_OTHER" != *"|$gd_abs|"* ]]; then
+                    OTHER_DIRS+=("$gd")
+                    SEEN_OTHER="${SEEN_OTHER}${gd_abs}|"
+                fi
+            done <<< "$FOUND_GODHOME"
+        fi
     fi
-    FOUND_GODHOME="$(find_installed "$PLUGINS_DIR" 'Godhome.dll')"
-    if [ -n "$FOUND_GODHOME" ]; then
-        while IFS= read -r gf; do
-            [ -n "$gf" ] || continue
-            gd="$(dirname "$gf")"
-            if [[ "$SEEN_T" != *"|$gd|"* ]]; then
-                TARGETS+=("$gd")
-                SEEN_T="${SEEN_T}${gd}|"
-            fi
-        done <<< "$FOUND_GODHOME"
-    fi
-    if [ "${#TARGETS[@]}" -eq 0 ] && [ ! -d "$CACHE_DIR" ]; then
+    HAS_CACHE=0
+    [ -d "$CACHE_DIR" ] && HAS_CACHE=1
+    if [ "${#AUTO_DIRS[@]}" -eq 0 ] && [ "$HAS_CACHE" -eq 0 ] && [ "${#LOOSE_FILES[@]}" -eq 0 ] && [ "${#OTHER_DIRS[@]}" -eq 0 ]; then
         say "没装织忆圣所，不用卸载。" "Not installed."
     else
-        say "将删除以下目录（存档不受影响）/ will remove (saves are not touched):"
-        if [ "${#TARGETS[@]}" -gt 0 ]; then
-            for t in "${TARGETS[@]}"; do
-                printf '  - %s\n' "$t"
-            done
-        fi
-        if [ -d "$CACHE_DIR" ]; then
-            printf '  - %s（缓存 / cache）\n' "$CACHE_DIR"
-        fi
-        if ask "确认卸载？/ uninstall now?"; then
-            if [ "${#TARGETS[@]}" -gt 0 ]; then
-                for t in "${TARGETS[@]}"; do
-                    [ -d "$t" ] && rm -rf "$t"
+        CANCELLED=0
+        REMOVED_ANY=0
+        if [ "${#AUTO_DIRS[@]}" -gt 0 ] || [ "$HAS_CACHE" -eq 1 ]; then
+            say "将删除以下目录（存档不受影响）/ will remove (saves are not touched):"
+            if [ "${#AUTO_DIRS[@]}" -gt 0 ]; then
+                for t in "${AUTO_DIRS[@]}"; do
+                    printf '  - %s\n' "$t"
                 done
             fi
-            [ -d "$CACHE_DIR" ] && rm -rf "$CACHE_DIR"
-            ok "卸载了 / uninstalled"
-            say "前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。如果连 BepInEx 也一并删掉，记得把 Steam 启动选项里的 run_bepinex.sh 清空。神居存档还在原来的槽里，不要了在游戏里删。" \
-                "Dependencies and BepInEx were kept. If you also remove BepInEx, remember to clear Steam Launch Options. The Godhome save stays in its slot; delete it in game if you like."
-        else
-            say "取消了，什么都没改。" "Cancelled, nothing changed."
+            if [ "$HAS_CACHE" -eq 1 ]; then
+                printf '  - %s（缓存 / cache）\n' "$CACHE_DIR"
+            fi
+            if ask "确认卸载？/ uninstall now?"; then
+                if [ "${#AUTO_DIRS[@]}" -gt 0 ]; then
+                    for t in "${AUTO_DIRS[@]}"; do
+                        [ -d "$t" ] && rm -rf "$t"
+                    done
+                fi
+                [ "$HAS_CACHE" -eq 1 ] && rm -rf "$CACHE_DIR"
+                REMOVED_ANY=1
+            else
+                CANCELLED=1
+                say "取消了，什么都没改。" "Cancelled, nothing changed."
+            fi
+        fi
+        if [ "$CANCELLED" -eq 0 ]; then
+            if [ "${#LOOSE_FILES[@]}" -gt 0 ]; then
+                for lf in "${LOOSE_FILES[@]}"; do
+                    rel_file="${lf#"$GAME_DIR"/}"
+                    warn "在 BepInEx/plugins 根目录发现散落的 ${rel_file}（不会删除 plugins 目录）/ loose ${rel_file} in BepInEx/plugins (will never delete plugins folder)"
+                    if ask_to_delete "  仅删掉这一个文件（${rel_file}）？/ delete only this file?"; then
+                        rm -f "$lf"
+                        ok "删掉了 / removed ${rel_file}"
+                        REMOVED_ANY=1
+                        warn "若 BepInEx/plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx/plugins"
+                    else
+                        warn "留着了：${rel_file}；不用请自己删掉 / kept: ${rel_file}"
+                    fi
+                done
+            fi
+            if [ "${#OTHER_DIRS[@]}" -gt 0 ]; then
+                for od in "${OTHER_DIRS[@]}"; do
+                    rel_dir="${od#"$GAME_DIR"/}"
+                    warn "在非标准目录发现另一份 Godhome.dll：${rel_dir}（可能混有其他文件，未自动删除）/ found Godhome.dll in non-standard folder: ${rel_dir}"
+                    if ask_to_delete "  删掉这个目录（${rel_dir}）？/ delete this folder?"; then
+                        rm -rf "$od"
+                        ok "删掉了 / removed ${rel_dir}"
+                        REMOVED_ANY=1
+                    else
+                        warn "留着了：${rel_dir}；确认无其他模组后再自行删掉 / kept: ${rel_dir}"
+                    fi
+                done
+            fi
+            if [ "$REMOVED_ANY" -eq 1 ]; then
+                ok "卸载了 / uninstalled"
+                say "前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。如果连 BepInEx 也一并删掉，记得把 Steam 启动选项里的 run_bepinex.sh 清空。神居存档还在原来的槽里，不要了在游戏里删。" \
+                    "Dependencies and BepInEx were kept. If you also remove BepInEx, remember to clear Steam Launch Options. The Godhome save stays in its slot; delete it in game if you like."
+            fi
         fi
     fi
     exit 0

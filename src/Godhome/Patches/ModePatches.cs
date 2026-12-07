@@ -369,6 +369,10 @@ internal static class ReturnToMainMenuPatch
             GodhomePlugin.Log.LogWarning("[Godhome] 存档被拦下或快照状态异常，退出到标题时不存档 / saves are blocked or snapshot unusable; quitting to the title without saving");
             willSave = false;
         }
+        if (willSave)
+        {
+            ModeController.Instance?.OnReturningToTitle();
+        }
     }
 
     private static void Postfix(GameManager __instance, ref System.Collections.IEnumerator __result)

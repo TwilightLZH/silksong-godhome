@@ -660,6 +660,25 @@ internal sealed class ModeController : MonoBehaviour
         r.FirstClearUtc ??= DateTime.UtcNow.ToString("o");
     }
 
+    /// <summary>
+    /// 退出到标题画面前（ReturnToMainMenuPatch.Prefix，在 SaveGame 之前）调用：
+    /// 若单雕像战已判胜且主角仍存活（非同归于尽），在写盘前补提交战绩，避免玩家在 BossesDeadWait 期间退出而丢失本次通关记录。
+    /// </summary>
+    internal void OnReturningToTitle()
+    {
+        if (State != LoomState.Won || Run != null || singleWinCommitted || fightAssisted || CurrentBoss == null)
+        {
+            return;
+        }
+        HeroController? hc = HeroController.SilentInstance;
+        if (hc == null || hc.cState.dead || (PlayerData.instance?.health ?? 0) <= 0)
+        {
+            return;
+        }
+        GodhomePlugin.Log.LogInfo($"[Godhome] 判胜等待期间退出到标题，先提交单雕像战绩 / committing single-statue win before returning to title ({CurrentBoss.Id} tier {CurrentTier})");
+        CommitSingleWin();
+    }
+
     private void LeaveWon()
     {
         if (Run != null)

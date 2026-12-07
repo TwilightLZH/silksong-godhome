@@ -11,12 +11,12 @@
 #
 # 参数：
 #   -GameDir <路径>   游戏文件夹（有 Hollow Knight Silksong.exe 的那个）
-#   -Uninstall        卸载：删 BepInEx\plugins 里所有织忆圣所文件夹（及缓存；前置插件和 BepInEx 留着，别的模组可能也要用）
+#   -Uninstall        卸载：删已知的织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他位置的副本单独询问（绝不删 plugins 根目录）
 #   -NoRepacker       不装 UnitySceneRepacker
 #   -WithRepacker     即使未自动检测到前作也安装 UnitySceneRepacker（适合后续手动填写 Hk1GameDir）
 #   -NoDownload       不联网：缺什么就停下来告诉你
 #   -PackageDir <路径> 前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip，和 Thunderstore 下载的一样）
-#   -Yes              不问，直接装
+#   -Yes              不问，直接装（删除非标准目录或散落的旧版 Godhome.dll 仍需手动确认）
 param(
     [string]$GameDir,
     [switch]$Uninstall,
@@ -389,9 +389,24 @@ function Install-Godhome([string]$game) {
     $plugins = Join-Path $game 'BepInEx\plugins'
     $dst = Join-Path $plugins 'Godhome'
     # 别的地方还有一份 Godhome.dll（以前手动装在别的文件夹、模组管理器装的）会和这份冲突。
+    $pluginsFull = [IO.Path]::GetFullPath($plugins).TrimEnd('\')
+    $dstFull = [IO.Path]::GetFullPath($dst).TrimEnd('\')
     $others = @(Get-ChildItem -LiteralPath $plugins -Recurse -File -Filter 'Godhome.dll' -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.DirectoryName.Equals($dst, [StringComparison]::OrdinalIgnoreCase) })
+        Where-Object { -not ([IO.Path]::GetFullPath($_.DirectoryName).TrimEnd('\') -ieq $dstFull) })
     foreach ($o in $others) {
+        $oDirFull = [IO.Path]::GetFullPath($o.DirectoryName).TrimEnd('\')
+        if ($oDirFull -ieq $pluginsFull) {
+            $relFile = $o.FullName.Substring($game.Length).TrimStart('\')
+            Warn "BepInEx\plugins 根目录直接放了一份 Godhome.dll（不会删除 plugins 目录）/ loose Godhome.dll in BepInEx\plugins: $relFile"
+            if (AskToDelete "  仅删掉这一个文件（$relFile）？两份同时在会冲突 / delete only this file?") {
+                Remove-Item -LiteralPath $o.FullName -Force
+                Ok "删掉了 / removed $relFile"
+                Warn '若 BepInEx\plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx\plugins'
+            } else {
+                Warn '留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself'
+            }
+            continue
+        }
         $rel = $o.DirectoryName.Substring($game.Length).TrimStart('\')
         Warn "别处还有一份织忆圣所 / another copy: $rel"
         if (AskToDelete "  删掉这份旧的（$rel）？两份同时在会冲突 / delete it?") {
@@ -435,35 +450,92 @@ try {
 
     if ($Uninstall) {
         $plugins = Join-Path $game 'BepInEx\plugins'
-        $targets = @()
-        $defaultDst = Join-Path $plugins 'Godhome'
-        if (Test-Path -LiteralPath $defaultDst) { $targets += $defaultDst }
+        $knownNames = @('Godhome', 'local-Godhome', 'passionsugar-Godhome')
+        $autoDirs = @()
+        $autoFull = @()
+        foreach ($kn in $knownNames) {
+            $kd = Join-Path $plugins $kn
+            if (Test-Path -LiteralPath $kd) {
+                $autoDirs += $kd
+                $autoFull += [IO.Path]::GetFullPath($kd).TrimEnd('\')
+            }
+        }
+        $looseFiles = @()
+        $otherDirs = @()
         if (Test-Path -LiteralPath $plugins) {
+            $pluginsFull = [IO.Path]::GetFullPath($plugins).TrimEnd('\')
             foreach ($f in Get-ChildItem -LiteralPath $plugins -Recurse -File -Filter 'Godhome.dll' -ErrorAction SilentlyContinue) {
                 $d = $f.DirectoryName
-                if (-not ($targets | Where-Object { $_.Equals($d, [StringComparison]::OrdinalIgnoreCase) })) {
-                    $targets += $d
+                $dFull = [IO.Path]::GetFullPath($d).TrimEnd('\')
+                $inAuto = $false
+                foreach ($af in $autoFull) {
+                    if ($dFull -ieq $af -or $dFull.StartsWith($af + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                        $inAuto = $true
+                        break
+                    }
+                }
+                if ($inAuto) { continue }
+                if ($dFull -ieq $pluginsFull) {
+                    $looseFiles += $f.FullName
+                } elseif (-not ($otherDirs | Where-Object { ([IO.Path]::GetFullPath($_).TrimEnd('\')) -ieq $dFull })) {
+                    $otherDirs += $d
                 }
             }
         }
         $cacheDir = Join-Path $game 'BepInEx\cache\Godhome'
-        if ($targets.Count -eq 0 -and -not (Test-Path -LiteralPath $cacheDir)) {
+        $hasCache = Test-Path -LiteralPath $cacheDir
+        if ($autoDirs.Count -eq 0 -and -not $hasCache -and $looseFiles.Count -eq 0 -and $otherDirs.Count -eq 0) {
             Say '没装织忆圣所，不用卸载。' 'Not installed.'
         } else {
-            Say '将删除以下目录（存档不受影响）/ will remove (saves are not touched):' ''
-            foreach ($t in $targets) { Write-Host "  - $t" }
-            if (Test-Path -LiteralPath $cacheDir) { Write-Host "  - $cacheDir（缓存 / cache）" }
-            if (Ask '确认卸载？/ uninstall now?') {
-                foreach ($t in $targets) {
-                    if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force }
+            $cancelled = $false
+            $removedAny = $false
+            if ($autoDirs.Count -gt 0 -or $hasCache) {
+                Say '将删除以下目录（存档不受影响）/ will remove (saves are not touched):' ''
+                foreach ($t in $autoDirs) { Write-Host "  - $t" }
+                if ($hasCache) { Write-Host "  - $cacheDir（缓存 / cache）" }
+                if (Ask '确认卸载？/ uninstall now?') {
+                    foreach ($t in $autoDirs) {
+                        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force }
+                    }
+                    if ($hasCache) {
+                        Remove-Item -LiteralPath $cacheDir -Recurse -Force
+                    }
+                    $removedAny = $true
+                } else {
+                    $cancelled = $true
+                    Say '取消了，什么都没改。' 'Cancelled, nothing changed.'
                 }
-                if (Test-Path -LiteralPath $cacheDir) {
-                    Remove-Item -LiteralPath $cacheDir -Recurse -Force
+            }
+            if (-not $cancelled) {
+                foreach ($lf in $looseFiles) {
+                    $relFile = $lf.Substring($game.Length).TrimStart('\')
+                    Warn "在 BepInEx\plugins 根目录发现散落的 $relFile（不会删除 plugins 目录）/ loose $relFile in BepInEx\plugins (will never delete plugins folder)"
+                    if (AskToDelete "  仅删掉这一个文件（$relFile）？/ delete only this file?") {
+                        Remove-Item -LiteralPath $lf -Force
+                        Ok "删掉了 / removed $relFile"
+                        $removedAny = $true
+                        Warn '若 BepInEx\plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx\plugins'
+                    } else {
+                        Warn "留着了：$relFile；不用请自己删掉 / kept: $relFile"
+                    }
                 }
-                Ok '卸载了 / uninstalled'
-                Say '前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
-                    'Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like.'
-            } else { Say '取消了，什么都没改。' 'Cancelled, nothing changed.' }
+                foreach ($od in $otherDirs) {
+                    $relDir = $od.Substring($game.Length).TrimStart('\')
+                    Warn "在非标准目录发现另一份 Godhome.dll：$relDir（可能混有其他文件，未自动删除）/ found Godhome.dll in non-standard folder: $relDir"
+                    if (AskToDelete "  删掉这个目录（$relDir）？/ delete this folder?") {
+                        Remove-Item -LiteralPath $od -Recurse -Force
+                        Ok "删掉了 / removed $relDir"
+                        $removedAny = $true
+                    } else {
+                        Warn "留着了：$relDir；确认无其他模组后再自行删掉 / kept: $relDir"
+                    }
+                }
+                if ($removedAny) {
+                    Ok '卸载了 / uninstalled'
+                    Say '前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
+                        'Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like.'
+                }
+            }
         }
     } else {
         $hk1 = $null

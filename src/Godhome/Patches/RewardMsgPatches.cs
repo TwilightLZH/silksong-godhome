@@ -137,7 +137,9 @@ internal static class CreateUIMsgGetItemPatch
 
 /// <summary>
 /// 神居存档里不弹按键教学提醒（按 ○ 缚丝回血、按 上+R1 使用工具、Boss 房遗留教学触发器等）：
-/// 除在 kit.json 置位全部 Seen*Prompt 标记外，在显示层（ControlReminder.ShowSingle / ShowDouble）统一兜底拦截；
+/// 除在 kit.json 置位全部 Seen*Prompt 标记外，在入口层（AddReminder / PushSingle / ShowPushed）直接拦截，
+/// 防止 pushedSingles 队列和事件订阅在神居存档里累积并在切回普通存档后串弹；
+/// 同时保留 ShowSingle / ShowDouble 兜底拦截预注册的 singleConfigs / doubleConfigs（如缚丝提醒）。
 /// ShowControlReminderSingle / Group 在 OnEnter 里都会立即 Finish，跳过显示不会卡 FSM；普通存档完全不受影响。
 /// </summary>
 [HarmonyPatch(typeof(ControlReminder))]
@@ -146,11 +148,23 @@ internal static class ControlReminderSuppressPatch
     private static bool Suppress => GodhomeSave.IsGodhome(GameManager.UnsafeInstance);
 
     [HarmonyPrefix]
-    [HarmonyPatch("ShowSingle")]
+    [HarmonyPatch(nameof(ControlReminder.AddReminder))]
+    private static bool BeforeAddReminder() => !Suppress;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(ControlReminder.PushSingle))]
+    private static bool BeforePushSingle() => !Suppress;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(ControlReminder.ShowPushed))]
+    private static bool BeforeShowPushed() => !Suppress;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(ControlReminder.ShowSingle))]
     private static bool BeforeShowSingle() => !Suppress;
 
     [HarmonyPrefix]
-    [HarmonyPatch("ShowDouble")]
+    [HarmonyPatch(nameof(ControlReminder.ShowDouble))]
     private static bool BeforeShowDouble() => !Suppress;
 }
 

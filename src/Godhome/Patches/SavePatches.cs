@@ -215,17 +215,17 @@ internal static class FixUpSaveStatePatch
     private static bool Prefix() => !SaveGuard.BlockAll && (!SaveGuard.Active || SaveGuard.IsSwappedIn);
 }
 
-/// <summary>兜底保护直接调用 SaveGameData 的第三方入口：全局拦档时绝不写盘。</summary>
+/// <summary>兜底保护直接调用 SaveGameData 的第三方入口：全局拦档或战斗快照活跃且未换入时绝不写盘。</summary>
 [HarmonyPatch(typeof(GameManager), nameof(GameManager.SaveGameData))]
 internal static class SaveGameDataDirectPatch
 {
     private static bool Prefix(int saveSlot, Action<bool>? ogCallback)
     {
-        if (!SaveGuard.BlockAll)
+        if (!SaveGuard.BlockAll && (!SaveGuard.Active || SaveGuard.IsSwappedIn))
         {
             return true;
         }
-        GodhomePlugin.Log.LogWarning($"[Godhome] 直接写盘被拦下（等回标题画面）/ SaveGameData blocked until the title screen (slot {saveSlot})");
+        GodhomePlugin.Log.LogWarning($"[Godhome] 直接写盘被拦下（快照保护中或等回标题画面）/ SaveGameData blocked while snapshot guard is active or until the title screen (slot {saveSlot})");
         SavePatchUtil.NotifyBlocked();
         if (ogCallback != null)
         {
