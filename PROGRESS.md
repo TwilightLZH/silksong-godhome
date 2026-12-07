@@ -2279,6 +2279,138 @@ PR #5（复制展位不能挑战）作者看到 0.12.7 已经修了，自己关�
 - 提交：59c63162（本地镜像 72b7819）、e07a44de（本地镜像 228e718）。私有仓库没有推送，没有发布，Thunderstore 没碰。
   测试游戏装的是 e07a44de 的测试包；正式包 `builds\release-v0.12.8\` 没动。你 G: 那份游戏没动（还是 0.12.4）。
 
+#### 0.12.9 发布（12-07 17:51）
+
+你的话：“发 0.12.9”。
+
+- 761243b4：版本号 0.12.9；CHANGELOG（中英）。README 没改。
+- 发布包从干净的 761243b4 打：6579162 字节，SHA-256 `090ABA557490A054F2B007BDD68E0DC15AD2064E1FCCA0BD82D2F3FCD89CEE82`，
+  留底 `builds\release-v0.12.9\`。DLL 是 0.12.9+761243b4，软依赖检查通过；`music/godhome.mp3`、`install.sh` 照旧核对过。
+- 正式包进游戏复测：前作巡视 123 项全过，两份日志都没有异常（`<工作目录>\tmp\r26\chain-release-0.12.9\`）。
+  备份 `backups\2026-12-06_104903`，槽 3 放回后 69 个文件和备份 0 处不同。测试游戏装的是这个正式包。
+- 导出时发现：进度里三处小写的“hy”（桌面账户名）导出没换掉，前两处已经跟着 0.12.7、0.12.8 进了公开仓库。
+  6518181d：进度里改成大写；导出另加一条（小写 <桌面账户> 后面紧跟汉字也换成占位符），最后的扫描也查。
+  公开仓库现在的文件里已经没有了，历史提交里还留着那两处，要彻底去掉得强推，等你定。
+- 公开仓库：
+  - 导出 `<工作目录>\tmp\export-0.12.9`（来自 6518181d，175 个文件，扫描干净）；改了 7 个文件、新增 2 个，没放 thunderstore.yml。
+  - 提交 8ee6d11（passionsugar 的 noreply，没有 Co-Authored-By），快进推送 `5bb043a..8ee6d11`。
+  - Release v0.12.9 是 Latest，tag 在 8ee6d116；附件下载回来 SHA 一致，GitHub 记的 digest 也一致；中英说明正常。
+    说明见 `<工作目录>\tmp\notes-0.12.9.md`，脚本 `<工作目录>\tmp\release129.ps1`。
+- Thunderstore 没碰，私有仓库没有推送。你 G: 那份游戏还是 0.12.4。
+
+#### PR #9、PR #10 审查（12-07，没合并）
+
+你的话：“继续任务然后审查新的pr”。两个 PR 都基于 0.12.8（公开 5bb043a），都没合并；审查时 GitHub 上没发评论（后来发了，见下一节）。
+Codex 审查（gpt-6.2-astra，xhigh）跑到一半额度用完（12-10 才恢复），后面是我自己逐个文件看的；它中途给的两条都核实了，写在下面。
+
+**PR #10**（Nanagokyuu，“全面审计整改”，44101eb，6 个提交、82 个文件）
+
+- 合到 0.12.9 上只有一处冲突（`Hk1/Hk1Lobby.cs` 两边在同一处各加了一个 `else if`，两个都留）；编译 0 错误；
+  软依赖检查用 PR 自己的和 0.12.9 的都通过。临时克隆 `<工作目录>\tmp\prreview910`（分支 m10 = 5ef6750）。
+- 用 PR 自己的 install.ps1（`-Yes -NoDownload`）装进测试游戏，能找到 G: 的前作（只读）。
+- 实测（槽 3，测试那份 Z:，直接启动）：前作巡视全过；第一万神殿第一次跑在温泉休息点停住（自检协程 600 帧没心跳），
+  日志里没有异常。原因在测试这边：那次帧率约 700（屋顶进水那段，同样的物理时间里帧数是平时的 8 倍左右），
+  温泉检查是嵌套着跑的，有 2.5 秒不报心跳，600 帧不到 1 秒就到了。PR 没改自检，也没改帧率、时间缩放。
+  重跑一次（帧率约 30）：12/12，83 项全过，两次温泉休息点的检查都过；日志里只有游戏本来就有的报错（0.12.9 那次也有）。
+  进场检查 4 场 8 秒内碰到伤害（0.12.9 那次 3 场），都在恢复操作以后。
+  结果在 `<工作目录>\tmp\r27pr10\chain-run1-tour-p1\`（巡视和第一次 p1）、`chain\`（重跑）。
+  备份 `backups\2026-12-07_181243`、`backups\2026-12-07_190124`，两次槽 3 放回后整个存档目录 69 个文件和备份 0 处不同。
+  自检本身的毛病（我们的，不是 PR 的）：看门狗只按帧数算，帧率很高时嵌套的长步骤会被误停，以后要改成帧数和秒数都超才算。
+  所有测试都开着 Debug.Enabled，PR 改成“调试关着就不装调试工具”的那条路没测到。
+- 挡合并的：
+  - 卸载会删掉整个 plugins：`install.ps1 -Uninstall`、`install.sh --uninstall` 把 BepInEx\plugins 下面含 Godhome.dll 的目录整个删掉，
+    `-Yes` 时不问。Godhome.dll 要是直接放在 plugins 里（不在子目录），就是整个 plugins 连别的 mod 一起删。
+  - README 叫 r2modman/Gale 用户去 Thunderstore 装 `passionsugar-Godhome`，但还没发布（发不发等你定）；
+    还写了支持 Linux/SteamOS，作者只在 macOS 上测过。
+- 要你定的设计改动：配装给血浆腺体和白花（白花会让第三幕的世界状态跟着变，比如加尔蒙德、三叶舞者那几场，没测）；
+  神居存档里不弹教程；大厅（没有前作时的 Weave_07）长椅也补工具和液体；单个雕像的胜利要离场才记（打完等待时死了算没过、回标题会丢）；
+  进场途中切到别的场景就放弃这一场；去掉 Lobby.Scene/Marker 配置；Debug、Safety、LoomKey 在设置界面里藏起来；
+  调试工具只在 Debug.Enabled 时才装（大多数玩家走的这条路我们的自检测不到）；没翻译的文字回落成英文（以前是中文）；
+  前作资源缓存的改动会让已有的缓存重打一次包；只认 Unity 6000.x 的前作；加尔蒙德和扎扎开场无敌。
+- 小问题：直接存档的补丁只在 BlockAll 时拦，快照期间不拦（以前就这样，注释说多了）；
+  跳过 `ControlReminder.ShowSingle(null)` 会让 pushedSingles 一直攒着；NuGet.Config 把 BepInEx.* 只指向 nuget.bepinex.dev；
+  csproj 删了 GodhomePackage 目标（脚本里没人用）。
+- 可以直接拿的修复：新建神居存档不再带上一个槽的记录；回标题存档失败时把记录还原；战斗中的数据不做 FixUpSaveState；
+  复制出来的雕像完成记录用各自的键；特殊伤害补丁只在模式里生效；前作碑文对话走 Hk1Dialogue（不锁操作）；
+  束缚只认自己那份 PlayerData；资源句柄释放；安装器给固定版本的下载加 SHA-256、认 BepInEx 6、查 doorstop；软依赖检查更严。
+
+**PR #9**（zheasher01，第五门 Boss 换成失心形态，3998404）
+
+- 合到 0.12.9 上只有版本号冲突（`Directory.Build.props`，用我们的）；编译 0 警告 0 错误，软依赖检查通过。临时克隆 `<工作目录>\tmp\prreview9`（m9 = b4719b7）。
+- 玩法部分很小：只在第五门时给 `BlackThreadState.SetupThreaded` 加前缀，7 个 Boss 打之前设 `blackThreadWorld = true`，再改 pantheons.json。
+  补丁目标核实过；在 MEMORY 区域不生效；blackThreadWorld 可能让场景里别的怪也随机变失心（快照会还原）。没进游戏测。
+- 不能原样合：带着作者自己 fork 的打包改动——install.ps1 装在 C 盘就报错、去掉了 Steam 库查找、`{VERSION}` 写死 0.12.8、
+  .bat 改 TEMP、README 换成 fork 的下载链接、版本号 0.12.8-p5lost.1、多了一个 tests/ 空项目、改了 Hk1Probe。
+- 建议：你要第五门失心形态的话，只把玩法部分搬过来，自己测。
+
+- 测试游戏装回 0.12.9（从 4d788acd 打包、用包里的安装器装，DLL 0.12.9+4d788acd；配置文件哈希和以前一样）。
+  两个临时克隆和编译输出（`<工作目录>\tmp\prreview910*`、`prreview9*`）留着没删。
+  私有仓库只加了这段记录，公开仓库没动；Thunderstore 没碰。你 G: 那份游戏没动。
+
+#### PR #10 请作者修、PR #9 关闭（12-07 20:59）
+
+你的话：“pr10请作者修一下吧 pr9委婉的拒绝一下然后关闭”。
+
+- PR #10：用 passionsugar 发了中英双语评论（issuecomment-7482776251），请作者修卸载（只自动删 `plugins/Godhome`，
+  别处的副本用默认不删的询问，绝不删 plugins 本身）和 README（去掉 Thunderstore 那句，Linux/SteamOS 没测就标出来），
+  再 rebase 到 0.12.9；另列了 4 个小问题（直接存档补丁的注释、pushedSingles、NuGet.Config、回标题丢单个雕像的通关），
+  并说明白花等行为改动我们还在看。PR 还开着。
+- PR #9：发了中英双语评论（issuecomment-7482777568），说明 fork 的打包改动进不了主线、暂时不打算把第五门改成失心形态，
+  欢迎以后单独提修复，然后关闭（没合并）。PR 下面原来有一条 Nanagokyuu 的评论，没回。
+- 发之前在 <桌面账户> 会话里核对了两个 PR 的提交没变（44101eb、3998404）；发完从公开接口核对：两条评论正文和稿子一字不差，PR #9 已关闭。
+  稿子 `<工作目录>\tmp\pr10-review.md`、`pr9-close.md`，脚本 `<工作目录>\tmp\prcomment910.ps1`，输出 `prcomment910.out`。
+
+#### PR #10 复审（12-07 22:30，acde9c0，没合并）
+
+你的话：“修改了 你看看吧”。作者 rebase 到 0.12.9（8ee6d11），加了一个修复提交 acde9c0，并逐条回复。
+
+- rebase 后的 6 个提交和审过的 44101eb 逐个比（range-diff）完全一样，只有 `Hk1Lobby.cs` 的冲突处理（两个分支都留，和我们一样）。
+- 改好的：
+  - 卸载（install.ps1、install.sh）：自动删只限 plugins 下的 `Godhome`、`local-Godhome`、`passionsugar-Godhome` 和缓存；
+    plugins 根目录里散落的 Godhome.dll 只问删那一个文件（默认不删，`-Yes` 不删）；别处的副本单独问；不会删 plugins 本身。
+    安装时散落的文件也这么处理；install.sh 把提问挪出了 `while … <<<`（以前会吃掉输入）。
+  - README（中英）和 `安装说明.txt`：去掉 Thunderstore 的说法，改成在管理器里装前置、手动复制 Godhome 文件夹；Linux/SteamOS 标成实验性、未实机测试。
+  - 直接存档补丁快照期间也拦：游戏里没有任何地方调 `GameManager.SaveGameData`，我们也不调，只影响第三方。
+  - NuGet.Config 去掉了源映射；判胜等待时回标题先提交单个雕像的胜利（活着、没辅助、没提交过才提交）。
+- 新问题（这次新加的）：为了不让提示攒着，连 `ControlReminder.AddReminder` 也拦了。`ToolItemManager.SceneInit` 每次场景初始化都靠它给自己的三个工具提示设 Owner，
+  拦了以后一直是空的；之后 `SetEquippedTools`（换工具）和 `ReportBoundAttackToolUsed`（扔工具）会对它调 `Disappear` → 空引用。
+  - 实测（临时克隆加探针，只用于这次，没进任何仓库）：神居存档里三个 Owner 都是空的；换上直钉 → 扔出去报 NullReferenceException（`ConfigBase.Disappear`），
+    再换回报同样的错、而且没换回去；补上 Owner 作对照，三步都不报错、换得回去。
+  - 修法：不拦 AddReminder（显示已经在 ShowSingle/ShowDouble 拦住）；PushSingle/ShowPushed 可以继续拦（FSM 每次新建配置，没人留着）。
+- 这一轮 p1：大厅探针后打到第 6 场，第一个温泉休息点全过；第 6 场后的温泉休息点又被自检看门狗停了（和第一次一样，进水那 2.5 秒里），
+  这次没量到帧率。编译 0 错误，软依赖检查通过（237 个类型）。结果 `<工作目录>\tmp\r27pr10\chain\`；探针 `<工作目录>\tmp\r27pr10\ReminderProbe.cs`、`probe-hook.diff`。
+  备份 `backups\2026-12-07_214708`，槽 3 放回后 69 个文件和备份 0 处不同。
+- 测试游戏装回 0.12.9（DLL 0.12.9+b6fdcb61，代码和 0.12.9 一样）；临时克隆的探针删掉了。GitHub 上这次没发评论。
+
+### 第二十七轮：合入 PR #10（Nanagokyuu），补修工具提示的空引用，0.13.0（2026-12-08，Claude）
+
+你的话：“你直接修复吧 参考这个pr结合你的修复修复完测试没问题后就发布”。复审时提的问题没再请作者改，合并时我们自己修（和 PR #4 一样）。
+PR 里那些要你定的设计改动（配装加白花、神居存档不弹教学、单个雕像离场才记胜利等，见上面“PR #9、PR #10 审查”）照 PR 原样收下。
+
+- 4b6154ae：PR #10（acde9c0）原样带进来。公开仓库多数文件存 CRLF、私有存 LF，`git apply` 打不上；
+  改成逐个文件三方合并（三份都先换成 LF，结果按私有原来的行尾写回，脚本 `<工作目录>\tmp\r28\merge-pr10.ps1`）。
+  78 个改动文件私有和公开的旧版内容一样，没有冲突；新增 `.editorconfig`、`.gitattributes`、`tools/requirements.txt`。
+  NuGet.Config 没动（私有用华为云镜像；公开版由导出生成，见下）。
+- c4d0c5c2：我们的修复。
+  - `RewardMsgPatches.cs`：不再拦 `ControlReminder.AddReminder`（复审时探针实测的空引用：工具提示没有 Owner，换工具、扔刚换上的红色工具报错，换装存不上）。
+    显示仍在 ShowSingle/ShowDouble 拦，PushSingle/ShowPushed 照旧拦。
+  - 新自检项 `Debugging/ToolReminderCheck.cs`：万神殿自检到大厅后核对三个工具提示都有 Owner；红色槽换上另一件红色工具 → 扔出去 → 换回，三步不报错、配装还原。
+  - 自检看门狗：600 帧而且 10 秒（真实时间）都没心跳才停。以前只按帧数，帧率约 700 时温泉休息点 2.5 秒的浮水检查被误停（PR #10 两次实测都停在那里）。
+- ad93ae84：版本号 0.13.0（你以前要 0.11 不要 0.10.10，这次也不用 0.12.10；PR 改动大，升次版本号）；CHANGELOG（中英，写明由 Nanagokyuu 贡献）。
+  `export-public.ps1` 生成的公开版根目录 NuGet.Config 照 PR 加 BepInEx 源、末尾换行，导出不再把 PR 的改动改回去。
+- 发布包从干净的 ad93ae84 打：6604708 字节，SHA-256 `1B77879AC040CF823CAE63AD5E52879E79F8775EF1191C936EA46A38B32938DB`，
+  留底 `builds\release-v0.13.0\`。DLL 是 0.13.0+ad93ae84，编译 0 警告 0 错误，软依赖检查通过（237 个类型）。
+  包里的文件和 0.12.9 一样多；`install.sh` 在 zip 里记成 Unix 0755（PR 改的打包脚本），`music/godhome.mp3` 在。
+- 正式包进游戏实测（槽 3，测试那份 Z:，直接启动；会话是断开状态）：
+  - 前作巡视 123 项全过。
+  - 第一万神殿 12/12，84 项检查全过：新加的“换工具、扔工具不报错”过了（三个提示都有 Owner；Hunter_v3 槽 0 燧石 → 直钉 → 扔出去 → 换回，配装还原）；
+    两个温泉休息点的检查都过（PR 两次实测都卡在这里，看门狗改了以后没再误停）；大厅长椅补工具也过。
+  - 调试关着启动到标题 2.5 分钟：插件正常加载（debug = False），没有报错；前作资源缓存是新的（PR 审查那几次已经重打过）。
+  - 两份日志的报错和 0.12.9 发布那次一模一样，都是游戏本来就有的。
+  - 结果在 `<工作目录>\tmp\r28\chain\`，测试链 `<工作目录>\tmp\r28\chain-r28.ps1 -Runs 'tour,p1,nodebug'`。
+    备份 `backups\2026-12-07_235026`，槽 3 放回后整个存档目录 69 个文件和备份 0 处不同。测试游戏装的是这个正式包。
+- 没用 Codex 审查（额度 12-10 才恢复）；PR 的改动在复审时逐个文件看过，我们的修复很小，靠新自检项和实测验证。
+
 ## 万神殿（2026-11-23，插件 0.8.0）
 
 你的要求：修好奥罗比特（特罗比奥）的两个 bug，然后照前作搭万神殿：五个万神殿、四种束缚、界面和前作一样但用本作的素材。前厅你选了“单独建前厅”。设计见 `docs/pantheon-design.md`。

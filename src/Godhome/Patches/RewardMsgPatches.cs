@@ -137,19 +137,18 @@ internal static class CreateUIMsgGetItemPatch
 
 /// <summary>
 /// 神居存档里不弹按键教学提醒（按 ○ 缚丝回血、按 上+R1 使用工具、Boss 房遗留教学触发器等）：
-/// 除在 kit.json 置位全部 Seen*Prompt 标记外，在入口层（AddReminder / PushSingle / ShowPushed）直接拦截，
-/// 防止 pushedSingles 队列和事件订阅在神居存档里累积并在切回普通存档后串弹；
-/// 同时保留 ShowSingle / ShowDouble 兜底拦截预注册的 singleConfigs / doubleConfigs（如缚丝提醒）。
+/// 除在 kit.json 置位全部 Seen*Prompt 标记外，显示这一层（ShowSingle / ShowDouble）全拦；
+/// PushSingle / ShowPushed 也拦，pushedSingles 队列不在神居存档里攒着、切回普通存档后串弹
+/// （推进去的都是 FSM 动作每次新建的配置，没人留着引用）。
+/// AddReminder 不拦：它是配置拿到 Owner 的唯一入口（SubscribeEvents）。ToolItemManager.SceneInit 每个场景都用它
+/// 登记自己的三个工具提示，之后换工具（SetEquippedTools）、扔刚换上的红色工具（ReportBoundAttackToolUsed）
+/// 都会调它们的 Disappear → Owner.Hide；没有 Owner 就是空引用，换装存不上。显示已经在下面拦住，放行只是登记。
 /// ShowControlReminderSingle / Group 在 OnEnter 里都会立即 Finish，跳过显示不会卡 FSM；普通存档完全不受影响。
 /// </summary>
 [HarmonyPatch(typeof(ControlReminder))]
 internal static class ControlReminderSuppressPatch
 {
     private static bool Suppress => GodhomeSave.IsGodhome(GameManager.UnsafeInstance);
-
-    [HarmonyPrefix]
-    [HarmonyPatch(nameof(ControlReminder.AddReminder))]
-    private static bool BeforeAddReminder() => !Suppress;
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(ControlReminder.PushSingle))]

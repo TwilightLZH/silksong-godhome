@@ -55,17 +55,24 @@ internal sealed partial class DebugTools : MonoBehaviour
     private float playingSince = -1f;
 
     /// <summary>
-    /// 自检协程的心跳，按帧数算（Codex 复审：按时间算的话，游戏切到后台再回来会误判）。
-    /// 协程每帧都会醒来一次并心跳；连续 600 帧（60 帧/秒时约 10 秒）没有心跳，就当协程已经停了：
+    /// 自检协程的心跳：连续 600 帧、而且 10 秒（真实时间）都没有心跳，才当协程已经停了：
     /// 停掉它、清掉 SelfTestRunning（无敌随之关闭），换一个编号，旧协程就算醒来也不再动手（Codex 审查 #11）。
+    /// 只按时间算，游戏切到后台再回来会误判（Codex 复审）；只按帧数算，帧率很高时（实测约 700 帧/秒）
+    /// 嵌套着跑、几秒不报心跳的长步骤（温泉休息点的浮水检查要 2.5 秒）不到 1 秒就被误停。两样都超才算。
     /// </summary>
     private int selfTestBeatFrame;
+    private float selfTestBeatTime;
     private const int BeatTimeoutFrames = 600;
+    private const float BeatTimeoutSeconds = 10f;
     private Coroutine? selfTestRoutine;
     /// <summary>自检的编号。每开一轮、每次中止都加一；协程退出游戏前核对，不是自己这一轮就不动手。</summary>
     private int selfTestRun;
 
-    private void Beat() => selfTestBeatFrame = Time.frameCount;
+    private void Beat()
+    {
+        selfTestBeatFrame = Time.frameCount;
+        selfTestBeatTime = Time.realtimeSinceStartup;
+    }
 
     private void Awake() => Instance = this;
 
@@ -144,9 +151,10 @@ internal sealed partial class DebugTools : MonoBehaviour
                 lastFader = now;
             }
         }
-        if (SelfTestRunning && Time.frameCount - selfTestBeatFrame > BeatTimeoutFrames)
+        if (SelfTestRunning && Time.frameCount - selfTestBeatFrame > BeatTimeoutFrames
+            && Time.realtimeSinceStartup - selfTestBeatTime > BeatTimeoutSeconds)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 自检协程 {BeatTimeoutFrames} 帧没有心跳，停止自检 / self-test coroutine stopped beating, stopping it");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 自检协程 {BeatTimeoutFrames} 帧、{BeatTimeoutSeconds:0} 秒没有心跳，停止自检 / self-test coroutine stopped beating, stopping it");
             StopSelfTest();
             SelfTestStatus = "中止 / aborted (no heartbeat)";
         }
@@ -1844,6 +1852,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         if (abort == null)
         {
             yield return WaitFor(() => mc.State == LoomState.Lobby && (hk1 ? Lobby.Ready : Sanctum.Built) && LoomUI.Instance != null && LoomUI.Instance.CoverAlpha < 0.02f, 90f);
+            ToolReminderCheck.Run(Check);
             // 读档后坐在长椅上：先起身（和长廊巡视一样，给长椅 FSM 发 GET UP）。
             float upUntil = Time.unscaledTime + 15f;
             while (Time.unscaledTime < upUntil && HeroController.SilentInstance != null && (PlayerData.instance.atBench || !HeroController.SilentInstance.acceptingInput))

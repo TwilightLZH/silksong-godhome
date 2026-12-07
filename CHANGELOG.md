@@ -2,6 +2,38 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.13.0 (2026-12-08)
+
+A broad audit and clean-up contributed by Nanagokyuu (PR #10), with one follow-up fix of ours. Saves need no changes; pantheon records carry over.
+
+- **More complete kit.** The Godhome save now also has the Plasmium Gland and the White Flower.
+- **No tutorial pop-ups in the Godhome save.** Button reminders (such as "bind to heal") and tool tutorials no longer pop up in the middle of fights. Normal saves are not affected.
+- **Lobby benches refill tools and liquids without Hollow Knight too.** This already worked in the Hollow Knight Godhome lobby; the bench in the lobby used when Hollow Knight isn't installed now does it as well.
+- **Statue wins are fairer.** A single statue fight is now recorded as won when you leave the arena, about 1.5 seconds after the boss falls. If you go down in that moment, for example together with the boss, it no longer counts as a clear. Quitting to the title after winning still keeps the win.
+- **Garmond & Zaza's opening roar.** While they roar at the start of the fight, you can't move and they can't be hit. Before, you could land free hits during the roar.
+- **Entering a fight is sturdier.** If the game heads to some other scene while you are on your way into a fight, the fight is cancelled and you go back to the lobby, instead of ending up in the wrong place.
+- **Records stay with their own save.** Creating a Godhome save no longer carries over records from the slot you had open before, and records are put back if saving fails on the way to the title screen.
+- **Hollow Knight Godhome fixes.** Reading the Knight's statue inscription no longer locks your controls. The copied statues in the Hall of Gods keep their own completion marks. The binding stand, the lever and the summary board look and work right.
+- **Finding Hollow Knight.** More install locations are found (GOG, Game Pass, Flatpak and Snap). Hollow Knight must be the current version (built on Unity 6); the Hollow Knight content is cached again once after this update, so the first load takes a little longer.
+- **Text without a translation falls back to English** instead of Chinese.
+- **Settings.** Internal Debug and Safety entries are hidden from the in-game configuration manager. Debug tools are loaded only when Debug is turned on.
+- **Installer.** Downloads are checked against fixed SHA-256 checksums, and BepInEx 6 and the doorstop settings are detected. Uninstalling removes only the mod's own folders and asks before deleting anything else. `install.sh` has experimental Linux/SteamOS support (not yet tested on real hardware).
+
+由 Nanagokyuu 贡献的一次全面检查和整改（PR #10），我们在上面补了一个修复。存档不用动，万神殿纪录照常保留。
+
+- **配装更全。** 神居存档多了血浆腺体和白花。
+- **神居存档里不弹教学提示。** 战斗中不再弹按键提醒（比如“缚丝回血”）和工具教学。普通存档不受影响。
+- **没装前作时，大厅长椅也补工具和液体。** 前作神居的大厅本来就会补；没装前作时用的那个大厅，长椅现在也补。
+- **雕像战判胜更准。** 单个雕像战改成离场时才记胜利（Boss 倒下后约 1.5 秒）。这一下里你倒下了（比如和 Boss 同归于尽），不再算通关；赢了以后回标题，胜利照样保留。
+- **加蒙德与扎扎的开场吼叫。** 开打时他们吼叫那一段，你不能动、他们也打不动。以前能趁吼叫白打几下。
+- **进场更稳。** 去战场的路上游戏要切到别的场景，这一场就取消、回大厅，不会跑到错的地方去。
+- **纪录只跟着自己的存档。** 新建神居存档不再带上之前打开的那个槽的纪录；回标题时存档失败，纪录会还原。
+- **前作神居的修复。** 读小骑士雕像的碑文不再锁住操作；手办屋复制出来的雕像各记各的完成标记；束缚台、拉杆和总结板的显示和操作都正常了。
+- **找前作。** 能找到更多安装位置（GOG、Game Pass、Flatpak、Snap）。前作要是当前版本（Unity 6）；这次更新后前作的内容会重新缓存一次，第一次加载稍慢。
+- **没翻译的文字回落成英文**，以前是中文。
+- **设置。** 游戏内配置管理器里不再显示内部的 Debug、Safety 项。调试工具只在打开 Debug 时才加载。
+- **安装器。** 下载的文件按固定的 SHA-256 校验，能认出 BepInEx 6 和 doorstop 的设置。卸载只删模组自己的文件夹，别的都先问。`install.sh` 实验性支持 Linux/SteamOS（还没在真机上测过）。
+
 ## 0.12.9 (2026-12-06)
 
 Hornet floats in the hot springs. Saves need no changes; pantheon records carry over.
