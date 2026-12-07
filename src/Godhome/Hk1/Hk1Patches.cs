@@ -67,6 +67,10 @@ internal static class Hk1SceneManagerAwakePatch
         // 调试实验 Hk1Probe 附加加载的前作房间（它直接用 UnitySceneRepacker 读）不是目的地，不动，免得停掉当前场景还在用的环境音（Codex 审查第七轮 #2、复查 #1）。
         // 已知：那个附加房间自己的 Start 照样会把前作的音乐配置交给 AudioManager（复查 #2），只在调试实验里，玩家碰不到。
         GameManager gm = GameManager.UnsafeInstance;
+        if (!Hk1Lobby.Active && (ModeController.Instance == null || !ModeController.Instance.InMode) && !GodhomeSave.IsGodhome(gm) && !Hk1Probe.Running)
+        {
+            return;
+        }
         if (gm != null && gm.nextSceneName == scene)
         {
             try
@@ -80,7 +84,8 @@ internal static class Hk1SceneManagerAwakePatch
         }
         else
         {
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居 {scene}：不是这次切场景的目的地（附加加载），不动音频 / not the transition's destination (additive load), audio left alone");
+            Hk1Audio.SuppressForAdditive(__instance);
+            GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居 {scene}：不是这次切场景的目的地（附加加载），屏蔽其音频设置 / not the transition's destination (additive load), audio suppressed");
         }
         try
         {
@@ -131,7 +136,7 @@ internal static class Hk1SceneParticlesPatch
         {
             CustomSceneManager sm = Sm(__instance);
             GameObject[] table = ZoneParticles(__instance);
-            if (sm == null || table == null)
+            if (sm == null || table == null || !Hk1Lobby.IsHk1Scene(sm.gameObject.scene.name))
             {
                 return;
             }
@@ -255,6 +260,10 @@ internal static class Hk1SetStringPatch
         // 不看 Hk1Lobby.Active：前作神居刚放弃（超时）时迟到的前作房间还会加载进来，这时也不能写（Codex 复审）。
         // 丝之歌自己没有这些场景名，正常游戏碰不到。温泉里也有前作的长椅，一起拦。
         if (string.IsNullOrEmpty(value) || !Hk1Lobby.IsHk1Scene(value))
+        {
+            return true;
+        }
+        if (!Hk1Lobby.Active && (ModeController.Instance == null || !ModeController.Instance.InMode) && !GodhomeSave.IsGodhome(GameManager.UnsafeInstance) && !Hk1Probe.Running)
         {
             return true;
         }
@@ -441,15 +450,14 @@ internal static class SummaryBoardPatch
         {
             template.SetActive(true);
             Rows = 0;
-            // 先照前作板上的顺序；前作板上没列的雕像（实机少一尊）接在后面，按下层到上层、从左到右。
-            List<Hk1Hall.Slot> order = bossStatues.Select(Hk1Hall.SlotOf).Where(s => s != null).Select(s => s!).Distinct().ToList();
-            List<Hk1Hall.Slot> extra = Hk1Hall.Slots.Where(s => !order.Contains(s))
-                .OrderBy(s => s.Statue.transform.position.y).ThenBy(s => s.Statue.transform.position.x).ToList();
-            if (extra.Count > 0)
-            {
-                GodhomePlugin.Log.LogInfo($"[Godhome] 前作总览板上没列的雕像，接在后面 / statues missing from the hk1 board, appended: {string.Join(", ", extra.Select(s => s.Name))}");
-            }
-            foreach (Hk1Hall.Slot s in order.Concat(extra))
+            // 按手办屋实际楼层（下层→上层）和从左到右的展位顺序排列，确保 7 尊克隆展位按幕次嵌入而非全部追加在崇高圣母灵丝之后。
+            List<Hk1Hall.Slot> ordered = Hk1Hall.Slots
+                .Where(s => s != null && s.Statue != null)
+                .OrderBy(s => Mathf.RoundToInt(s.Statue.transform.position.y))
+                .ThenBy(s => s.Statue.transform.position.x)
+                .ToList();
+            var createdRows = new List<GameObject>();
+            foreach (Hk1Hall.Slot s in ordered)
             {
                 BossStatue st = s.Statue;
                 foreach (BossDef b in s.Def.Variants)
@@ -469,11 +477,29 @@ internal static class SummaryBoardPatch
                     {
                         Hk1Text.Set(t, state > 0 ? b.DisplayName : __instance.defaultName);
                     }
+                    createdRows.Add(row);
                     Rows++;
                 }
             }
             GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋的总览板 / hk1 hall summary board: {Rows} 行 / rows");
-            Fit(template.transform.parent, Rows);
+            float scaleY = Fit(template.transform.parent, Rows);
+            if (scaleY < 0.999f)
+            {
+                foreach (GameObject row in createdRows)
+                {
+                    foreach (Image img in row.GetComponentsInChildren<Image>(true))
+                    {
+                        if (img.rectTransform != null)
+                        {
+                            img.rectTransform.sizeDelta *= scaleY;
+                        }
+                    }
+                    foreach (Text t in row.GetComponentsInChildren<Text>(true))
+                    {
+                        t.fontSize = Math.Max(10, Mathf.FloorToInt(t.fontSize * scaleY));
+                    }
+                }
+            }
             // 标题（前作文本表里的 GG_SUMMARY_TITLE）换成我们的。
             Hk1Text.FixMissing(__instance);
         }
@@ -493,7 +519,7 @@ internal static class SummaryBoardPatch
 
     // 普通的排版辅助函数，不是补丁：Harmonize 按类扫描时误报 HARMONIZE004，HarmonyX 不会把它当补丁（没有标记、名字也不是约定名）。
 #pragma warning disable HARMONIZE004
-    private static void Fit(Transform list, int rows)
+    private static float Fit(Transform list, int rows)
 #pragma warning restore HARMONIZE004
     {
         GridLayoutGroup grid = list.GetComponent<GridLayoutGroup>();
@@ -501,7 +527,7 @@ internal static class SummaryBoardPatch
         {
             GodhomePlugin.Log.LogWarning("[Godhome] 总览板的列表不是网格排版，不调 / summary list is not a grid: "
                 + string.Join(", ", list.GetComponents<Component>().Select(c => c.GetType().Name)));
-            return;
+            return 1f;
         }
         RectTransform rt = (RectTransform)list;
         string before = $"cell {grid.cellSize} spacing {grid.spacing} constraint {grid.constraint}/{grid.constraintCount} axis {grid.startAxis} size {rt.rect.size}";
@@ -520,10 +546,12 @@ internal static class SummaryBoardPatch
                 grid.constraintCount = need;
             }
             GodhomePlugin.Log.LogInfo($"[Godhome] 总览板改成每列 {need} 行 / summary board: {perColumn} → {need} rows per column（{before} → cell {grid.cellSize} spacing {grid.spacing}）");
+            return k;
         }
         else
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 总览板排版没改 / summary board layout unchanged: {before}，每列 / per column {perColumn}，要 / need {need}");
+            return 1f;
         }
     }
 }

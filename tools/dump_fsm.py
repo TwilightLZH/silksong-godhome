@@ -16,6 +16,9 @@ import sys
 import time
 import traceback
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 import UnityPy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -17,11 +17,17 @@ def load(path):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     d, out = sys.argv[1], sys.argv[2]
-    # 表名取 EN_ 和 ZH_ 两边的并集，只认普通的 .txt 文件（Codex 审计 0.10.3 PT06：以前只看 EN_，只有中文的表整张漏掉）。
+    # 表名取 EN_ 和 ZH_ 两边的并集，跳过 ZH_TW_（繁体）并只认普通 .txt 文件（Codex 审计 0.10.3 PT06）。
     sheets = set()
     for fn in os.listdir(d):
-        if fn.endswith(".txt") and fn[:3] in ("EN_", "ZH_") and os.path.isfile(os.path.join(d, fn)):
+        if not fn.endswith(".txt") or not os.path.isfile(os.path.join(d, fn)):
+            continue
+        if fn.startswith("ZH_TW_"):
+            continue
+        if fn[:3] in ("EN_", "ZH_"):
             sheets.add(fn[3:-4])
     if os.path.abspath(out) in {os.path.abspath(os.path.join(d, p + s + ".txt")) for s in sheets for p in ("EN_", "ZH_")}:
         sys.exit("[Godhome] 输出文件不能是输入的语言表 / output must not be one of the input sheets")

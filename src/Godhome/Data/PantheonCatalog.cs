@@ -76,6 +76,9 @@ internal static class PantheonCatalog
     internal static void Load(string path)
     {
         var list = new List<PantheonDef>();
+        Bindings = new BindingParams();
+        RestScene = "Weave_07";
+        RestMarker = "RestBench";
         JObject root;
         try
         {
@@ -98,8 +101,16 @@ internal static class PantheonCatalog
         }
         if (root["rest"] is JObject rj)
         {
-            RestScene = Str(rj, "scene") ?? RestScene;
-            RestMarker = Str(rj, "marker") ?? RestMarker;
+            string? rs = Str(rj, "scene");
+            string? rm = Str(rj, "marker");
+            if (!string.IsNullOrWhiteSpace(rs))
+            {
+                RestScene = rs.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(rm))
+            {
+                RestMarker = rm.Trim();
+            }
         }
         var ids = new HashSet<string>();
         JArray rows = root["pantheons"] as JArray ?? new JArray();
@@ -111,7 +122,11 @@ internal static class PantheonCatalog
                 {
                     throw new InvalidDataException("not an object");
                 }
-                string id = Str(o, "id") ?? throw new InvalidDataException("missing \"id\"");
+                string id = Str(o, "id")?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    throw new InvalidDataException("missing \"id\"");
+                }
                 if (!ids.Add(id))
                 {
                     throw new InvalidDataException($"duplicate id \"{id}\"");
@@ -158,10 +173,32 @@ internal static class PantheonCatalog
             }
         }
         All = list;
+        foreach (PantheonDef p in list)
+        {
+            foreach (string req in p.Requires)
+            {
+                if (!ids.Contains(req))
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 万神殿 {p.Id} 的前置 '{req}' 不在表中 / pantheon {p.Id} requires unknown pantheon '{req}'");
+                }
+            }
+        }
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿 / pantheons: {string.Join("，", list.Select(p => $"{p.Id} {p.Bosses.Count}"))}；束缚 / bindings: 织针等级上限 {Bindings.NeedleMaxLevel}，面具 {Bindings.MaxMasks}，丝 {Bindings.MaxSilk}；休息点 / rest {RestScene}@{RestMarker}");
     }
 
     private static string? Str(JToken? o, string key) => o is JObject j && j[key] is JValue v && v.Type == JTokenType.String ? (string?)v : null;
 
-    private static int? Int(JToken? t) => t is JValue v && (v.Type == JTokenType.Integer || v.Type == JTokenType.Float) ? (int)Math.Round(Convert.ToDouble(v.Value)) : null;
+    private static int? Int(JToken? t)
+    {
+        if (t is not JValue v || (v.Type != JTokenType.Integer && v.Type != JTokenType.Float))
+        {
+            return null;
+        }
+        double d = Convert.ToDouble(v.Value);
+        if (double.IsNaN(d) || double.IsInfinity(d) || d < int.MinValue || d > int.MaxValue)
+        {
+            return null;
+        }
+        return (int)Math.Round(d);
+    }
 }

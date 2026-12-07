@@ -1,50 +1,87 @@
 #!/usr/bin/env bash
-# 织忆圣所 The Loom of Recollection {VERSION} — macOS 一键安装 / macOS one-click installer
+# 织忆圣所 The Loom of Recollection {VERSION} — macOS / Linux（实验性）一键安装 / macOS & Linux (experimental) installer
 #
 # 在终端里运行：bash install.sh。卸载：bash install.sh --uninstall
+# 说明：macOS 已实机验证；Linux / SteamOS 支持目前为实验性实现，尚未在真机测试。
 # 做的事（只做这些）：
 #   1. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找不到会让你粘贴路径；也可以用 --game-dir 指定）。
-#   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（只加 macOS 所需文件，不改游戏原文件）。
-#   3. 缺前置插件 DataManager、I18N 的，从 Thunderstore 下载，放进 BepInEx/plugins。
-#      本机装了《空洞骑士》（前作）的，再装 UnitySceneRepacker（含 libunityscenerepacker.dylib；不想要加 --no-repacker）。
-#   4. 把这个压缩包里的 BepInEx/plugins/Godhome 复制进游戏（旧版本整个换掉），并清除新装文件的 macOS 隔离标记。
+#   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（校验 SHA-256，只加当前系统所需文件，不改游戏原文件）。
+#   3. 缺前置插件 DataManager、I18N 的，从 Thunderstore 下载（校验 SHA-256），放进 BepInEx/plugins。
+#      本机装了《空洞骑士》（前作）或指定 --with-repacker 的，再装 UnitySceneRepacker（含当前系统原生库；不想要加 --no-repacker）。
+#   4. 把这个压缩包里的 BepInEx/plugins/Godhome 复制进游戏（旧版本整个换掉）；macOS 上同时清除新装文件的隔离标记。
 # 不碰存档，不改游戏原文件，不改配置文件。游戏开着时不装。
 #
 # 参数 / Options:
-#   --game-dir <path>     游戏文件夹（里面有 Hollow Knight Silksong.app，或直接指到 .app）
-#   --uninstall           卸载：只删 BepInEx/plugins/Godhome（前置插件和 BepInEx 留着）
+#   --game-dir <path>     游戏文件夹（macOS 含 Hollow Knight Silksong.app；Linux 含 Hollow Knight Silksong）
+#   --uninstall           卸载：删已知织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他副本单独询问（绝不删 plugins 根目录）
 #   --no-repacker         不装 UnitySceneRepacker
+#   --with-repacker       即使未自动检测到前作也安装 UnitySceneRepacker（适合后续手动填写 Hk1GameDir）
 #   --no-download         不联网：缺什么就停下来告诉你
 #   --package-dir <path>  前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip）
-#   --yes, -y             不问，直接装（删除别处旧版 Godhome.dll 仍需手动确认）
+#   --yes, -y             不问，直接装（删除非标准目录或散落的旧版 Godhome.dll 仍需手动确认）
 #   --help, -h            显示帮助 / show help
 
 set -euo pipefail
 
 MOD_VERSION='{VERSION}'
-APP_NAME='Hollow Knight Silksong.app'
 PROC_NAME='Hollow Knight Silksong'
 STEAM_FOLDER='Hollow Knight Silksong'
 
-# 要装的前置（Thunderstore 上的作者、名字、版本；DLL 用来认出已经装了的）。
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+if [ "$MOD_VERSION" = '{''VERSION}' ] && [ -f "$SCRIPT_DIR/../src/Godhome/Directory.Build.props" ]; then
+    _props_ver="$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' "$SCRIPT_DIR/../src/Godhome/Directory.Build.props" | sed -n '1p')"
+    if [ -n "$_props_ver" ]; then
+        MOD_VERSION="$_props_ver"
+    fi
+fi
+
+# 检测操作系统（支持 macOS 与 Linux / SteamOS）
+OS_NAME="$(uname -s)"
+case "$OS_NAME" in
+    Darwin)
+        OS_TYPE='macos'
+        PLATFORM_LABEL='macOS'
+        APP_NAME='Hollow Knight Silksong.app'
+        LOADER_NAME='libdoorstop.dylib'
+        BEPINEX_SKIP='|winhttp.dll|libdoorstop.so|'
+        REPACKER_NATIVE='libunityscenerepacker.dylib'
+        NATIVE_EXT='dylib'
+        ;;
+    Linux)
+        OS_TYPE='linux'
+        PLATFORM_LABEL='Linux'
+        APP_NAME='Hollow Knight Silksong'
+        LOADER_NAME='libdoorstop.so'
+        BEPINEX_SKIP='|winhttp.dll|libdoorstop.dylib|'
+        REPACKER_NATIVE='libunityscenerepacker.so'
+        NATIVE_EXT='so'
+        ;;
+    *)
+        printf '不支持的操作系统 / Unsupported OS: %s（本脚本仅支持 macOS 与 Linux）\n' "$OS_NAME" >&2
+        exit 1
+        ;;
+esac
+
+# 要装的前置（Thunderstore 作者|名字|版本|主 DLL|原生库|官方包 SHA-256）。
 BEPINEX_NS='silksong_modding'
 BEPINEX_NAME='BepInExPack_Silksong'
 BEPINEX_VER='1.0.3'
+BEPINEX_SHA256='a343275c6953ff12233e059d6d406fbdb9faf795fa695f12d5e7ad5c70fb6da7'
 
 DEP_NAMES=(
-    'silksong_modding|DataManager|1.2.2|Silksong.DataManager.dll|'
-    'silksong_modding|I18N|1.1.1|Silksong.I18N.dll|'
+    'silksong_modding|DataManager|1.2.2|Silksong.DataManager.dll||d196a270b08a9ac2a63d9f07a8d48fcd72adc87a7d348833e234c31cc0eae47c'
+    'silksong_modding|I18N|1.1.1|Silksong.I18N.dll||b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
 )
-REPACKER_SPEC='jakobhellermann|UnitySceneRepacker|0.3.0|UnitySceneRepacker.Plugin.dll|libunityscenerepacker.dylib'
+REPACKER_SPEC="jakobhellermann|UnitySceneRepacker|0.3.0|UnitySceneRepacker.Plugin.dll|${REPACKER_NATIVE}|30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8"
 
 GAME_DIR_ARG=''
 UNINSTALL=0
 NO_REPACKER=0
+WITH_REPACKER=0
 NO_DOWNLOAD=0
 PACKAGE_DIR=''
 YES=0
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WORK_DIR=''
 
 cleanup() {
@@ -89,7 +126,11 @@ ask() {
         return 0
     fi
     local ans=''
-    read -r -p "$1 [Y/n]: " ans || true
+    if ! read -r -p "$1 [Y/n]: " ans; then
+        printf '\n' >&2
+        return 1
+    fi
+    ans="$(printf '%s' "$ans" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     case "$ans" in
         [nN]*) return 1 ;;
         *) return 0 ;;
@@ -102,7 +143,11 @@ ask_to_delete() {
         return 1
     fi
     local ans=''
-    read -r -p "$1 [y/N]: " ans || true
+    if ! read -r -p "$1 [y/N]: " ans; then
+        printf '\n' >&2
+        return 1
+    fi
+    ans="$(printf '%s' "$ans" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     case "$ans" in
         [yY]*) return 0 ;;
         *) return 1 ;;
@@ -111,15 +156,16 @@ ask_to_delete() {
 
 usage() {
     cat <<EOF
-织忆圣所 The Loom of Recollection ${MOD_VERSION} — macOS 安装脚本 / macOS installer
+织忆圣所 The Loom of Recollection ${MOD_VERSION} — ${PLATFORM_LABEL} 安装脚本 / ${PLATFORM_LABEL} installer
 
 用法 / Usage:
   bash install.sh [选项 / options]
 
 选项 / Options:
   --game-dir <path>     指定游戏目录（包含 ${APP_NAME}）/ game folder
-  --uninstall           卸载模组（只删 BepInEx/plugins/Godhome）/ uninstall mod only
+  --uninstall           卸载模组（删已知织忆圣所目录及缓存；其他副本单独询问）/ uninstall mod only
   --no-repacker         不装 UnitySceneRepacker / skip UnitySceneRepacker
+  --with-repacker       强制安装 UnitySceneRepacker / force install UnitySceneRepacker
   --no-download         离线模式，不联网下载 / do not download from Thunderstore
   --package-dir <path>  使用本地下载好的前置 zip 目录 / local package zip folder
   --yes, -y             自动确认安装 / non-interactive yes
@@ -140,6 +186,10 @@ while [ $# -gt 0 ]; do
             ;;
         --no-repacker)
             NO_REPACKER=1
+            shift
+            ;;
+        --with-repacker)
+            WITH_REPACKER=1
             shift
             ;;
         --no-download)
@@ -165,45 +215,92 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ "$NO_REPACKER" -eq 1 ] && [ "$WITH_REPACKER" -eq 1 ]; then
+    fail "--no-repacker 和 --with-repacker 不能同时使用。" "--no-repacker and --with-repacker cannot be used together."
+fi
+
 # ───────────────────────────── 工具函数 ─────────────────────────────
 
 trim_path() {
     local p="$1"
-    # 去掉首尾空白、单双引号以及尾斜杠（保留根目录 /）
+    # 去掉首尾空白、单双引号以及尾斜杠（保留根目录 /），并展开开头 ~/
     p="$(printf '%s' "$p" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     p="${p#\"}"
     p="${p%\"}"
     p="${p#\'}"
     p="${p%\'}"
+    if [ -n "${HOME:-}" ]; then
+        case "$p" in
+            '~') p="$HOME" ;;
+            '~/'*) p="$HOME/${p#\~/}" ;;
+        esac
+    fi
     while [ "$p" != "/" ] && [ "${p%/}" != "$p" ]; do
         p="${p%/}"
     done
     printf '%s' "$p"
 }
 
+if [ -n "$PACKAGE_DIR" ]; then
+    PACKAGE_DIR="$(trim_path "$PACKAGE_DIR")"
+fi
+
 abs_dir() {
     (cd "$1" 2>/dev/null && pwd -P)
 }
 
-# 从 Thunderstore 的 manifest.json 提取字符串字段（去掉 UTF-8 BOM）。
+sha256_file() {
+    local f="$1"
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$f" | awk '{print tolower($1)}'
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$f" | awk '{print tolower($1)}'
+    else
+        fail "缺少 shasum 或 sha256sum，无法校验文件完整性。" "neither shasum nor sha256sum is available"
+    fi
+}
+
+check_required_tools() {
+    local cmd
+    for cmd in awk sed find; do
+        command -v "$cmd" >/dev/null 2>&1 || fail "缺少系统命令：${cmd}" "missing required tool: ${cmd}"
+    done
+    if [ "$UNINSTALL" -eq 0 ]; then
+        command -v unzip >/dev/null 2>&1 || fail "缺少 unzip，请先安装 unzip 后重试。" "missing required tool: unzip"
+        if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
+            fail "缺少 shasum 或 sha256sum，无法校验文件完整性。" "missing shasum/sha256sum"
+        fi
+        if [ "$NO_DOWNLOAD" -eq 0 ] && ! command -v curl >/dev/null 2>&1; then
+            fail "缺少 curl，无法下载前置插件（或用 --package-dir + --no-download 离线安装）。" "missing required tool: curl"
+        fi
+    fi
+}
+
+# 从 Thunderstore 的 manifest.json 提取字符串字段（去掉 UTF-8 BOM；兼容单行紧凑 JSON，无 SIGPIPE）。
 json_field() {
     local file="$1"
     local key="$2"
-    sed $'1s/^\xEF\xBB\xBF//' "$file" \
-        | sed -nE 's/^[[:space:]]*"'"$key"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' \
-        | head -n 1
+    sed $'1s/^\xEF\xBB\xBF//' "$file" | awk -v k="$key" '
+        BEGIN { found = 0 }
+        !found {
+            pat = "\"" k "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
+            if (match($0, pat)) {
+                s = substr($0, RSTART, RLENGTH)
+                sub(/^"[^"]*"[[:space:]]*:[[:space:]]*"/, "", s)
+                sub(/"$/, "", s)
+                print s
+                found = 1
+            }
+        }
+    '
 }
 
 # 比较语义版本 $1 >= $2（Major.Minor.Patch）
 ver_ge() {
     local a="$1" b="$2"
     local a1 a2 a3 b1 b2 b3
-    IFS='.' read -r a1 a2 a3 <<EOF
-${a%%[-+]*}
-EOF
-    IFS='.' read -r b1 b2 b3 <<EOF
-${b%%[-+]*}
-EOF
+    IFS='.' read -r a1 a2 a3 <<< "${a%%[-+]*}"
+    IFS='.' read -r b1 b2 b3 <<< "${b%%[-+]*}"
     a1="${a1:-0}"; a2="${a2:-0}"; a3="${a3:-0}"
     b1="${b1:-0}"; b2="${b2:-0}"; b3="${b3:-0}"
     case "$a1$a2$a3$b1$b2$b3" in
@@ -216,7 +313,7 @@ EOF
 
 clear_quarantine() {
     local target="$1"
-    if command -v xattr >/dev/null 2>&1 && [ -e "$target" ]; then
+    if [ "$OS_TYPE" = "macos" ] && command -v xattr >/dev/null 2>&1 && [ -e "$target" ]; then
         xattr -dr com.apple.quarantine "$target" 2>/dev/null || true
     fi
 }
@@ -225,14 +322,25 @@ clear_quarantine() {
 
 is_game_dir() {
     local d="$1"
-    [ -n "$d" ] && [ -d "$d/$APP_NAME" ]
+    [ -n "$d" ] && [ -d "$d" ] || return 1
+    if [ "$OS_TYPE" = "macos" ]; then
+        [ -d "$d/$APP_NAME" ]
+    else
+        [ -f "$d/$APP_NAME" ] || [ -d "$d/${APP_NAME}_Data" ]
+    fi
 }
 
 normalize_game_dir() {
     local p
     p="$(trim_path "$1")"
-    if [ -d "$p" ] && [ "$(basename "$p")" = "$APP_NAME" ]; then
-        p="$(dirname "$p")"
+    if [ "$OS_TYPE" = "macos" ]; then
+        if [ -d "$p" ] && [ "$(basename "$p")" = "$APP_NAME" ]; then
+            p="$(dirname "$p")"
+        fi
+    else
+        if [ -f "$p" ] && [ "$(basename "$p")" = "$APP_NAME" ]; then
+            p="$(dirname "$p")"
+        fi
     fi
     if is_game_dir "$p"; then
         abs_dir "$p"
@@ -244,29 +352,50 @@ normalize_game_dir() {
 get_steam_libraries() {
     local roots=()
     if [ -n "${HOME:-}" ]; then
-        roots+=("$HOME/Library/Application Support/Steam")
+        if [ "$OS_TYPE" = "macos" ]; then
+            roots+=("$HOME/Library/Application Support/Steam")
+        else
+            roots+=(
+                "$HOME/.local/share/Steam"
+                "$HOME/.steam/steam"
+                "$HOME/.steam/root"
+                "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"
+                "$HOME/snap/steam/common/.local/share/Steam"
+            )
+        fi
     fi
     local seen='|'
-    local r vdf line lib
+    local r sub vdf vdf_libs lib r_abs lib_abs
+    if [ "${#roots[@]}" -eq 0 ]; then
+        return 0
+    fi
     for r in "${roots[@]}"; do
-        if [ -d "$r/steamapps" ]; then
-            if [ "${seen#*|$r|}" = "$seen" ]; then
-                seen="${seen}${r}|"
-                printf '%s\n' "$r"
-            fi
-            vdf="$r/steamapps/libraryfolders.vdf"
-            if [ -f "$vdf" ]; then
-                while IFS= read -r lib; do
-                    [ -n "$lib" ] || continue
-                    if [ -d "$lib/steamapps" ] && [ "${seen#*|$lib|}" = "$seen" ]; then
-                        seen="${seen}${lib}|"
-                        printf '%s\n' "$lib"
+        [ -d "$r" ] || continue
+        r_abs="$(abs_dir "$r" || printf '%s' "$r")"
+        for sub in steamapps SteamApps; do
+            if [ -d "$r_abs/$sub" ]; then
+                if [[ "$seen" != *"|$r_abs|"* ]]; then
+                    seen="${seen}${r_abs}|"
+                    printf '%s\n' "$r_abs"
+                fi
+                vdf="$r_abs/$sub/libraryfolders.vdf"
+                if [ -f "$vdf" ]; then
+                    vdf_libs="$(sed -nE 's/.*"(path|[0-9]+)"[[:space:]]+"(\/[^"]+)".*/\2/p' "$vdf" | sed 's/\\\\/\\/g' || true)"
+                    if [ -n "$vdf_libs" ]; then
+                        while IFS= read -r lib; do
+                            [ -n "$lib" ] || continue
+                            [ -d "$lib" ] || continue
+                            lib_abs="$(abs_dir "$lib" || printf '%s' "$lib")"
+                            if { [ -d "$lib_abs/steamapps" ] || [ -d "$lib_abs/SteamApps" ]; } && [[ "$seen" != *"|$lib_abs|"* ]]; then
+                                seen="${seen}${lib_abs}|"
+                                printf '%s\n' "$lib_abs"
+                            fi
+                        done <<< "$vdf_libs"
                     fi
-                done <<EOF
-$(sed -nE 's/.*"path"[[:space:]]+"([^"]+)".*/\1/p' "$vdf" | sed 's/\\\\/\\/g')
-EOF
+                fi
+                break
             fi
-        fi
+        done
     done
 }
 
@@ -284,19 +413,33 @@ find_game() {
         printf '%s' "$g"
         return 0
     fi
-    local lib
-    while IFS= read -r lib; do
-        [ -n "$lib" ] || continue
-        if g="$(normalize_game_dir "$lib/steamapps/common/$STEAM_FOLDER")"; then
-            printf '%s' "$g"
-            return 0
-        fi
-    done <<EOF
-$(get_steam_libraries)
-EOF
-    if g="$(normalize_game_dir "/Applications/$STEAM_FOLDER")"; then
-        printf '%s' "$g"
-        return 0
+    local libs lib sub cand
+    libs="$(get_steam_libraries || true)"
+    if [ -n "$libs" ]; then
+        while IFS= read -r lib; do
+            [ -n "$lib" ] || continue
+            for sub in steamapps SteamApps; do
+                if g="$(normalize_game_dir "$lib/$sub/common/$STEAM_FOLDER")"; then
+                    printf '%s' "$g"
+                    return 0
+                fi
+            done
+        done <<< "$libs"
+    fi
+    if [ "$OS_TYPE" = "macos" ]; then
+        for cand in "/Applications/$STEAM_FOLDER" "${HOME:-}/Applications/$STEAM_FOLDER"; do
+            if [ -n "$cand" ] && g="$(normalize_game_dir "$cand")"; then
+                printf '%s' "$g"
+                return 0
+            fi
+        done
+    else
+        for cand in "${HOME:-}/Games/$STEAM_FOLDER" "${HOME:-}/GOG Games/$STEAM_FOLDER" "${HOME:-}/GOG Games/$STEAM_FOLDER/game"; do
+            if [ -n "$cand" ] && g="$(normalize_game_dir "$cand")"; then
+                printf '%s' "$g"
+                return 0
+            fi
+        done
     fi
     if [ "$YES" -eq 1 ]; then
         fail "没找到游戏文件夹，请用 --game-dir 指定" "game folder not found; pass --game-dir"
@@ -306,7 +449,10 @@ EOF
     local i input
     for i in 1 2 3; do
         # 不加 -r：终端拖入路径时空格会转义成 \ ，让 bash 自动还原转义。
-        read -p "游戏文件夹 / game folder: " input || true
+        if ! read -p "游戏文件夹 / game folder: " input; then
+            printf '\n' >&2
+            break
+        fi
         if g="$(normalize_game_dir "$input")"; then
             printf '%s' "$g"
             return 0
@@ -319,43 +465,83 @@ EOF
 has_hk1_data() {
     local d="$1"
     [ -n "$d" ] && [ -d "$d" ] || return 1
-    if [ -f "$d/hollow_knight.app/Contents/Resources/Data/globalgamemanagers" ] \
-        || [ -f "$d/hollow_knight_Data/globalgamemanagers" ]; then
-        return 0
-    fi
-    local base
-    base="$(basename "$d" | tr '[:upper:]' '[:lower:]')"
-    if [ "$base" = "hollow_knight.app" ] && [ -f "$d/Contents/Resources/Data/globalgamemanagers" ]; then
-        return 0
-    fi
+    local cand
+    for cand in \
+        "$d/hollow_knight.app/Contents/Resources/Data" \
+        "$d/Hollow Knight.app/Contents/Resources/Data" \
+        "$d/hollow_knight_Data" \
+        "$d/Hollow Knight_Data" \
+        "$d/Contents/Resources/Data" \
+        "$d"; do
+        if [ -f "$cand/globalgamemanagers" ] || [ -f "$cand/data.unity3d" ]; then
+            return 0
+        fi
+    done
     return 1
 }
 
 find_hk1() {
     local game="$1"
+    # 1. 已有配置中显式指定的 Hk1GameDir
+    local cfg="$game/BepInEx/config/local.silksong.godhome.cfg"
+    if [ -f "$cfg" ]; then
+        local cfg_dir
+        cfg_dir="$(sed -nE 's/^[[:space:]]*Hk1GameDir[[:space:]]*=[[:space:]]*(.+)[[:space:]]*$/\1/p' "$cfg" | sed -n '1p' || true)"
+        if [ -n "$cfg_dir" ]; then
+            cfg_dir="$(trim_path "$cfg_dir")"
+            if has_hk1_data "$cfg_dir"; then
+                printf '%s' "$cfg_dir"
+                return 0
+            fi
+        fi
+    fi
+    # 2. 同级目录
     local common
     common="$(dirname "$game")"
     if has_hk1_data "$common/Hollow Knight"; then
         printf '%s' "$common/Hollow Knight"
         return 0
     fi
-    local lib
-    while IFS= read -r lib; do
-        [ -n "$lib" ] || continue
-        if has_hk1_data "$lib/steamapps/common/Hollow Knight"; then
-            printf '%s' "$lib/steamapps/common/Hollow Knight"
-            return 0
-        fi
-    done <<EOF
-$(get_steam_libraries)
-EOF
+    # 3. Steam 库
+    local libs lib sub cand
+    libs="$(get_steam_libraries || true)"
+    if [ -n "$libs" ]; then
+        while IFS= read -r lib; do
+            [ -n "$lib" ] || continue
+            for sub in steamapps SteamApps; do
+                if has_hk1_data "$lib/$sub/common/Hollow Knight"; then
+                    printf '%s' "$lib/$sub/common/Hollow Knight"
+                    return 0
+                fi
+            done
+        done <<< "$libs"
+    fi
+    # 4. 常见非 Steam 路径
     local cand
-    for cand in "/Applications/Hollow Knight" "/Applications/hollow_knight.app"; do
-        if has_hk1_data "$cand"; then
-            printf '%s' "$cand"
-            return 0
-        fi
-    done
+    if [ "$OS_TYPE" = "macos" ]; then
+        for cand in \
+            "/Applications/Hollow Knight" \
+            "/Applications/hollow_knight.app" \
+            "/Applications/Hollow Knight.app" \
+            "${HOME:-}/Applications/Hollow Knight" \
+            "${HOME:-}/Applications/hollow_knight.app" \
+            "${HOME:-}/Applications/Hollow Knight.app"; do
+            if [ -n "$cand" ] && has_hk1_data "$cand"; then
+                printf '%s' "$cand"
+                return 0
+            fi
+        done
+    else
+        for cand in \
+            "${HOME:-}/Games/Hollow Knight" \
+            "${HOME:-}/GOG Games/Hollow Knight" \
+            "${HOME:-}/GOG Games/Hollow Knight/game"; do
+            if [ -n "$cand" ] && has_hk1_data "$cand"; then
+                printf '%s' "$cand"
+                return 0
+            fi
+        done
+    fi
     return 1
 }
 
@@ -367,13 +553,25 @@ ensure_work_dir() {
     fi
 }
 
+verify_package_sha256() {
+    local name="$1" ver="$2" zip="$3" expected="$4"
+    [ -n "$expected" ] || return 0
+    local actual
+    actual="$(sha256_file "$zip")"
+    if [ "$actual" != "$expected" ]; then
+        fail "${name} ${ver} 校验失败（SHA-256 不匹配）：期望 ${expected}，实际 ${actual}。文件可能损坏或被篡改。" \
+             "SHA-256 mismatch for ${name} ${ver}: expected ${expected}, got ${actual}"
+    fi
+}
+
 get_package_zip() {
-    local ns="$1" name="$2" ver="$3"
+    local ns="$1" name="$2" ver="$3" expected_sha="$4"
     local file="${ns}-${name}-${ver}.zip"
     if [ -n "$PACKAGE_DIR" ]; then
         local local_zip="${PACKAGE_DIR%/}/${file}"
         if [ -f "$local_zip" ]; then
-            ok "用本地的 / using local ${file}" >&2
+            verify_package_sha256 "$name" "$ver" "$local_zip" "$expected_sha"
+            ok "用本地的 / using local ${file} (SHA-256 OK)" >&2
             printf '%s' "$local_zip"
             return 0
         fi
@@ -385,13 +583,26 @@ get_package_zip() {
     fi
     ensure_work_dir
     local out="${WORK_DIR}/${file}"
+    local part="${out}.part"
     printf '  下载 / downloading %s\n' "$url" >&2
-    local attempt
+    local attempt actual
     for attempt in 1 2 3; do
-        if curl -fsSL --connect-timeout 30 --max-time 600 -o "$out" "$url"; then
+        rm -f "$part"
+        if curl -fsSL --connect-timeout 30 --max-time 600 -o "$part" "$url"; then
+            if [ -n "$expected_sha" ]; then
+                actual="$(sha256_file "$part")"
+                if [ "$actual" != "$expected_sha" ]; then
+                    rm -f "$part"
+                    warn "第 ${attempt} 次下载校验失败（SHA-256 不匹配）/ download attempt ${attempt} SHA-256 mismatch" >&2
+                    sleep $((2 * attempt))
+                    continue
+                fi
+            fi
+            mv -f "$part" "$out"
             printf '%s' "$out"
             return 0
         fi
+        rm -f "$part"
         warn "第 ${attempt} 次下载失败 / download attempt ${attempt} failed" >&2
         sleep $((2 * attempt))
     done
@@ -403,8 +614,15 @@ expand_package() {
     ensure_work_dir
     local dir
     dir="$(mktemp -d "${WORK_DIR}/${name}.XXXXXX")"
-    # 解压前先查路径穿越（Zip-Slip）。
-    local entry
+    # 解压前先查符号链接与路径穿越（Zip-Slip）。
+    local detail_listing entries entry
+    detail_listing="$(unzip -Z -l "$zip")" \
+        || fail "无法读取压缩包：${zip}" "failed to inspect zip: ${zip}"
+    if printf '%s\n' "$detail_listing" | grep -q '^l'; then
+        fail "压缩包里包含符号链接，拒绝解压：${zip}" "zip contains symlink entries, refusing to extract"
+    fi
+    entries="$(unzip -Z1 "$zip")" \
+        || fail "无法列出压缩包内容：${zip}" "failed to list zip entries: ${zip}"
     while IFS= read -r entry; do
         [ -n "$entry" ] || continue
         case "$entry" in
@@ -412,10 +630,15 @@ expand_package() {
                 fail "压缩包里有不安全的路径：${entry}" "unsafe path in zip: ${entry}"
                 ;;
         esac
-    done <<EOF
-$(unzip -Z1 "$zip")
-EOF
+    done <<< "$entries"
+
     unzip -qo "$zip" -d "$dir"
+    local symlinks
+    symlinks="$(find "$dir" -type l 2>/dev/null || true)"
+    if [ -n "$symlinks" ]; then
+        fail "解压后发现符号链接，拒绝继续：${zip}" "symlink found after extracting zip"
+    fi
+
     local mf="$dir/manifest.json"
     if [ ! -f "$mf" ]; then
         fail "${zip} 里没有 manifest.json，不像 Thunderstore 的包" "no manifest.json in the package"
@@ -431,16 +654,15 @@ EOF
 
 # 把 $1 里的文件复制到 $2（保持子目录）。
 # $3 = 1 时不覆盖已有文件，把跳过的相对路径写到 stdout。
-# $4 = 以 | 分隔要跳过的顶层文件名（如 |winhttp.dll|libdoorstop.so|）。
+# $4 = 以 | 分隔要跳过的顶层相对路径（如 |winhttp.dll|libdoorstop.so|）。
 copy_tree() {
     local src="$1" dst="$2" no_overwrite="${3:-0}" skip_names="${4:-}"
     local base
     base="$(abs_dir "$src")"
-    local f rel target name
+    local f rel target
     while IFS= read -r -d '' f; do
         rel="${f#"$base"/}"
-        name="$(basename "$rel")"
-        if [ -n "$skip_names" ] && [ "${skip_names#*|$name|}" != "$skip_names" ]; then
+        if [ -n "$skip_names" ] && [[ "$skip_names" == *"|$rel|"* ]]; then
             continue
         fi
         target="$dst/$rel"
@@ -470,6 +692,21 @@ get_installed_version() {
     fi
 }
 
+check_doorstop_config() {
+    local game="$1"
+    local cfg="$game/doorstop_config.ini"
+    if [ ! -f "$cfg" ]; then
+        warn "缺少 doorstop_config.ini，BepInEx 可能无法随游戏启动 / doorstop_config.ini is missing; BepInEx may not load"
+        return 0
+    fi
+    if grep -qiE '^[[:space:]]*enabled[[:space:]]*=[[:space:]]*false([[:space:]]|$|#)' "$cfg"; then
+        warn "doorstop_config.ini 中 enabled = false，BepInEx 已被禁用；请改成 enabled = true / doorstop_config.ini has enabled=false"
+    fi
+    if ! grep -qi 'BepInEx\.Preloader\.dll' "$cfg"; then
+        warn "doorstop_config.ini 的 target_assembly 未指向 BepInEx.Preloader.dll，请检查是否有其他加载器冲突 / doorstop_config.ini target_assembly does not point to BepInEx.Preloader.dll"
+    fi
+}
+
 # ───────────────────────────── 安装 / 卸载 ─────────────────────────────
 
 install_bepinex() {
@@ -477,88 +714,92 @@ install_bepinex() {
     step 'BepInEx 5'
     local core="$game/BepInEx/core/BepInEx.dll"
     local core6="$game/BepInEx/core/BepInEx.Core.dll"
-    local loader="$game/libdoorstop.dylib"
+    local loader="$game/$LOADER_NAME"
     local runner="$game/run_bepinex.sh"
 
-    if [ -f "$core6" ] && [ ! -f "$core" ]; then
-        fail "游戏里装的是 BepInEx 6，这个模组要 BepInEx 5。" "BepInEx 6 found; this mod requires BepInEx 5."
+    # 无条件拦截 BepInEx 6（包括同时残留 BepInEx.dll 的混合损坏目录）。
+    if [ -f "$core6" ]; then
+        fail "检测到 BepInEx 6（BepInEx/core/BepInEx.Core.dll），这个模组需要纯净的 BepInEx 5。请先清理 BepInEx 6 文件后再运行安装。" \
+             "BepInEx 6 detected (BepInEx/core/BepInEx.Core.dll); this mod requires clean BepInEx 5."
     fi
     if [ -f "$core" ] && [ -f "$loader" ] && [ -f "$runner" ]; then
         chmod +x "$runner" 2>/dev/null || true
-        ok "已经装了 / already installed (BepInEx 5 + libdoorstop.dylib)"
+        ok "已经装了 / already installed (BepInEx 5 + ${LOADER_NAME})"
+        check_doorstop_config "$game"
         return 0
     fi
 
     local zip dir src
-    zip="$(get_package_zip "$BEPINEX_NS" "$BEPINEX_NAME" "$BEPINEX_VER")"
+    zip="$(get_package_zip "$BEPINEX_NS" "$BEPINEX_NAME" "$BEPINEX_VER" "$BEPINEX_SHA256")"
     dir="$(expand_package "$BEPINEX_NAME" "$BEPINEX_VER" "$zip")"
-    src="$(find "$dir" -type f -name 'run_bepinex.sh' | head -n 1)"
+    src="$(find "$dir" -type f -name 'run_bepinex.sh' | sed -n '1p')"
     if [ -n "$src" ]; then
         src="$(dirname "$src")"
     fi
-    if [ -z "$src" ] || [ ! -d "$src/BepInEx" ] || [ ! -f "$src/libdoorstop.dylib" ]; then
+    if [ -z "$src" ] || [ ! -d "$src/BepInEx" ] || [ ! -f "$src/$LOADER_NAME" ]; then
         fail "BepInExPack 的结构和预想的不一样，没装。" "unexpected BepInExPack layout, nothing installed"
     fi
 
-    # 只装 macOS 所需文件；跳过 Windows / Linux 的启动器。不覆盖已有文件。
-    local skipped
-    while IFS= read -r skipped; do
-        [ -n "$skipped" ] || continue
-        warn "已经有了，没覆盖 / kept existing: ${skipped}"
-    done <<EOF
-$(copy_tree "$src" "$game" 1 '|winhttp.dll|libdoorstop.so|')
-EOF
+    # 只装当前系统所需文件；跳过其他平台的启动器。不覆盖已有文件。
+    local skipped_list skipped
+    skipped_list="$(copy_tree "$src" "$game" 1 "$BEPINEX_SKIP")"
+    if [ -n "$skipped_list" ]; then
+        while IFS= read -r skipped; do
+            [ -n "$skipped" ] || continue
+            warn "已经有了，没覆盖 / kept existing: ${skipped}"
+        done <<< "$skipped_list"
+    fi
 
     [ -f "$core" ] && [ -f "$loader" ] && [ -f "$runner" ] \
-        || fail "BepInEx 没装上（缺少 BepInEx/core/BepInEx.dll、libdoorstop.dylib 或 run_bepinex.sh）。" "BepInEx install failed"
+        || fail "BepInEx 没装上（缺少 BepInEx/core/BepInEx.dll、${LOADER_NAME} 或 run_bepinex.sh）。" "BepInEx install failed"
 
     chmod +x "$runner"
     clear_quarantine "$loader"
     clear_quarantine "$runner"
     clear_quarantine "$game/BepInEx"
+    check_doorstop_config "$game"
     ok "装好了 / installed ${BEPINEX_NAME} ${BEPINEX_VER}（第一次启动游戏会慢一点 / the first launch takes longer）"
 }
 
 install_plugin() {
     local game="$1" spec="$2"
-    local ns name ver dll native_lib
-    IFS='|' read -r ns name ver dll native_lib <<EOF
-$spec
-EOF
+    local ns name ver dll native_lib sha256
+    IFS='|' read -r ns name ver dll native_lib sha256 <<< "$spec"
     step "${name} ${ver}"
     local plugins="$game/BepInEx/plugins"
     local mine="$plugins/${ns}-${name}"
 
-    local f v rel
-    while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        v="$(get_installed_version "$f")"
-        rel="${f#"$game"/}"
-        if [ -n "$v" ] && ver_ge "$v" "$ver"; then
-            # 如果需要原生 dylib（UnitySceneRepacker），同时确认它也在旁边。
-            if [ -z "$native_lib" ] || [ -f "$(dirname "$f")/$native_lib" ]; then
-                ok "已经装了 / already installed: ${rel} (${v})"
-                return 0
+    local installed_list f v rel
+    installed_list="$(find_installed "$plugins" "$dll")"
+    if [ -n "$installed_list" ]; then
+        while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            v="$(get_installed_version "$f")"
+            rel="${f#"$game"/}"
+            if [ -n "$v" ] && ver_ge "$v" "$ver"; then
+                # 如果需要原生库（UnitySceneRepacker），同时确认它也在旁边。
+                if [ -z "$native_lib" ] || [ -f "$(dirname "$f")/$native_lib" ]; then
+                    ok "已经装了 / already installed: ${rel} (${v})"
+                    return 0
+                fi
+                if [ "$(dirname "$f")" != "$mine" ]; then
+                    fail "${rel}（${v}）旁边缺少 ${PLATFORM_LABEL} 原生库 ${native_lib}。请先删掉它所在的文件夹（或补放 ${native_lib}），再运行安装。" \
+                         "${rel} (${v}) is missing the ${PLATFORM_LABEL} native library ${native_lib}; remove that folder or add ${native_lib} first"
+                fi
+            elif [ "$(dirname "$f")" != "$mine" ]; then
+                if [ -n "$v" ]; then
+                    fail "${rel} 是旧版本（${v}），要 ${ver}。请先删掉它所在的文件夹（或用模组管理器更新），再运行安装。" \
+                         "${rel} is too old (${v}), need ${ver}; remove it first"
+                else
+                    fail "${rel} 已存在但缺少 manifest.json，无法核对版本（需要 ${ver}）。请先删掉它所在的文件夹，再运行安装。" \
+                         "${rel} has no manifest.json to verify version ${ver}; remove it first"
+                fi
             fi
-            if [ "$(dirname "$f")" != "$mine" ]; then
-                fail "${rel}（${v}）旁边缺少 macOS 原生库 ${native_lib}。请先删掉它所在的文件夹（或补放 ${native_lib}），再运行安装。" \
-                     "${rel} (${v}) is missing the macOS native library ${native_lib}; remove that folder or add ${native_lib} first"
-            fi
-        elif [ "$(dirname "$f")" != "$mine" ]; then
-            if [ -n "$v" ]; then
-                fail "${rel} 是旧版本（${v}），要 ${ver}。请先删掉它所在的文件夹（或用模组管理器更新），再运行安装。" \
-                     "${rel} is too old (${v}), need ${ver}; remove it first"
-            else
-                fail "${rel} 已存在但缺少 manifest.json，无法核对版本（需要 ${ver}）。请先删掉它所在的文件夹，再运行安装。" \
-                     "${rel} has no manifest.json to verify version ${ver}; remove it first"
-            fi
-        fi
-    done <<EOF
-$(find_installed "$plugins" "$dll")
-EOF
+        done <<< "$installed_list"
+    fi
 
     local zip dir
-    zip="$(get_package_zip "$ns" "$name" "$ver")"
+    zip="$(get_package_zip "$ns" "$name" "$ver" "$sha256")"
     dir="$(expand_package "$name" "$ver" "$zip")"
 
     rm -rf "$mine"
@@ -581,9 +822,9 @@ EOF
         copy_tree "$dir/patchers" "$game/BepInEx/patchers/${ns}-${name}" 0 '' >/dev/null
         copied=1
     fi
-    # 根目录的 *.dll 与 *.dylib 都要复制：DataManager 的 dll 在根目录，UnitySceneRepacker 的 libunityscenerepacker.dylib 也在根目录。
+    # 根目录的 *.dll 与当前平台原生库（*.dylib / *.so）都要复制。
     local root_f
-    for root_f in "$dir"/*.dll "$dir"/*.dylib; do
+    for root_f in "$dir"/*.dll "$dir"/*."$NATIVE_EXT"; do
         if [ -f "$root_f" ]; then
             cp -f "$root_f" "$mine/"
             copied=1
@@ -597,7 +838,7 @@ EOF
     [ -n "$(find_installed "$plugins" "$dll")" ] \
         || fail "${name} 没装上（找不到 ${dll}）。" "install failed (${dll} missing)"
     if [ -n "$native_lib" ] && [ ! -f "$mine/$native_lib" ]; then
-        fail "${name} 缺少 macOS 原生库 ${native_lib}。" "missing macOS native library ${native_lib}"
+        fail "${name} 缺少 ${PLATFORM_LABEL} 原生库 ${native_lib}。" "missing ${PLATFORM_LABEL} native library ${native_lib}"
     fi
     ok "装好了 / installed: BepInEx/plugins/${ns}-${name}"
 }
@@ -611,24 +852,49 @@ install_godhome() {
     mkdir -p "$plugins"
 
     # 别的地方还有一份 Godhome.dll（以前手动装在别的文件夹、模组管理器装的）会和这份冲突。
-    local o odir rel
-    while IFS= read -r o; do
-        [ -n "$o" ] || continue
-        odir="$(dirname "$o")"
-        if [ "$odir" = "$dst" ]; then
-            continue
-        fi
-        rel="${odir#"$game"/}"
-        warn "别处还有一份织忆圣所 / another copy: ${rel}"
-        if ask_to_delete "  删掉这份旧的（${rel}）？两份同时在会冲突 / delete it?"; then
-            rm -rf "$odir"
-            ok "删掉了 / removed ${rel}"
-        else
-            warn "留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself"
-        fi
-    done <<EOF
-$(find_installed "$plugins" 'Godhome.dll')
-EOF
+    local plugins_abs dst_abs_check existing_list o odir odir_abs rel rel_file
+    local existing_files=()
+    plugins_abs="$(abs_dir "$plugins")"
+    dst_abs_check=''
+    if [ -d "$dst" ]; then
+        dst_abs_check="$(abs_dir "$dst")"
+    fi
+    existing_list="$(find_installed "$plugins" 'Godhome.dll')"
+    if [ -n "$existing_list" ]; then
+        while IFS= read -r o; do
+            [ -n "$o" ] || continue
+            existing_files+=("$o")
+        done <<< "$existing_list"
+    fi
+    if [ "${#existing_files[@]}" -gt 0 ]; then
+        for o in "${existing_files[@]}"; do
+            odir="$(dirname "$o")"
+            odir_abs="$(abs_dir "$odir")"
+            if [ "$odir" = "$dst" ] || { [ -n "$dst_abs_check" ] && [ "$odir_abs" = "$dst_abs_check" ]; }; then
+                continue
+            fi
+            if [ "$odir_abs" = "$plugins_abs" ]; then
+                rel_file="${o#"$game"/}"
+                warn "BepInEx/plugins 根目录直接放了一份 Godhome.dll（不会删除 plugins 目录）/ loose Godhome.dll in BepInEx/plugins: ${rel_file}"
+                if ask_to_delete "  仅删掉这一个文件（${rel_file}）？两份同时在会冲突 / delete only this file?"; then
+                    rm -f "$o"
+                    ok "删掉了 / removed ${rel_file}"
+                    warn "若 BepInEx/plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx/plugins"
+                else
+                    warn "留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself"
+                fi
+                continue
+            fi
+            rel="${odir#"$game"/}"
+            warn "别处还有一份织忆圣所 / another copy: ${rel}"
+            if ask_to_delete "  删掉这份旧的（${rel}）？两份同时在会冲突 / delete it?"; then
+                rm -rf "$odir"
+                ok "删掉了 / removed ${rel}"
+            else
+                warn "留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself"
+            fi
+        done
+    fi
 
     local src_abs dst_abs=''
     src_abs="$(abs_dir "$src")"
@@ -647,38 +913,70 @@ EOF
     clear_quarantine "$dst"
 
     local hash_src hash_dst
-    hash_src="$(shasum -a 256 "$src/Godhome.dll" | awk '{print $1}')"
-    hash_dst="$(shasum -a 256 "$dst/Godhome.dll" | awk '{print $1}')"
+    hash_src="$(sha256_file "$src/Godhome.dll")"
+    hash_dst="$(sha256_file "$dst/Godhome.dll")"
     if [ "$hash_src" != "$hash_dst" ]; then
         fail "Godhome.dll 复制以后不一样，安装失败。" "copy verification failed"
     fi
     ok "装好了 / installed: BepInEx/plugins/Godhome"
 }
 
-print_macos_launch_notes() {
+is_game_running() {
+    local game="$1"
+    if ! command -v pgrep >/dev/null 2>&1; then
+        return 1
+    fi
+    if [ "$OS_TYPE" = "macos" ]; then
+        pgrep -x "$PROC_NAME" >/dev/null 2>&1 || pgrep -f -- "$game/$APP_NAME" >/dev/null 2>&1
+    else
+        # Linux /proc/pid/comm 限制 15 字符，pgrep -x 需匹配前缀或用 -f 匹配完整路径。
+        pgrep -f -- "$game/$APP_NAME" >/dev/null 2>&1 || pgrep -x 'Hollow Knight S' >/dev/null 2>&1
+    fi
+}
+
+print_launch_notes() {
     local game="$1"
     printf '\n'
-    say "macOS 启动说明（非常重要）：" "macOS launch notes (important):"
-    say "  1. 用 Steam 启动时，右键游戏 → 属性 → 通用 → 启动选项，填：" \
-        "  1. In Steam: right click the game → Properties → General → Launch Options, set:"
-    if [ "$(uname -m)" = "arm64" ] && ! file "$game/libdoorstop.dylib" 2>/dev/null | grep -q 'arm64'; then
-        printf '     %sarch -x86_64 ./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
-        warn "检测到 Apple Silicon (arm64)，但当前 libdoorstop.dylib 仅支持 x86_64："
-        say "     需要通过 Rosetta 2 运行（上面命令里的 arch -x86_64，或在 Finder 对 ${APP_NAME} 勾选“使用 Rosetta 打开”）。" \
-            "     Apple Silicon detected with x86_64-only libdoorstop.dylib: run under Rosetta 2 (via 'arch -x86_64' above, or check 'Open using Rosetta' in Finder Get Info for ${APP_NAME})."
+    if [ "$OS_TYPE" = "macos" ]; then
+        say "macOS 启动说明（非常重要）：" "macOS launch notes (important):"
+        say "  1. 用 Steam 启动时，右键游戏 → 属性 → 通用 → 启动选项，填：" \
+            "  1. In Steam: right click the game → Properties → General → Launch Options, set:"
+        if [ "$(uname -m)" = "arm64" ] && ! file "$game/libdoorstop.dylib" 2>/dev/null | grep -q 'arm64'; then
+            printf '     %sarch -x86_64 ./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
+            warn "检测到 Apple Silicon (arm64)，但当前 libdoorstop.dylib 仅支持 x86_64："
+            say "     必须通过上面的 arch -x86_64 启动命令（Rosetta 2）运行，不能省略 arch -x86_64。" \
+                "     Apple Silicon with x86_64-only libdoorstop.dylib requires 'arch -x86_64 ./run_bepinex.sh %command%' (Rosetta 2)."
+            say "  2. 终端直接启动时请先 cd 到游戏目录再执行：" \
+                "  2. To launch directly from Terminal, cd into the game folder first:"
+            printf '     %scd "%s" && arch -x86_64 ./run_bepinex.sh%s\n' "$C_CYAN" "$game" "$C_RESET"
+        else
+            printf '     %s./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
+            say "  2. 终端直接启动时请先 cd 到游戏目录再执行：" \
+                "  2. To launch directly from Terminal, cd into the game folder first:"
+            printf '     %scd "%s" && ./run_bepinex.sh%s\n' "$C_CYAN" "$game" "$C_RESET"
+        fi
     else
+        say "Linux / SteamOS（实验性，尚未实机测试）启动说明：" "Linux / SteamOS (experimental, untested) launch notes:"
+        say "  1. 用 Steam（Linux 原生版）启动时，右键游戏 → 属性 → 通用 → 启动选项，填：" \
+            "  1. In Steam (Linux native build): right click the game → Properties → General → Launch Options, set:"
         printf '     %s./run_bepinex.sh %%command%%%s\n' "$C_CYAN" "$C_RESET"
+        say "     （若强制改用 Proton 跑 Windows 版，请改用 Windows 安装包和 WINEDLLOVERRIDES=\"winhttp=n,b\" %command%。）" \
+            "     (If running the Windows build via Proton instead of Linux native, use the Windows installer with WINEDLLOVERRIDES=\"winhttp=n,b\" %command%.)"
+        say "  2. 终端直接启动时请先 cd 到游戏目录再执行：" \
+            "  2. To launch directly from Terminal, cd into the game folder first:"
+        printf '     %scd "%s" && ./run_bepinex.sh%s\n' "$C_CYAN" "$game" "$C_RESET"
     fi
-    say "  2. 也可以在游戏目录的终端里直接运行 ./run_bepinex.sh（Apple Silicon 加 arch -x86_64）。" \
-        "  2. Or launch directly from Terminal in the game folder with ./run_bepinex.sh (prefix with 'arch -x86_64' on Apple Silicon)."
 }
 
 # ───────────────────────────── 主流程 ─────────────────────────────
 
+check_required_tools
+
 if [ "$UNINSTALL" -eq 1 ]; then
     printf '%s织忆圣所 The Loom of Recollection %s — 卸载 / uninstall%s\n' "$C_CYAN" "$MOD_VERSION" "$C_RESET"
 else
-    printf '%s织忆圣所 The Loom of Recollection %s — macOS 一键安装 / macOS installer%s\n' "$C_CYAN" "$MOD_VERSION" "$C_RESET"
+    printf '%s织忆圣所 The Loom of Recollection %s — %s 一键安装 / %s installer%s\n' \
+        "$C_CYAN" "$MOD_VERSION" "$PLATFORM_LABEL" "$PLATFORM_LABEL" "$C_RESET"
 fi
 
 if [ "$UNINSTALL" -eq 0 ] && [ ! -f "$SCRIPT_DIR/BepInEx/plugins/Godhome/Godhome.dll" ]; then
@@ -689,21 +987,118 @@ fi
 GAME_DIR="$(find_game)"
 say "游戏文件夹 / game folder: ${GAME_DIR}"
 
-if pgrep -x "$PROC_NAME" >/dev/null 2>&1; then
+if is_game_running "$GAME_DIR"; then
     fail "游戏正开着，先关掉游戏再运行。" "The game is running. Close it first."
 fi
 
 if [ "$UNINSTALL" -eq 1 ]; then
-    DST="$GAME_DIR/BepInEx/plugins/Godhome"
-    if [ ! -d "$DST" ]; then
+    PLUGINS_DIR="$GAME_DIR/BepInEx/plugins"
+    CACHE_DIR="$GAME_DIR/BepInEx/cache/Godhome"
+    AUTO_DIRS=()
+    AUTO_ABS=()
+    for kn in 'Godhome' 'local-Godhome' 'passionsugar-Godhome'; do
+        kd="$PLUGINS_DIR/$kn"
+        if [ -d "$kd" ]; then
+            AUTO_DIRS+=("$kd")
+            AUTO_ABS+=("$(abs_dir "$kd")")
+        fi
+    done
+    LOOSE_FILES=()
+    OTHER_DIRS=()
+    SEEN_OTHER='|'
+    if [ -d "$PLUGINS_DIR" ]; then
+        PLUGINS_ABS="$(abs_dir "$PLUGINS_DIR")"
+        FOUND_GODHOME="$(find_installed "$PLUGINS_DIR" 'Godhome.dll')"
+        if [ -n "$FOUND_GODHOME" ]; then
+            while IFS= read -r gf; do
+                [ -n "$gf" ] || continue
+                gd="$(dirname "$gf")"
+                gd_abs="$(abs_dir "$gd")"
+                in_auto=0
+                if [ "${#AUTO_ABS[@]}" -gt 0 ]; then
+                    for af in "${AUTO_ABS[@]}"; do
+                        if [ "$gd_abs" = "$af" ] || [[ "$gd_abs" == "$af/"* ]]; then
+                            in_auto=1
+                            break
+                        fi
+                    done
+                fi
+                if [ "$in_auto" -eq 1 ]; then
+                    continue
+                fi
+                if [ "$gd_abs" = "$PLUGINS_ABS" ]; then
+                    LOOSE_FILES+=("$gf")
+                elif [[ "$SEEN_OTHER" != *"|$gd_abs|"* ]]; then
+                    OTHER_DIRS+=("$gd")
+                    SEEN_OTHER="${SEEN_OTHER}${gd_abs}|"
+                fi
+            done <<< "$FOUND_GODHOME"
+        fi
+    fi
+    HAS_CACHE=0
+    [ -d "$CACHE_DIR" ] && HAS_CACHE=1
+    if [ "${#AUTO_DIRS[@]}" -eq 0 ] && [ "$HAS_CACHE" -eq 0 ] && [ "${#LOOSE_FILES[@]}" -eq 0 ] && [ "${#OTHER_DIRS[@]}" -eq 0 ]; then
         say "没装织忆圣所，不用卸载。" "Not installed."
-    elif ask "删掉 ${DST} ？存档不受影响 / delete it? saves are not touched"; then
-        rm -rf "$DST"
-        ok "卸载了 / uninstalled"
-        say "前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。" \
-            "Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like."
     else
-        say "取消了，什么都没改。" "Cancelled, nothing changed."
+        CANCELLED=0
+        REMOVED_ANY=0
+        if [ "${#AUTO_DIRS[@]}" -gt 0 ] || [ "$HAS_CACHE" -eq 1 ]; then
+            say "将删除以下目录（存档不受影响）/ will remove (saves are not touched):"
+            if [ "${#AUTO_DIRS[@]}" -gt 0 ]; then
+                for t in "${AUTO_DIRS[@]}"; do
+                    printf '  - %s\n' "$t"
+                done
+            fi
+            if [ "$HAS_CACHE" -eq 1 ]; then
+                printf '  - %s（缓存 / cache）\n' "$CACHE_DIR"
+            fi
+            if ask "确认卸载？/ uninstall now?"; then
+                if [ "${#AUTO_DIRS[@]}" -gt 0 ]; then
+                    for t in "${AUTO_DIRS[@]}"; do
+                        [ -d "$t" ] && rm -rf "$t"
+                    done
+                fi
+                [ "$HAS_CACHE" -eq 1 ] && rm -rf "$CACHE_DIR"
+                REMOVED_ANY=1
+            else
+                CANCELLED=1
+                say "取消了，什么都没改。" "Cancelled, nothing changed."
+            fi
+        fi
+        if [ "$CANCELLED" -eq 0 ]; then
+            if [ "${#LOOSE_FILES[@]}" -gt 0 ]; then
+                for lf in "${LOOSE_FILES[@]}"; do
+                    rel_file="${lf#"$GAME_DIR"/}"
+                    warn "在 BepInEx/plugins 根目录发现散落的 ${rel_file}（不会删除 plugins 目录）/ loose ${rel_file} in BepInEx/plugins (will never delete plugins folder)"
+                    if ask_to_delete "  仅删掉这一个文件（${rel_file}）？/ delete only this file?"; then
+                        rm -f "$lf"
+                        ok "删掉了 / removed ${rel_file}"
+                        REMOVED_ANY=1
+                        warn "若 BepInEx/plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx/plugins"
+                    else
+                        warn "留着了：${rel_file}；不用请自己删掉 / kept: ${rel_file}"
+                    fi
+                done
+            fi
+            if [ "${#OTHER_DIRS[@]}" -gt 0 ]; then
+                for od in "${OTHER_DIRS[@]}"; do
+                    rel_dir="${od#"$GAME_DIR"/}"
+                    warn "在非标准目录发现另一份 Godhome.dll：${rel_dir}（可能混有其他文件，未自动删除）/ found Godhome.dll in non-standard folder: ${rel_dir}"
+                    if ask_to_delete "  删掉这个目录（${rel_dir}）？/ delete this folder?"; then
+                        rm -rf "$od"
+                        ok "删掉了 / removed ${rel_dir}"
+                        REMOVED_ANY=1
+                    else
+                        warn "留着了：${rel_dir}；确认无其他模组后再自行删掉 / kept: ${rel_dir}"
+                    fi
+                done
+            fi
+            if [ "$REMOVED_ANY" -eq 1 ]; then
+                ok "卸载了 / uninstalled"
+                say "前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx/plugins 里对应的文件夹。如果连 BepInEx 也一并删掉，记得把 Steam 启动选项里的 run_bepinex.sh 清空。神居存档还在原来的槽里，不要了在游戏里删。" \
+                    "Dependencies and BepInEx were kept. If you also remove BepInEx, remember to clear Steam Launch Options. The Godhome save stays in its slot; delete it in game if you like."
+            fi
+        fi
     fi
     exit 0
 fi
@@ -712,17 +1107,23 @@ HK1_DIR=''
 if [ "$NO_REPACKER" -eq 0 ]; then
     HK1_DIR="$(find_hk1 "$GAME_DIR" || true)"
 fi
+NEED_REPACKER=0
+if [ "$NO_REPACKER" -eq 0 ] && { [ "$WITH_REPACKER" -eq 1 ] || [ -n "$HK1_DIR" ]; }; then
+    NEED_REPACKER=1
+fi
 
 say "要装 / will install:"
 printf '  - BepInEx 5（没装的话 / if missing）\n'
 printf '  - DataManager 1.2.2、I18N 1.1.1（缺的话 / if missing）\n'
 if [ -n "$HK1_DIR" ]; then
     printf '  - UnitySceneRepacker 0.3.0（找到前作 / Hollow Knight found: %s）\n' "$HK1_DIR"
+elif [ "$NEED_REPACKER" -eq 1 ]; then
+    printf '  - UnitySceneRepacker 0.3.0（按 --with-repacker 强制安装 / forced by --with-repacker）\n'
 fi
 printf '  - 织忆圣所 / The Loom of Recollection %s\n' "$MOD_VERSION"
-if [ "$NO_REPACKER" -eq 0 ] && [ -z "$HK1_DIR" ]; then
-    say "  （没找到前作《空洞骑士》，不装 UnitySceneRepacker；圣所用丝之歌的素材。）" \
-        "  (Hollow Knight not found: the sanctum uses Silksong assets.)"
+if [ "$NO_REPACKER" -eq 0 ] && [ "$NEED_REPACKER" -eq 0 ]; then
+    say "  （没找到前作《空洞骑士》，不装 UnitySceneRepacker；圣所用丝之歌的素材。若前作装在别处，可加 --with-repacker 并在 cfg 填写 Hk1GameDir。）" \
+        "  (Hollow Knight not found: the sanctum uses Silksong assets. Pass --with-repacker if HK1 is in a custom folder.)"
 fi
 
 if ! ask "开始安装？/ install now?"; then
@@ -737,13 +1138,13 @@ install_bepinex "$GAME_DIR"
 for spec in "${DEP_NAMES[@]}"; do
     install_plugin "$GAME_DIR" "$spec"
 done
-if [ -n "$HK1_DIR" ]; then
+if [ "$NEED_REPACKER" -eq 1 ]; then
     install_plugin "$GAME_DIR" "$REPACKER_SPEC"
 fi
 install_godhome "$GAME_DIR"
 
 printf '\n%s全部装好了。/ All done.%s\n' "$C_GREEN" "$C_RESET"
-print_macos_launch_notes "$GAME_DIR"
+print_launch_notes "$GAME_DIR"
 printf '\n'
 say "启动游戏 → 主菜单选一个空的存档槽 → “模式选择”里选「织忆圣所」。" \
     "Start the game → pick an empty save slot → choose \"The Loom of Recollection\"."

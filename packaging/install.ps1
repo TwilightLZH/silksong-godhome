@@ -5,21 +5,23 @@
 #   1. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找不到会让你粘贴路径；也可以用 -GameDir 指定）。
 #   2. 没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（只加 BepInEx 自己的文件，不改游戏原文件）。
 #   3. 缺前置插件 DataManager、I18N 的，从 Thunderstore 下载，放进 BepInEx\plugins。
-#      本机装了《空洞骑士》（前作）的，再装 UnitySceneRepacker（前作神居要用；不想要加 -NoRepacker）。
+#      本机装了《空洞骑士》（前作）的，再装 UnitySceneRepacker（前作神居要用；不想要加 -NoRepacker，强制安装加 -WithRepacker）。
 #   4. 把这个压缩包里的 BepInEx\plugins\Godhome 复制进游戏（旧版本整个换掉）。
 # 不碰存档，不改游戏原文件，不改配置文件。游戏开着时不装。
 #
 # 参数：
 #   -GameDir <路径>   游戏文件夹（有 Hollow Knight Silksong.exe 的那个）
-#   -Uninstall        卸载：只删 BepInEx\plugins\Godhome（前置插件和 BepInEx 留着，别的模组可能也要用）
+#   -Uninstall        卸载：删已知的织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他位置的副本单独询问（绝不删 plugins 根目录）
 #   -NoRepacker       不装 UnitySceneRepacker
+#   -WithRepacker     即使未自动检测到前作也安装 UnitySceneRepacker（适合后续手动填写 Hk1GameDir）
 #   -NoDownload       不联网：缺什么就停下来告诉你
 #   -PackageDir <路径> 前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip，和 Thunderstore 下载的一样）
-#   -Yes              不问，直接装
+#   -Yes              不问，直接装（删除非标准目录或散落的旧版 Godhome.dll 仍需手动确认）
 param(
     [string]$GameDir,
     [switch]$Uninstall,
     [switch]$NoRepacker,
+    [switch]$WithRepacker,
     [switch]$NoDownload,
     [string]$PackageDir,
     [switch]$Yes
@@ -30,17 +32,36 @@ $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $ModVersion = '{VERSION}'
+if ($ModVersion -eq '{' + 'VERSION}') {
+    $propsPath = Join-Path $PSScriptRoot '..\src\Godhome\Directory.Build.props'
+    if (Test-Path -LiteralPath $propsPath) {
+        $pm = [regex]::Match([IO.File]::ReadAllText($propsPath, [Text.Encoding]::UTF8), '<Version>([^<]+)</Version>')
+        if ($pm.Success) { $ModVersion = $pm.Groups[1].Value.Trim() }
+    }
+}
 $ExeName = 'Hollow Knight Silksong.exe'
 $ProcName = 'Hollow Knight Silksong'
 $SteamFolder = 'Hollow Knight Silksong'
 
-# 要装的前置（Thunderstore 上的作者、名字、版本；Dll 用来认出已经装了的）。
-$BepInExPack = @{ Ns = 'silksong_modding'; Name = 'BepInExPack_Silksong'; Version = '1.0.3' }
+# 要装的前置（Thunderstore 上的作者、名字、版本、官方包 SHA-256；Dll 用来认出已经装了的）。
+$BepInExPack = @{
+    Ns = 'silksong_modding'; Name = 'BepInExPack_Silksong'; Version = '1.0.3'
+    Sha256 = 'a343275c6953ff12233e059d6d406fbdb9faf795fa695f12d5e7ad5c70fb6da7'
+}
 $Deps = @(
-    @{ Ns = 'silksong_modding'; Name = 'DataManager'; Version = '1.2.2'; Dll = 'Silksong.DataManager.dll' },
-    @{ Ns = 'silksong_modding'; Name = 'I18N'; Version = '1.1.1'; Dll = 'Silksong.I18N.dll' }
+    @{
+        Ns = 'silksong_modding'; Name = 'DataManager'; Version = '1.2.2'; Dll = 'Silksong.DataManager.dll'
+        Sha256 = 'd196a270b08a9ac2a63d9f07a8d48fcd72adc87a7d348833e234c31cc0eae47c'
+    },
+    @{
+        Ns = 'silksong_modding'; Name = 'I18N'; Version = '1.1.1'; Dll = 'Silksong.I18N.dll'
+        Sha256 = 'b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
+    }
 )
-$Repacker = @{ Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll' }
+$Repacker = @{
+    Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll'
+    Sha256 = '30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8'
+}
 
 function Say([string]$zh, [string]$en) { Write-Host $zh; if ($en) { Write-Host "  $en" -ForegroundColor DarkGray } }
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
@@ -87,8 +108,10 @@ function Get-SteamLibraries {
         $libs += $r
         $vdf = Join-Path $r 'steamapps\libraryfolders.vdf'
         if (Test-Path -LiteralPath $vdf) {
-            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($vdf), '"path"\s+"([^"]+)"')) {
-                $libs += $m.Groups[1].Value.Replace('\\', '\')
+            $vdfText = [IO.File]::ReadAllText($vdf)
+            foreach ($m in [regex]::Matches($vdfText, '"(?:path|\d+)"\s+"([^"]+)"')) {
+                $val = $m.Groups[1].Value.Replace('\\', '\')
+                if ($val -match '^[A-Za-z]:\\') { $libs += $val }
             }
         }
     }
@@ -120,10 +143,42 @@ function Find-Game {
     Fail '没有可用的游戏文件夹，什么都没改。' 'No game folder, nothing changed.'
 }
 
-function Find-Hk1 {
+function Test-Hk1Dir([string]$dir) {
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $false }
+    foreach ($sub in 'hollow_knight_Data', 'Hollow Knight_Data', '') {
+        $base = if ($sub) { Join-Path $dir $sub } else { $dir }
+        if ((Test-Path -LiteralPath (Join-Path $base 'globalgamemanagers')) -or
+            (Test-Path -LiteralPath (Join-Path $base 'data.unity3d'))) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Find-Hk1([string]$game) {
+    if ($game) {
+        $cfg = Join-Path $game 'BepInEx\config\local.silksong.godhome.cfg'
+        if (Test-Path -LiteralPath $cfg) {
+            foreach ($line in [IO.File]::ReadAllLines($cfg, [Text.Encoding]::UTF8)) {
+                if ($line -match '^\s*Hk1GameDir\s*=\s*(.+?)\s*$') {
+                    $p = $Matches[1].Trim().Trim('"')
+                    if (Test-Hk1Dir $p) { return $p }
+                }
+            }
+        }
+        $sibling = Join-Path (Split-Path $game -Parent) 'Hollow Knight'
+        if (Test-Hk1Dir $sibling) { return $sibling }
+    }
     foreach ($lib in Get-SteamLibraries) {
         $g = Join-Path $lib 'steamapps\common\Hollow Knight'
-        if (Test-Path -LiteralPath (Join-Path $g 'hollow_knight_Data\globalgamemanagers')) { return $g }
+        if (Test-Hk1Dir $g) { return $g }
+    }
+    foreach ($d in [IO.DriveInfo]::GetDrives()) {
+        if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
+        foreach ($sub in 'XboxGames\Hollow Knight\Content', 'Program Files (x86)\GOG Galaxy\Games\Hollow Knight', 'Program Files\GOG Galaxy\Games\Hollow Knight') {
+            $g = Join-Path $d.RootDirectory.FullName $sub
+            if (Test-Hk1Dir $g) { return $g }
+        }
     }
     return $null
 }
@@ -132,27 +187,46 @@ function Find-Hk1 {
 
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('godhome-install-' + [guid]::NewGuid().ToString('N'))
 
+function Assert-PackageHash($pkg, [string]$zip) {
+    if (-not $pkg.Sha256) { return }
+    $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expected = $pkg.Sha256.ToLowerInvariant()
+    if ($actual -ne $expected) {
+        Fail "$($pkg.Name) $($pkg.Version) 校验失败（SHA-256 不匹配）：期望 $expected，实际 $actual。文件可能损坏或被篡改。" `
+             "SHA-256 mismatch for $($pkg.Name) $($pkg.Version): expected $expected, got $actual"
+    }
+}
+
 function Get-PackageZip($pkg) {
     $file = "$($pkg.Ns)-$($pkg.Name)-$($pkg.Version).zip"
     if ($PackageDir) {
         $p = Join-Path $PackageDir $file
-        if (Test-Path -LiteralPath $p) { Ok "用本地的 / using local $file"; return $p }
+        if (Test-Path -LiteralPath $p) {
+            Assert-PackageHash $pkg $p
+            Ok "用本地的 / using local $file (SHA-256 OK)"
+            return $p
+        }
     }
     $url = "https://thunderstore.io/package/download/$($pkg.Ns)/$($pkg.Name)/$($pkg.Version)/"
     if ($NoDownload) { Fail "缺 $file（加了 -NoDownload，不联网）。去 $url 下载，放进 -PackageDir 指的文件夹。" "missing $file (-NoDownload)" }
     New-Item -ItemType Directory -Force $Work | Out-Null
     $out = Join-Path $Work $file
+    $part = "$out.part"
     Write-Host "  下载 / downloading $url"
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
     $last = $null
     for ($try = 1; $try -le 3; $try++) {
         try {
-            Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing -TimeoutSec 600
+            if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -Uri $url -OutFile $part -UseBasicParsing -TimeoutSec 600
+            Assert-PackageHash $pkg $part
+            Move-Item -LiteralPath $part -Destination $out -Force
             $last = $null
             break
         } catch {
             $last = $_.Exception.Message
-            Warn "第 $try 次下载失败 / download attempt $try failed: $last"
+            if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
+            Warn "第 $try 次下载或校验失败 / download/verify attempt $try failed: $last"
             Start-Sleep -Seconds (2 * $try)
         }
     }
@@ -222,14 +296,35 @@ function Find-Installed([string]$plugins, $pkg) {
 
 # ───────────────────────────── 安装 / 卸载 ─────────────────────────────
 
+function Test-DoorstopConfig([string]$game) {
+    $cfg = Join-Path $game 'doorstop_config.ini'
+    if (-not (Test-Path -LiteralPath $cfg)) {
+        Warn '缺少 doorstop_config.ini，BepInEx 可能无法随游戏启动 / doorstop_config.ini is missing; BepInEx may not load'
+        return
+    }
+    $text = [IO.File]::ReadAllText($cfg, [Text.Encoding]::UTF8)
+    if ($text -match '(?im)^\s*enabled\s*=\s*false\b') {
+        Warn 'doorstop_config.ini 中 enabled = false，BepInEx 已被禁用；请改成 enabled = true / doorstop_config.ini has enabled=false'
+    }
+    if ($text -notmatch '(?i)BepInEx\.Preloader\.dll') {
+        Warn 'doorstop_config.ini 的 target_assembly 未指向 BepInEx.Preloader.dll，请检查是否有其他加载器冲突 / doorstop_config.ini target_assembly does not point to BepInEx.Preloader.dll'
+    }
+}
+
 function Install-BepInEx([string]$game) {
     Step 'BepInEx 5'
     $core = Join-Path $game 'BepInEx\core\BepInEx.dll'
+    $core6 = Join-Path $game 'BepInEx\core\BepInEx.Core.dll'
     $loader = Join-Path $game 'winhttp.dll'
+    if (Test-Path -LiteralPath $core6) {
+        Fail '检测到 BepInEx 6（BepInEx\core\BepInEx.Core.dll），这个模组需要纯净的 BepInEx 5。请先清理 BepInEx 6 文件后再运行安装。' `
+             'BepInEx 6 detected (BepInEx\core\BepInEx.Core.dll); this mod requires clean BepInEx 5.'
+    }
     if ((Test-Path -LiteralPath $core) -and (Test-Path -LiteralPath $loader)) {
         $v = (Get-Item -LiteralPath $core).VersionInfo.FileVersion
         if ($v -and -not $v.StartsWith('5.')) { Fail "游戏里装的是 BepInEx $v，这个模组要 BepInEx 5。" "BepInEx $v found, this mod needs BepInEx 5." }
         Ok "已经装了 / already installed (BepInEx $v)"
+        Test-DoorstopConfig $game
         return
     }
     $zip = Get-PackageZip $BepInExPack
@@ -241,6 +336,7 @@ function Install-BepInEx([string]$game) {
     $skipped = Copy-Tree $src $game -NoOverwrite
     foreach ($s in $skipped) { Warn "已经有了，没覆盖 / kept existing: $s" }
     if (-not (Test-Path -LiteralPath $core)) { Fail 'BepInEx 没装上（BepInEx\core\BepInEx.dll 不在）。' 'BepInEx install failed' }
+    Test-DoorstopConfig $game
     Ok "装好了 / installed BepInExPack_Silksong $($BepInExPack.Version)（第一次启动游戏会慢一点 / the first launch takes longer）"
 }
 
@@ -255,7 +351,11 @@ function Install-Plugin([string]$game, $pkg) {
         $rel = $f.FullName.Substring($game.Length).TrimStart('\')
         if ($v -and $v -ge $need) { Ok "已经装了 / already installed: $rel ($v)"; return }
         if (-not $f.DirectoryName.Equals($mine, [StringComparison]::OrdinalIgnoreCase)) {
-            Fail "$rel 是旧版本（$v），要 $need。请先删掉它所在的文件夹（或用模组管理器更新），再运行安装。" "$rel is too old ($v), need $need; remove it first"
+            if ($v) {
+                Fail "$rel 是旧版本（$v），要 $need。请先删掉它所在的文件夹（或用模组管理器更新），再运行安装。" "$rel is too old ($v), need $need; remove it first"
+            } else {
+                Fail "$rel 缺少版本信息（需要 $need）。请先删掉它所在的文件夹，再运行安装。" "$rel has no version info (need $need); remove it first"
+            }
         }
     }
     $zip = Get-PackageZip $pkg
@@ -289,9 +389,24 @@ function Install-Godhome([string]$game) {
     $plugins = Join-Path $game 'BepInEx\plugins'
     $dst = Join-Path $plugins 'Godhome'
     # 别的地方还有一份 Godhome.dll（以前手动装在别的文件夹、模组管理器装的）会和这份冲突。
+    $pluginsFull = [IO.Path]::GetFullPath($plugins).TrimEnd('\')
+    $dstFull = [IO.Path]::GetFullPath($dst).TrimEnd('\')
     $others = @(Get-ChildItem -LiteralPath $plugins -Recurse -File -Filter 'Godhome.dll' -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.DirectoryName.Equals($dst, [StringComparison]::OrdinalIgnoreCase) })
+        Where-Object { -not ([IO.Path]::GetFullPath($_.DirectoryName).TrimEnd('\') -ieq $dstFull) })
     foreach ($o in $others) {
+        $oDirFull = [IO.Path]::GetFullPath($o.DirectoryName).TrimEnd('\')
+        if ($oDirFull -ieq $pluginsFull) {
+            $relFile = $o.FullName.Substring($game.Length).TrimStart('\')
+            Warn "BepInEx\plugins 根目录直接放了一份 Godhome.dll（不会删除 plugins 目录）/ loose Godhome.dll in BepInEx\plugins: $relFile"
+            if (AskToDelete "  仅删掉这一个文件（$relFile）？两份同时在会冲突 / delete only this file?") {
+                Remove-Item -LiteralPath $o.FullName -Force
+                Ok "删掉了 / removed $relFile"
+                Warn '若 BepInEx\plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx\plugins'
+            } else {
+                Warn '留着了；两份同时在会冲突，请自己删掉旧的那份 / kept; please remove the old copy yourself'
+            }
+            continue
+        }
         $rel = $o.DirectoryName.Substring($game.Length).TrimStart('\')
         Warn "别处还有一份织忆圣所 / another copy: $rel"
         if (AskToDelete "  删掉这份旧的（$rel）？两份同时在会冲突 / delete it?") {
@@ -329,31 +444,121 @@ try {
         Fail '游戏正开着，先关掉游戏再运行。' 'The game is running. Close it first.'
     }
 
+    if ($NoRepacker -and $WithRepacker) {
+        Fail '-NoRepacker 和 -WithRepacker 不能同时使用。' '-NoRepacker and -WithRepacker cannot be used together.'
+    }
+
     if ($Uninstall) {
-        $dst = Join-Path $game 'BepInEx\plugins\Godhome'
-        if (-not (Test-Path -LiteralPath $dst)) { Say '没装织忆圣所，不用卸载。' 'Not installed.' }
-        elseif (Ask "删掉 $dst ？存档不受影响 / delete it? saves are not touched") {
-            Remove-Item -LiteralPath $dst -Recurse -Force
-            Ok '卸载了 / uninstalled'
-            Say '前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
-                'Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like.'
-        } else { Say '取消了，什么都没改。' 'Cancelled, nothing changed.' }
+        $plugins = Join-Path $game 'BepInEx\plugins'
+        $knownNames = @('Godhome', 'local-Godhome', 'passionsugar-Godhome')
+        $autoDirs = @()
+        $autoFull = @()
+        foreach ($kn in $knownNames) {
+            $kd = Join-Path $plugins $kn
+            if (Test-Path -LiteralPath $kd) {
+                $autoDirs += $kd
+                $autoFull += [IO.Path]::GetFullPath($kd).TrimEnd('\')
+            }
+        }
+        $looseFiles = @()
+        $otherDirs = @()
+        if (Test-Path -LiteralPath $plugins) {
+            $pluginsFull = [IO.Path]::GetFullPath($plugins).TrimEnd('\')
+            foreach ($f in Get-ChildItem -LiteralPath $plugins -Recurse -File -Filter 'Godhome.dll' -ErrorAction SilentlyContinue) {
+                $d = $f.DirectoryName
+                $dFull = [IO.Path]::GetFullPath($d).TrimEnd('\')
+                $inAuto = $false
+                foreach ($af in $autoFull) {
+                    if ($dFull -ieq $af -or $dFull.StartsWith($af + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                        $inAuto = $true
+                        break
+                    }
+                }
+                if ($inAuto) { continue }
+                if ($dFull -ieq $pluginsFull) {
+                    $looseFiles += $f.FullName
+                } elseif (-not ($otherDirs | Where-Object { ([IO.Path]::GetFullPath($_).TrimEnd('\')) -ieq $dFull })) {
+                    $otherDirs += $d
+                }
+            }
+        }
+        $cacheDir = Join-Path $game 'BepInEx\cache\Godhome'
+        $hasCache = Test-Path -LiteralPath $cacheDir
+        if ($autoDirs.Count -eq 0 -and -not $hasCache -and $looseFiles.Count -eq 0 -and $otherDirs.Count -eq 0) {
+            Say '没装织忆圣所，不用卸载。' 'Not installed.'
+        } else {
+            $cancelled = $false
+            $removedAny = $false
+            if ($autoDirs.Count -gt 0 -or $hasCache) {
+                Say '将删除以下目录（存档不受影响）/ will remove (saves are not touched):' ''
+                foreach ($t in $autoDirs) { Write-Host "  - $t" }
+                if ($hasCache) { Write-Host "  - $cacheDir（缓存 / cache）" }
+                if (Ask '确认卸载？/ uninstall now?') {
+                    foreach ($t in $autoDirs) {
+                        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force }
+                    }
+                    if ($hasCache) {
+                        Remove-Item -LiteralPath $cacheDir -Recurse -Force
+                    }
+                    $removedAny = $true
+                } else {
+                    $cancelled = $true
+                    Say '取消了，什么都没改。' 'Cancelled, nothing changed.'
+                }
+            }
+            if (-not $cancelled) {
+                foreach ($lf in $looseFiles) {
+                    $relFile = $lf.Substring($game.Length).TrimStart('\')
+                    Warn "在 BepInEx\plugins 根目录发现散落的 $relFile（不会删除 plugins 目录）/ loose $relFile in BepInEx\plugins (will never delete plugins folder)"
+                    if (AskToDelete "  仅删掉这一个文件（$relFile）？/ delete only this file?") {
+                        Remove-Item -LiteralPath $lf -Force
+                        Ok "删掉了 / removed $relFile"
+                        $removedAny = $true
+                        Warn '若 BepInEx\plugins 根目录还有散落的 data / languages / music，请按需自行清理 / check for any loose data/languages/music files in BepInEx\plugins'
+                    } else {
+                        Warn "留着了：$relFile；不用请自己删掉 / kept: $relFile"
+                    }
+                }
+                foreach ($od in $otherDirs) {
+                    $relDir = $od.Substring($game.Length).TrimStart('\')
+                    Warn "在非标准目录发现另一份 Godhome.dll：$relDir（可能混有其他文件，未自动删除）/ found Godhome.dll in non-standard folder: $relDir"
+                    if (AskToDelete "  删掉这个目录（$relDir）？/ delete this folder?") {
+                        Remove-Item -LiteralPath $od -Recurse -Force
+                        Ok "删掉了 / removed $relDir"
+                        $removedAny = $true
+                    } else {
+                        Warn "留着了：$relDir；确认无其他模组后再自行删掉 / kept: $relDir"
+                    }
+                }
+                if ($removedAny) {
+                    Ok '卸载了 / uninstalled'
+                    Say '前置插件（DataManager、I18N、UnitySceneRepacker）和 BepInEx 留着了，别的模组可能也在用；不要了可以删 BepInEx\plugins 里对应的文件夹。神居存档还在原来的槽里，不要了在游戏里删。' `
+                        'Dependencies and BepInEx were kept. The Godhome save stays in its slot; delete it in game if you like.'
+                }
+            }
+        }
     } else {
         $hk1 = $null
-        if (-not $NoRepacker) { $hk1 = Find-Hk1 }
+        if (-not $NoRepacker) { $hk1 = Find-Hk1 $game }
+        $needRepacker = (-not $NoRepacker) -and ($WithRepacker -or [bool]$hk1)
         $plan = @('BepInEx 5（没装的话 / if missing）', 'DataManager 1.2.2、I18N 1.1.1（缺的话 / if missing）')
-        if ($hk1) { $plan += "UnitySceneRepacker 0.3.0（找到前作 / Hollow Knight found: $hk1）" }
+        if ($hk1) {
+            $plan += "UnitySceneRepacker 0.3.0（找到前作 / Hollow Knight found: $hk1）"
+        } elseif ($needRepacker) {
+            $plan += 'UnitySceneRepacker 0.3.0（按 -WithRepacker 强制安装 / forced by -WithRepacker）'
+        }
         $plan += "织忆圣所 / The Loom of Recollection $ModVersion"
         Say '要装 / will install:' ''
         foreach ($p in $plan) { Write-Host "  - $p" }
-        if (-not $NoRepacker -and -not $hk1) {
-            Say '  （没找到前作《空洞骑士》，不装 UnitySceneRepacker；圣所用丝之歌的素材。）' '  (Hollow Knight not found: the sanctum uses Silksong assets.)'
+        if (-not $NoRepacker -and -not $needRepacker) {
+            Say '  （没找到前作《空洞骑士》，不装 UnitySceneRepacker；圣所用丝之歌的素材。若前作装在别处，可加 -WithRepacker 并在 cfg 填写 Hk1GameDir。）' `
+                '  (Hollow Knight not found: the sanctum uses Silksong assets. Pass -WithRepacker if HK1 is in a custom folder.)'
         }
         if (-not (Ask '开始安装？/ install now?')) { Say '取消了，什么都没改。' 'Cancelled, nothing changed.'; return }
 
         Install-BepInEx $game
         foreach ($d in $Deps) { Install-Plugin $game $d }
-        if ($hk1) { Install-Plugin $game $Repacker }
+        if ($needRepacker) { Install-Plugin $game $Repacker }
         Install-Godhome $game
 
         Write-Host ''

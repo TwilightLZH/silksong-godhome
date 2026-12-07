@@ -44,7 +44,8 @@ internal static class StatueCatalog
     internal static void Load(string path)
     {
         var list = new List<StatueDef>();
-        var grouped = new HashSet<string>();
+        var grouped = new HashSet<string>(StringComparer.Ordinal);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             JObject root = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
@@ -52,15 +53,29 @@ internal static class StatueCatalog
             {
                 foreach (JToken row in rows)
                 {
-                    if (row is not JObject o || o["id"]?.ToString() is not string id || o["variants"] is not JArray vs)
+                    if (row is not JObject o
+                        || o["id"] is not JValue idVal || idVal.Type != JTokenType.String
+                        || string.IsNullOrWhiteSpace((string?)idVal)
+                        || o["variants"] is not JArray vs)
                     {
                         GodhomePlugin.Log.LogWarning($"[Godhome] 雕像表有一条格式不对，跳过 / statue row skipped: {row.ToString(Newtonsoft.Json.Formatting.None)}");
                         continue;
                     }
+                    string id = ((string)idVal!).Trim();
+                    if (!usedIds.Add(id))
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 雕像表有重复 id '{id}'，跳过 / duplicate statue id '{id}', skipped");
+                        continue;
+                    }
                     var s = new StatueDef { Id = id };
+                    var variantIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (JToken v in vs)
                     {
-                        BossDef? b = BossCatalog.Find(v.ToString());
+                        if (v.Type != JTokenType.String)
+                        {
+                            continue;
+                        }
+                        BossDef? b = BossCatalog.Find((string)v!);
                         if (b == null)
                         {
                             GodhomePlugin.Log.LogWarning($"[Godhome] 雕像 {id} 的版本不在 Boss 表里 / statue {id}: unknown boss {v}");
@@ -72,17 +87,25 @@ internal static class StatueCatalog
                             continue;
                         }
                         s.Variants.Add(b);
+                        variantIds.Add(b.Id);
                     }
                     if (o["black"] is JArray bl)
                     {
                         foreach (JToken x in bl)
                         {
-                            s.Black.Add(x.ToString());
+                            if (x.Type == JTokenType.String && variantIds.Contains((string)x!))
+                            {
+                                s.Black.Add((string)x!);
+                            }
                         }
                     }
                     if (s.Variants.Count > 0)
                     {
                         list.Add(s);
+                    }
+                    else
+                    {
+                        usedIds.Remove(id);
                     }
                 }
             }
@@ -95,7 +118,14 @@ internal static class StatueCatalog
         {
             if (!grouped.Contains(b.Id))
             {
-                list.Add(new StatueDef { Id = b.Id, Variants = { b } });
+                string sid = b.Id;
+                if (!usedIds.Add(sid))
+                {
+                    sid = "boss_" + b.Id;
+                    usedIds.Add(sid);
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 单 Boss 雕像 id '{b.Id}' 与已有雕像重名，改用 '{sid}' / statue id collision for '{b.Id}', renamed to '{sid}'");
+                }
+                list.Add(new StatueDef { Id = sid, Variants = { b } });
             }
         }
         All = list.OrderBy(s => s.Act == 0 ? 99 : s.Act).ThenBy(s => s.Order).ToList();

@@ -13,7 +13,7 @@ namespace Godhome;
 /// 着色器会把颜色按 0.4 向环境光混合（lerp(c, c * ambient, 0.4)），环境光为黑时大黄蜂整体变暗 40%（面具发灰、披风发暗）。
 /// 不动场景本身的环境光（不然石像和暗部背景会被冲亮），只在前作神居的暗环境光房间里给大黄蜂的 tk2dSprite 实例材质
 /// 关掉 IS_HERO / IS_CHARACTER 并改走 CAN_DESATURATE（保留相同的 _HeroDesaturation 饱和度，不吃环境光变暗；SpriteFlash 照常工作）。
-/// 离开房间、进战斗、回标题或放弃前作神居时全部还原。
+/// 离开房间、进战斗、回标题或放弃前作神居时全部还原，并回收无主实例材质防止原生 Material 泄漏。
 /// </summary>
 internal static class Hk1HeroLighting
 {
@@ -26,6 +26,12 @@ internal static class Hk1HeroLighting
     private static readonly int DesaturationId = Shader.PropertyToID("_Desaturation");
     private static readonly int HeroDesaturationId = Shader.PropertyToID("_HeroDesaturation");
     private static readonly MethodInfo? UpdateMaterialMethod = AccessTools.Method(typeof(tk2dSprite), "UpdateMaterial");
+    private static readonly AccessTools.FieldRef<tk2dSprite, List<string>?> MaterialKeywords =
+        AccessTools.FieldRefAccess<tk2dSprite, List<string>?>("materialKeywords");
+    private static readonly AccessTools.FieldRef<tk2dSprite, Dictionary<int, float>?> MaterialFloats =
+        AccessTools.FieldRefAccess<tk2dSprite, Dictionary<int, float>?>("materialFloats");
+    private static readonly AccessTools.FieldRef<tk2dSprite, Dictionary<Material, Material>?> InstancedMaterials =
+        AccessTools.FieldRefAccess<tk2dSprite, Dictionary<Material, Material>?>("instancedMaterials");
 
     private readonly struct OriginalMaterialState
     {
@@ -44,6 +50,7 @@ internal static class Hk1HeroLighting
     private static readonly Dictionary<Material, OriginalMaterialState> Patched = new();
     private static bool active;
     private static tk2dSprite? targetSprite;
+    private static Dictionary<Material, Material>? trackedInstanced;
     private static bool addedDesaturate;
 
     /// <summary>根据当前主场景与实际环境光决定是否启用或还原大黄蜂免暗处理。</summary>
@@ -61,7 +68,7 @@ internal static class Hk1HeroLighting
         {
             return;
         }
-        if (active && targetSprite != sprite)
+        if (active && !ReferenceEquals(targetSprite, sprite))
         {
             Restore();
         }
@@ -72,10 +79,13 @@ internal static class Hk1HeroLighting
             addedDesaturate = !sprite.HasKeyword(KeywordCanDesaturate);
             // EnableKeyword 会让 tk2dSprite 为每张图集缓存一份独立实例材质，再触发 UpdateMaterial → OnMaterialUpdated，绝不改共享原材质。
             sprite.EnableKeyword(KeywordCanDesaturate);
+            trackedInstanced = InstancedMaterials(sprite);
+            OnMaterialUpdated(sprite);
             GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居 {scene}：环境光偏暗（{ambient}），大黄蜂改用免环境光变暗材质 / dark ambient, keeping Hornet un-darkened");
         }
         else
         {
+            trackedInstanced ??= InstancedMaterials(sprite);
             OnMaterialUpdated(sprite);
         }
     }
@@ -83,7 +93,7 @@ internal static class Hk1HeroLighting
     /// <summary>大黄蜂切换动画图集页或切换纹章时 UpdateMaterial 会换到新实例材质：同步改掉它的关键字和饱和度。</summary>
     internal static void OnMaterialUpdated(tk2dSprite sprite)
     {
-        if (!active || sprite == null || sprite != targetSprite)
+        if (!active || !ReferenceEquals(sprite, targetSprite))
         {
             return;
         }
@@ -98,7 +108,7 @@ internal static class Hk1HeroLighting
             Material? m = r != null ? r.sharedMaterial : null;
             Material? asset = sprite.CurrentSprite != null ? sprite.CurrentSprite.materialInst : null;
             // 只动 tk2dSprite 自己克隆出来的实例材质，绝不碰图集原材质。
-            if (m == null || m == asset || m.shader == null || m.shader.name != ShaderName)
+            if (m == null || ReferenceEquals(m, asset) || m.shader == null || m.shader.name != ShaderName)
             {
                 return;
             }
@@ -116,6 +126,7 @@ internal static class Hk1HeroLighting
                 m.DisableKeyword(KeywordCharacter);
             }
             m.SetFloat(DesaturationId, Shader.GetGlobalFloat(HeroDesaturationId));
+            trackedInstanced ??= InstancedMaterials(sprite);
         }
         catch (Exception e)
         {
@@ -123,17 +134,19 @@ internal static class Hk1HeroLighting
         }
     }
 
-    /// <summary>离开暗环境光前作房间、切战斗、回标题或放弃前作神居时：恢复实例材质原状，切回共享原材质。</summary>
+    /// <summary>离开暗环境光前作房间、切战斗、回标题或放弃前作神居时：恢复实例材质原状，切回共享原材质并回收无主实例材质。</summary>
     internal static void Restore()
     {
-        if (!active && Patched.Count == 0 && targetSprite == null)
+        if (!active && Patched.Count == 0 && targetSprite == null && trackedInstanced == null)
         {
             return;
         }
         active = false;
         tk2dSprite? sprite = targetSprite;
+        Dictionary<Material, Material>? instanced = trackedInstanced;
         bool removeKeyword = addedDesaturate;
         targetSprite = null;
+        trackedInstanced = null;
         addedDesaturate = false;
         try
         {
@@ -163,12 +176,42 @@ internal static class Hk1HeroLighting
                 }
                 // DisableKeyword 不自动切回原材质，手动跑一次 UpdateMaterial 让 Renderer 立即恢复共享材质。
                 UpdateMaterialMethod?.Invoke(sprite, null);
+                if (removeKeyword)
+                {
+                    List<string>? kws = MaterialKeywords(sprite);
+                    Dictionary<int, float>? flts = MaterialFloats(sprite);
+                    if ((kws == null || kws.Count == 0) && (flts == null || flts.Count == 0))
+                    {
+                        DestroyInstanced(InstancedMaterials(sprite));
+                    }
+                }
+            }
+            else if (removeKeyword)
+            {
+                // HeroController 随退出/重载销毁时，tk2dSprite.OnDestroy 不回收 instancedMaterials：此处统一销毁防原生材质泄漏。
+                DestroyInstanced(instanced);
             }
         }
         catch (Exception e)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 还原大黄蜂材质出错 / hk1 hero lighting restore failed: {e.Message}");
         }
+    }
+
+    private static void DestroyInstanced(Dictionary<Material, Material>? dict)
+    {
+        if (dict == null || dict.Count == 0)
+        {
+            return;
+        }
+        foreach (Material m in dict.Values)
+        {
+            if (m != null)
+            {
+                UnityEngine.Object.Destroy(m);
+            }
+        }
+        dict.Clear();
     }
 }
 

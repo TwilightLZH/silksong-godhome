@@ -19,6 +19,9 @@ param(
   [ValidateRange(1, 1000)] [int]$MaxRounds = 30
 )
 $ErrorActionPreference = 'Stop'
+$isUnix = ((Get-Variable -Name IsMacOS -ValueOnly -ErrorAction SilentlyContinue) -eq $true) -or
+          ((Get-Variable -Name IsLinux -ValueOnly -ErrorAction SilentlyContinue) -eq $true)
+$curlCmd = if (-not $isUnix -and (Get-Command curl.exe -ErrorAction SilentlyContinue)) { 'curl.exe' } else { 'curl' }
 $Out = [IO.Path]::GetFullPath($Out)
 $partsDir = "$Out.parts"
 if (-not $Sha512 -and -not $Sha256) {
@@ -29,7 +32,7 @@ if (-not $Sha512 -and -not $Sha256) {
 $len = $Size
 $etag = ''
 for ($try = 1; $try -le 5; $try++) {
-  $head = curl.exe -s -I -L --max-time 60 $Url
+  $head = & $curlCmd -s -I -L --max-time 60 $Url
   if ($LASTEXITCODE -ne 0) { continue }
   $hl = $null; $he = ''
   foreach ($line in $head) {
@@ -106,17 +109,27 @@ for ($round = 1; $round -le $MaxRounds; $round++) {
     $se = Get-Expected $i
     $p = Get-Part $i
     Remove-Item -LiteralPath $p, "$p.tmp", "$p.hdr" -Force -ErrorAction SilentlyContinue
-    $cargs = @('-s', '-S', '-L', '--retry', '3', '--retry-delay', '2', '--speed-time', '60', '--speed-limit', '1024',
-      '-r', "$($se[0])-$($se[1])", '-D', "`"$p.hdr`"", '-o', "`"$p.tmp`"", "`"$Url`"")
-    $proc = Start-Process -FilePath curl.exe -NoNewWindow -PassThru -ArgumentList $cargs
+    if ($isUnix) {
+      $cargs = @('-s', '-S', '-L', '--retry', '3', '--retry-delay', '2', '--speed-time', '60', '--speed-limit', '1024',
+        '-r', "$($se[0])-$($se[1])", '-D', "$p.hdr", '-o', "$p.tmp", $Url)
+    } else {
+      $cargs = @('-s', '-S', '-L', '--retry', '3', '--retry-delay', '2', '--speed-time', '60', '--speed-limit', '1024',
+        '-r', "$($se[0])-$($se[1])", '-D', "`"$p.hdr`"", '-o', "`"$p.tmp`"", "`"$Url`"")
+    }
+    $proc = Start-Process -FilePath $curlCmd -NoNewWindow -PassThru -ArgumentList $cargs
     $null = $proc.Handle   # 先拿住句柄，不然 PowerShell 5.1 里进程退出后 ExitCode 读不到
     $running += [pscustomobject]@{ I = $i; Proc = $proc }
   }
   # 不用 Wait-Process：几百个短命进程后 PID 可能被复用，Wait-Process 会卡住。
   while (@($running | Where-Object { -not $_.Proc.HasExited }).Count -gt 0) { Start-Sleep -Seconds 1 }
   foreach ($r in $running) {
+    if ($r.Proc.ExitCode -ne 0) {
+      $p = Get-Part $r.I
+      Remove-Item -LiteralPath "$p.tmp", "$p.hdr" -Force -ErrorAction SilentlyContinue
+      $why[$r.I] = "curl 退出码 / exit code $($r.Proc.ExitCode)"
+      continue
+    }
     Test-Part $r.I
-    if ($r.Proc.ExitCode -ne 0) { $why[$r.I] = "curl 退出码 / exit code $($r.Proc.ExitCode)$(if ($why.ContainsKey($r.I)) { '；' + $why[$r.I] })" }
   }
 }
 

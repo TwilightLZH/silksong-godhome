@@ -679,7 +679,7 @@ internal static class Sanctum
                 // 加载时没准备（比如插件晚加载）：只在神居存档、活动场景确实是大厅时补（Codex 审查 v0.6.0 #1）。
                 Scene s = SceneManager.GetActiveScene();
                 GameManager gm = GameManager.UnsafeInstance;
-                if (gm == null || !GodhomeSave.IsGodhome(gm) || s.name != GodhomeConfig.LobbyScene.Value)
+                if (gm == null || !GodhomeSave.IsGodhome(gm) || s.name != Lobby.SanctumScene)
                 {
                     GodhomePlugin.Log.LogWarning($"[Godhome] 圣所没准备好，也不能补 / sanctum not prepared and cannot be prepared here ({s.name})");
                     yield break;

@@ -89,7 +89,7 @@ internal sealed class BossDef
             bool zh = L.IsChinese;
             string name = zh ? NameZh : NameEn;
             string? variant = zh ? VariantZh : VariantEn;
-            return string.IsNullOrEmpty(variant) ? name : $"{name}（{variant}）";
+            return string.IsNullOrEmpty(variant) ? name : (zh ? $"{name}（{variant}）" : $"{name} ({variant})");
         }
     }
 
@@ -289,6 +289,7 @@ internal sealed class ArenaPatch
         "actionLast" => $"{Path}::{Fsm} [{State}] {Name} → 最后 / last",
         "actionFirst" => $"{Path}::{Fsm} [{State}] {Name} → 最前 / first",
         "holdInput" => $"{Path}::{Fsm} [{State}] 锁输入 / hold input",
+        "holdInvincible" => $"{Path}::{Fsm} [{State}] 开场无敌 / hold invincible",
         "hpCheck" => $"{Path}::{Fsm} [{State}] 血线 / HP threshold {HpThreshold}{(HealAmount is int heal ? $"，回复 / heal {heal}" : "")}",
         _ => $"{Type} {Path}",
     };
@@ -642,7 +643,7 @@ internal static class BossCatalog
     private static int? PositiveInt(JToken? t) =>
         t is JValue { Type: JTokenType.Integer, Value: long n } && n is > 0 and <= int.MaxValue ? (int)n : null;
 
-    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "holdInput", "hpCheck" };
+    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "holdInput", "holdInvincible", "hpCheck" };
 
     private static List<ArenaPatch> Patches(JToken? t, string id)
     {
@@ -707,7 +708,7 @@ internal static class BossCatalog
                 "var" when valueBad != null => valueBad,
                 "var" when p.Name.Length == 0 || p.ValueType.Length == 0 => "var 要写 name 和 bool / int / float / string 之一",
                 "actionLast" or "actionFirst" when p.State.Length == 0 || p.Name.Length == 0 => $"{p.Type} 要写 state 和 name（动作的类型名）",
-                "holdInput" when p.State.Length == 0 => "holdInput 要写 state",
+                "holdInput" or "holdInvincible" when p.State.Length == 0 => $"{p.Type} 要写 state",
                 "hpCheck" when p.State.Length == 0 || p.HpThreshold == 0 || (s["heal"] != null && p.HealAmount == null)
                     => "hpCheck 要写 state 和正整数的 threshold；heal 可以不写，写了也要是正整数",
                 _ => null,

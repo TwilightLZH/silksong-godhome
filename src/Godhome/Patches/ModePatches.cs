@@ -358,12 +358,64 @@ internal static class PermadeathUnlockPatch
 [HarmonyPatch(typeof(GameManager), nameof(GameManager.ReturnToMainMenu))]
 internal static class ReturnToMainMenuPatch
 {
-    private static void Prefix(ref bool willSave)
+    private static void Prefix(GameManager __instance, ref bool willSave)
     {
-        if (willSave && SaveGuard.BlockAll)
+        if (GodhomePlugin.Instance != null)
         {
-            GodhomePlugin.Log.LogWarning("[Godhome] 存档被拦下，退出到标题时不存档 / saves are blocked; quitting to the title without saving");
+            GodhomePlugin.Instance.LeavingToTitle = true;
+        }
+        if (willSave && (SaveGuard.BlockAll || (SaveGuard.Active && !SaveGuard.CanSwapInCleanly(__instance))))
+        {
+            GodhomePlugin.Log.LogWarning("[Godhome] 存档被拦下或快照状态异常，退出到标题时不存档 / saves are blocked or snapshot unusable; quitting to the title without saving");
             willSave = false;
+        }
+        if (willSave)
+        {
+            ModeController.Instance?.OnReturningToTitle();
+        }
+    }
+
+    private static void Postfix(GameManager __instance, ref System.Collections.IEnumerator __result)
+    {
+        if (__result != null)
+        {
+            __result = ReturnToMainMenuWatcher.Watch(__instance, __result);
+        }
+    }
+}
+
+internal static class ReturnToMainMenuWatcher
+{
+    internal static System.Collections.IEnumerator Watch(GameManager gm, System.Collections.IEnumerator inner)
+    {
+        try
+        {
+            while (inner.MoveNext())
+            {
+                yield return inner.Current;
+            }
+        }
+        finally
+        {
+            if (GodhomePlugin.Instance != null)
+            {
+                // ReturnToMainMenu 成功时会异步加载 Quit_To_Menu（随后再进入 Menu_Title），此时 GameState 可能仍未切走；
+                // 仅在真正未进入 Quit_To_Menu / Menu_Title 且留回局内时恢复内存备份。
+                string scene = gm != null ? gm.GetSceneNameString() : "";
+                bool leavingOrMenu = gm != null && (gm.IsMenuScene() || scene == "Quit_To_Menu"
+                    || gm.GameState is GlobalEnums.GameState.MAIN_MENU or GlobalEnums.GameState.EXITING_LEVEL or GlobalEnums.GameState.LOADING);
+                if (leavingOrMenu)
+                {
+                    if (gm!.IsMenuScene())
+                    {
+                        GodhomePlugin.Instance.ClearSlotSaveData();
+                    }
+                }
+                else
+                {
+                    GodhomePlugin.Instance.RestoreBackupIfAbortedQuit(gm);
+                }
+            }
         }
     }
 }

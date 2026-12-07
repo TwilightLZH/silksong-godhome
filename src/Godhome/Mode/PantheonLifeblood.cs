@@ -245,13 +245,29 @@ internal sealed class PantheonLifeblood : MonoBehaviour, IHitResponder
 
     private void OnDestroy()
     {
-        if (flyerAsset.IsValid())
+        SafeRelease(flyerAsset);
+        SafeRelease(globAsset);
+    }
+
+    private static void SafeRelease<T>(AsyncOperationHandle<T> handle)
+    {
+        if (!handle.IsValid())
         {
-            Addressables.Release(flyerAsset);
+            return;
         }
-        if (globAsset.IsValid())
+        if (handle.IsDone)
         {
-            Addressables.Release(globAsset);
+            Addressables.Release(handle);
+        }
+        else
+        {
+            handle.Completed += op =>
+            {
+                if (op.IsValid())
+                {
+                    Addressables.Release(op);
+                }
+            };
         }
     }
 }

@@ -252,9 +252,52 @@ internal static class GodhomeMusic
         return false;
     }
 
+    private static bool reapplying;
+
+    /// <summary>离场或模式重置时释放动态创建的替身 MusicCue，避免跨场钉住原场景的 MusicCue/AudioClip 或在卸载后泄漏 DontUnloadUnusedAsset 实例。</summary>
+    internal static void ReleaseSwaps()
+    {
+        if (Swaps.Count == 0)
+        {
+            return;
+        }
+        MusicCue? current = GameManager.UnsafeInstance?.AudioManager?.CurrentMusicCue;
+        var keep = new List<KeyValuePair<MusicCue, MusicCue>>();
+        foreach (KeyValuePair<MusicCue, MusicCue> kv in Swaps)
+        {
+            if (kv.Key != null && kv.Value != null && ReferenceEquals(kv.Value, current))
+            {
+                keep.Add(kv);
+                continue;
+            }
+            if (kv.Value != null)
+            {
+                UnityEngine.Object.Destroy(kv.Value);
+            }
+        }
+        Swaps.Clear();
+        foreach (KeyValuePair<MusicCue, MusicCue> kv in keep)
+        {
+            Swaps[kv.Key] = kv.Value;
+        }
+    }
+
     /// <summary>原曲的替身：同样的快照，主声道放神居战斗曲。</summary>
     private static MusicCue SwapFor(MusicCue original)
     {
+        // 先剔除已卸载销毁的原曲条目，避免死键积累。
+        if (Swaps.Count > 8)
+        {
+            var dead = Swaps.Where(kv => kv.Key == null || kv.Value == null).ToList();
+            foreach (KeyValuePair<MusicCue, MusicCue> kv in dead)
+            {
+                if (kv.Value != null)
+                {
+                    UnityEngine.Object.Destroy(kv.Value);
+                }
+                Swaps.Remove(kv.Key);
+            }
+        }
         if (Swaps.TryGetValue(original, out MusicCue? ours) && ours != null)
         {
             return ours;
@@ -333,7 +376,7 @@ internal static class GodhomeMusic
             {
                 GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: {what}{(fromScene ? "（场景 / scene）" : "")}");
             }
-            if (!fromScene)
+            if (!fromScene && !reapplying)
             {
                 // 记 AudioManager 实际会记下的那首（解析过替代曲、换过替身；Codex 审查），有没有声音都算 Boss 接管了音乐。
                 fightCue = applied;
@@ -408,7 +451,15 @@ internal static class GodhomeMusic
                     if (Ready)
                     {
                         GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成神居，{cur.name} 马上换 / setting switched to Godhome, swapping {cur.name} now");
-                        am.ApplyMusicCue(cur, 0f, 0f, applySnapshot: false);
+                        reapplying = true;
+                        try
+                        {
+                            am.ApplyMusicCue(cur, 0f, 0f, applySnapshot: false);
+                        }
+                        finally
+                        {
+                            reapplying = false;
+                        }
                     }
                     else
                     {
@@ -422,7 +473,15 @@ internal static class GodhomeMusic
                 if (kv.Value == cur && kv.Key != null)
                 {
                     GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成原版，换回 {kv.Key.name} / setting switched to original, back to {kv.Key.name}");
-                    am.ApplyMusicCue(kv.Key, 0f, 0f, applySnapshot: false);
+                    reapplying = true;
+                    try
+                    {
+                        am.ApplyMusicCue(kv.Key, 0f, 0f, applySnapshot: false);
+                    }
+                    finally
+                    {
+                        reapplying = false;
+                    }
                     return;
                 }
             }

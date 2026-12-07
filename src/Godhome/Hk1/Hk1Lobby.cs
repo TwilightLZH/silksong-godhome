@@ -653,6 +653,15 @@ internal static class Hk1Lobby
                     lakeLift.Enabled = false;
                     changed = true;
                 }
+                else if (a != null && a.GetType().Name == "CallMethodProper" && MethodNameOf(a) == "StartConversation")
+                {
+                    // 前作的 Conversation Control 通过 CallMethodProper 调用实例方法 DialogueBox.StartConversation(key, sheet)，
+                    // 丝之歌已改为静态方法且不广播 CONVO_FINISH，原样执行会让小骑士神龛/铭牌交互永久锁死控制与暂停。
+                    // 换成我们的双语桥接动作 Hk1Dialogue，用丝之歌原生对话框显示铭文并在结束时向同物体 FSM 发出 CONVO_FINISH。
+                    (string key, string sheet) = Hk1Dialogue.ParamsOf(a, pm);
+                    acts[i] = new Hk1Dialogue { Key = key, Sheet = sheet };
+                    changed = true;
+                }
                 else if (a != null && a.GetType().Name == "CallMethodProper" && MethodNameOf(a) == "CanTalk")
                 {
                     // 结果存到原动作自己的变量里（不是写死的“Talk Allowed”），每帧检查的照样每帧检查（审查）。
@@ -991,6 +1000,140 @@ internal sealed class Hk1ShowPrompt : FsmStateAction
             return "Descend";
         }
         return "Inspect";
+    }
+}
+
+/// <summary>
+/// 桥接前作的 DialogueBox.StartConversation(key, sheet) 调用（例如手办屋解锁后的小骑士神龛铭文）：
+/// 使用丝之歌静态 DialogueBox.StartConversation 显示双语铭文，结束或异常时必定发出 CONVO_FINISH 归还控制，杜绝死锁。
+/// </summary>
+internal sealed class Hk1Dialogue : FsmStateAction
+{
+    internal static (string Key, string Sheet) ParamsOf(FsmStateAction action, PlayMakerFSM pm)
+    {
+        string key = "";
+        string sheet = "";
+        try
+        {
+            if (action is CallMethodProper cmp && cmp.parameters != null)
+            {
+                if (cmp.parameters.Length > 0 && cmp.parameters[0] != null)
+                {
+                    key = cmp.parameters[0].stringValue ?? "";
+                }
+                if (cmp.parameters.Length > 1 && cmp.parameters[1] != null)
+                {
+                    sheet = cmp.parameters[1].stringValue ?? "";
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 读不到参数时回退到物体名推断。
+        }
+        if (string.IsNullOrEmpty(key))
+        {
+            string path = FsmDump.PathOf(pm.transform);
+            if (path.Contains("Knight_v01", StringComparison.OrdinalIgnoreCase)) key = "KNIGHT_STATUE_1";
+            else if (path.Contains("Knight_v02", StringComparison.OrdinalIgnoreCase)) key = "KNIGHT_STATUE_2";
+            else if (path.Contains("Knight_v03", StringComparison.OrdinalIgnoreCase)) key = "KNIGHT_STATUE_3";
+        }
+        return (key, sheet);
+    }
+    public string Key = "";
+    public string Sheet = "";
+
+    private bool done;
+    private bool started;
+
+    public override void OnEnter()
+    {
+        done = false;
+        started = false;
+        string text = ResolveText(Key);
+        try
+        {
+            if (DialogueBox._instance == null)
+            {
+                ModeController.Instance?.ShowNotice(text, 4f, error: false);
+                Complete();
+                return;
+            }
+            DialogueBox.StartConversation(text, null, false, DialogueBox.DisplayOptions.Default, Complete, Complete);
+            started = DialogueBox._instance != null && DialogueBox._instance.isDialogueRunning;
+            if (!started)
+            {
+                Complete();
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作对话桥接出错，直接结束对话防死锁 / hk1 dialogue bridge failed: {e.Message}");
+            Complete();
+        }
+    }
+
+    public override void OnUpdate()
+    {
+        if (done)
+        {
+            return;
+        }
+        if (!started || DialogueBox._instance == null || !DialogueBox._instance.isDialogueRunning)
+        {
+            Complete();
+        }
+    }
+
+    public override void OnExit()
+    {
+        if (!done)
+        {
+            done = true;
+        }
+    }
+
+    private void Complete()
+    {
+        if (done)
+        {
+            return;
+        }
+        done = true;
+        try
+        {
+            if (Owner != null)
+            {
+                foreach (PlayMakerFSM pm in Owner.GetComponents<PlayMakerFSM>())
+                {
+                    if (pm != null && pm != Fsm.FsmComponent)
+                    {
+                        pm.SendEvent("CONVO_FINISH");
+                    }
+                }
+            }
+            Fsm.Event("CONVO_FINISH");
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作对话结束事件派发出错 / hk1 dialogue finish event failed: {e.Message}");
+        }
+        Finish();
+    }
+
+    private static string ResolveText(string key)
+    {
+        if (!string.IsNullOrEmpty(key))
+        {
+            string ours = "HK1_DLG_" + key.ToUpperInvariant();
+            string resolved = L.Get(ours);
+            if (resolved != ours)
+            {
+                return resolved;
+            }
+        }
+        string fallback = L.Get("HK1_DLG_DEFAULT");
+        return fallback != "HK1_DLG_DEFAULT" ? fallback : "...";
     }
 }
 

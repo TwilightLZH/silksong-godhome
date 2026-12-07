@@ -5,6 +5,9 @@
 import os
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 import UnityPy
 
 UnityPy.config.FALLBACK_UNITY_VERSION = "6000.0.50f1"

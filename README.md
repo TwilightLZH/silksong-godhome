@@ -16,8 +16,11 @@
 
 **一键安装**：下载 [Releases](https://github.com/passionsugar/silksong-godhome/releases) 里的压缩包，整个解压出来，关掉游戏：
 
-- **Windows**：双击 `install.bat`（卸载双击 `uninstall.bat`；游戏装在别处用 `install.ps1 -GameDir "<游戏文件夹>"`）。
-- **macOS**：在终端进入解压目录运行 `bash install.sh`（卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`）。安装后在 Steam 启动选项填 `./run_bepinex.sh %command%`；Apple Silicon（M 系列）因 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 仅支持 `x86_64`，需通过 Rosetta 2 启动（启动选项填 `arch -x86_64 ./run_bepinex.sh %command%`，或在访达对 `Hollow Knight Silksong.app` 勾选「使用 Rosetta 打开」）。
+- **Windows**：双击 `install.bat`（卸载双击 `uninstall.bat`；游戏装在别处用 `install.ps1 -GameDir "<游戏文件夹>"`，强制装 UnitySceneRepacker 加 `-WithRepacker`）。
+- **macOS / Linux（含 SteamOS，Linux 为实验性支持，尚未实机测试）**：在终端进入解压目录运行 `bash install.sh`（卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`）。安装后在 Steam 启动选项填：
+  - Intel Mac / Linux 原生版：`./run_bepinex.sh %command%`
+  - Apple Silicon（M 系列）：`arch -x86_64 ./run_bepinex.sh %command%`（当前 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 仅支持 `x86_64`，必须加 `arch -x86_64` 经 Rosetta 2 启动）。
+  - 使用 r2modman / Gale 等模组管理器时，不要运行一键安装脚本：在管理器里装好前置后，把压缩包里的 `BepInEx/plugins/Godhome` 复制进对应配置的 `BepInEx/plugins`（见 `README.txt` 手动安装说明）。
 
 安装脚本会自动找到 Steam 里的游戏，缺 BepInEx 和前置插件的从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx/plugins/Godhome`。不碰存档和游戏原文件。详细说明和手动安装见压缩包里的 `README.txt`。
 

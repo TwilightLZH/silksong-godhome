@@ -15,7 +15,8 @@ internal static class TierSpecialDamagePatch
 {
     private static void Prefix(ref int damageAmount)
     {
-        if (damageAmount <= 0 || !BossSceneController.IsBossScene)
+        if (damageAmount <= 0 || !BossSceneController.IsBossScene
+            || ModeController.Instance == null || !ModeController.Instance.InMode)
         {
             return;
         }

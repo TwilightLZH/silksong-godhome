@@ -1,0 +1,4 @@
+# Offline inspection & data extraction tools (tools/*.py)
+# Install into a dedicated virtualenv: python -m pip install -r tools/requirements.txt
+UnityPy>=1.21.0
+pycryptodome>=3.20.0

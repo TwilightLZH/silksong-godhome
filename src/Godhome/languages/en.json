@@ -59,5 +59,10 @@
     "MUSIC_OPTION":  "Godhome Battle Music",
     "MUSIC_OPTION_GODHOME":  "Godhome",
     "MUSIC_OPTION_ORIGINAL":  "Original",
-    "MUSIC_OPTION_DESC":  "Battle music for Pinstress, Shakra, Garmond & Zaza and Lost Garmond in Godhome"
+    "MUSIC_OPTION_DESC":  "Battle music for Pinstress, Shakra, Garmond & Zaza and Lost Garmond in Godhome",
+    "BIND_NONE":  "None",
+    "HK1_DLG_KNIGHT_STATUE_1":  "Not bug, nor beast, nor god.",
+    "HK1_DLG_KNIGHT_STATUE_2":  "Void given form.",
+    "HK1_DLG_KNIGHT_STATUE_3":  "Void given focus.",
+    "HK1_DLG_DEFAULT":  "A silent ancient inscription."
 }

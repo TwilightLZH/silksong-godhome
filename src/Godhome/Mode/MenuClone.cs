@@ -168,6 +168,9 @@ internal sealed class MenuClone
         }
         try
         {
+            State = Phase.Opening;
+            Session++;
+            host = runner;
             useInput = input;
             if (input)
             {
@@ -179,9 +182,6 @@ internal sealed class MenuClone
                 }
                 SetInput(false);
             }
-            State = Phase.Opening;
-            Session++;
-            host = runner;
             lastSel = null;
             Group.alpha = 0f;
             Group.interactable = false;
@@ -276,6 +276,7 @@ internal sealed class MenuClone
         {
             if (useInput)
             {
+                SyncExternalInputBeforeHide();
                 SetInput(false);
             }
             Fleur(false);
@@ -407,6 +408,26 @@ internal sealed class MenuClone
             GodhomePlugin.Log.LogWarning($"[Godhome] {label} 停协程出错 / stopping the routine failed: {e.Message}");
         }
         routine = null;
+    }
+
+    /// <summary>淡出关闭前检查外部系统（如场景切换）是否已经改过输入状态：若已被外部接管，同步更新 before，避免淡出结束时误恢复输入。</summary>
+    private void SyncExternalInputBeforeHide()
+    {
+        InputHandler? ih = InputHandler.Instance;
+        if (ih != null && ih.acceptingInput != ours.Accepting)
+        {
+            before.Accepting = ih.acceptingInput;
+        }
+        EventSystem? es = EventSystem.current;
+        if (es != null && es.sendNavigationEvents != ours.Nav)
+        {
+            before.Nav = es.sendNavigationEvents;
+        }
+        UIManager? ui = UIManager.instance;
+        if (ui != null && ui.inputModule != null && ui.inputModule.allowMouseInput != ours.Mouse)
+        {
+            before.Mouse = ui.inputModule.allowMouseInput;
+        }
     }
 
     private void SetInput(bool on)

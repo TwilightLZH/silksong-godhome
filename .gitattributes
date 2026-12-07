@@ -1,0 +1,4 @@
+# 仅约束跨平台执行必需的脚本换行，避免改写仓库已有文件的换行风格
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

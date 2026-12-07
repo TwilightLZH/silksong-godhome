@@ -24,14 +24,14 @@ internal static class Hk1Gate
     }
 
     /// <summary>
-    /// 插件加载时（第一次打包之前）：前作神居开着、或者在试原生转场，就把前作的场景管理器改绑过去
-    /// （改绑要在第一次打包前做，打好的包里记的是改绑后的类）。
+    /// 插件加载时（第一次打包之前）：只要装了 UnitySceneRepacker，就登记前作场景管理器的脚本改绑。
+    /// 即使当前关着 Experimental.Hk1Godhome，也保持 rewriteRules 指纹一致，避免 Hk1Probe 叠加模式触发缓存指纹变化而删光整个重打包缓存。
     /// </summary>
     internal static void EarlyInit()
     {
         try
         {
-            if ((GodhomeConfig.Hk1Enabled.Value || WantsNative) && Hk1Probe.Available)
+            if (Hk1Probe.Available)
             {
                 Remap();
             }

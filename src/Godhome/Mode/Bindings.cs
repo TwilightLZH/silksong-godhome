@@ -54,6 +54,9 @@ internal enum Binding
 /// </summary>
 internal static class Bindings
 {
+    /// <summary>当前套着束缚的那份实时 PlayerData：只认这一份，战斗中 SaveGuard.SwapIn 换入快照副本或切档时自动不生效。</summary>
+    private static PlayerData? bindingOwner;
+
     /// <summary>织针束缚压着等级的那份实时数据（没压着是 null）。只认这一份：读了别的档、换了 PlayerData 就不再碰。</summary>
     private static PlayerData? needleOwner;
 
@@ -62,16 +65,25 @@ internal static class Bindings
 
     internal static Binding Active { get; private set; }
 
+    internal static PlayerData? Owner => bindingOwner;
+
     /// <summary>织针束缚正压着现在这份实时数据的等级（前作的 BoundNail / BoundNailDamage 补丁看它）。</summary>
     internal static bool NeedleBound => needleOwner != null && ReferenceEquals(needleOwner, PlayerData.instance);
 
-    internal static bool Has(Binding b) => (Active & b) != 0;
+    internal static bool Has(Binding b) => (Active & b) != 0 && bindingOwner != null && ReferenceEquals(bindingOwner, GameManager.UnsafeInstance?.playerData);
+
+    internal static bool HasFor(PlayerData? pd, Binding b) => (Active & b) != 0 && bindingOwner != null && ReferenceEquals(bindingOwner, pd);
 
     /// <summary>开始挑战时（快照拍好以后）套上束缚；血和丝超出新上限的压下来。</summary>
     internal static void Apply(Binding b, PlayerData pd, string why)
     {
         RestoreNeedleLevel();
         Active = b & Binding.All;
+        bindingOwner = Active != Binding.None && GodhomeSave.IsGodhome(pd) ? pd : null;
+        if (bindingOwner == null)
+        {
+            Active = Binding.None;
+        }
         if (Has(Binding.Needle) && GodhomeSave.IsGodhome(pd))
         {
             needleOwner = pd;
@@ -85,11 +97,12 @@ internal static class Bindings
     /// <summary>挑战结束、作废、回标题时解开。没套着就什么都不做。</summary>
     internal static void Clear(string why)
     {
-        if (Active == Binding.None)
+        if (Active == Binding.None && bindingOwner == null && needleOwner == null)
         {
             return;
         }
         Active = Binding.None;
+        bindingOwner = null;
         RestoreNeedleLevel();
         GodhomePlugin.Log.LogInfo($"[Godhome] 解开束缚 / bindings cleared（{why}）");
         Refresh();
@@ -99,7 +112,7 @@ internal static class Bindings
     {
         if (b == Binding.None)
         {
-            return "无 / none";
+            return L.Get("BIND_NONE");
         }
         var parts = new System.Collections.Generic.List<string>();
         foreach (Binding x in new[] { Binding.Needle, Binding.Mask, Binding.Tools, Binding.Silk })
@@ -109,7 +122,7 @@ internal static class Bindings
                 parts.Add(L.Get("BIND_" + x.ToString().ToUpperInvariant()));
             }
         }
-        return string.Join("、", parts);
+        return string.Join(L.IsChinese ? "、" : ", ", parts);
     }
 
     /// <summary>丝技（白色）：工具束缚不管它。</summary>
@@ -296,9 +309,9 @@ internal static class BindAttackToolPatch
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.CurrentSilkMaxBasic), MethodType.Getter)]
 internal static class BindSilkBasicPatch
 {
-    private static void Postfix(ref int __result)
+    private static void Postfix(PlayerData __instance, ref int __result)
     {
-        if (Bindings.Has(Binding.Silk))
+        if (Bindings.HasFor(__instance, Binding.Silk))
         {
             __result = Mathf.Min(__result, PantheonCatalog.Bindings.MaxSilk);
         }
@@ -308,9 +321,9 @@ internal static class BindSilkBasicPatch
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.CurrentSilkMax), MethodType.Getter)]
 internal static class BindSilkPatch
 {
-    private static void Postfix(ref int __result)
+    private static void Postfix(PlayerData __instance, ref int __result)
     {
-        if (Bindings.Has(Binding.Silk))
+        if (Bindings.HasFor(__instance, Binding.Silk))
         {
             __result = Mathf.Min(__result, PantheonCatalog.Bindings.MaxSilk);
         }

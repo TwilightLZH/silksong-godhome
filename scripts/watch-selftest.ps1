@@ -3,9 +3,9 @@
 # 只看这次开始盯以后写进日志的内容（Codex 审计 0.10.3：以前搜整个日志，同一进程跑第二轮时会马上撞上第一轮的“自检结束”）。
 # 游戏重启时 BepInEx 会重写 LogOutput.log：文件变短了就从头读。
 param([double]$Minutes = 8, [switch]$Shot)
-. "$PSScriptRoot\env.ps1"
-$log = Join-Path $Godhome.Game 'BepInEx\LogOutput.log'
-$report = Join-Path $Godhome.Game 'BepInEx\Godhome\selftest-latest.md'
+. (Join-Path $PSScriptRoot 'env.ps1')
+$log = Join-Path $Godhome.Game 'BepInEx/LogOutput.log'
+$report = Join-Path $Godhome.Game 'BepInEx/Godhome/selftest-latest.md'
 
 # -Shot 要用的截图脚本只在开发机上有（公开仓库里没有），先检查，没有就提前说清楚、不截图。
 $mcp = Join-Path $PSScriptRoot 'mcp.ps1'

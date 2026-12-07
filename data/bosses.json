@@ -2383,6 +2383,20 @@
           "fsm": "Control",
           "state": "Cit NPC"
         },
+        "patch": [
+          {
+            "type": "holdInput",
+            "path": "Black Thread States/Normal World/Scene Control/Garmond Scene/Garmond Fighter",
+            "fsm": "Control",
+            "state": "Setup 1|Setup 2|Enemy Roar|Music|Roar End 2"
+          },
+          {
+            "type": "holdInvincible",
+            "path": "Black Thread States/Normal World/Scene Control/Garmond Scene/Garmond Fighter",
+            "fsm": "Control",
+            "state": "Setup 2|Enemy Roar|Music|Roar End 2"
+          }
+        ],
         "enter": [
           {
             "type": "event",

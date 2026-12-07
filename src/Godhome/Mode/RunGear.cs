@@ -46,7 +46,7 @@ internal sealed class RunGear
 
     /// <summary>和 pd 里现在的配装（刚拷回的快照）比：纹章或者任何一个槽位不一样就是 true。比不出来（序列化出错）也当作不一样。</summary>
     internal bool Differs(PlayerData pd)
-        => crest != pd.CurrentCrestID || prevCrest != pd.PreviousCrestID
+        => crest != pd.CurrentCrestID || prevCrest != pd.PreviousCrestID || crestTemp != pd.IsCurrentCrestTemp
             || !SaveGuard.SameJson(equips, pd.ToolEquips) || !SaveGuard.SameJson(extra, pd.ExtraToolEquips);
 
     /// <summary>

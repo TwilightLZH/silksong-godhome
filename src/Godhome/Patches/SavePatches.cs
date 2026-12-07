@@ -174,8 +174,8 @@ internal static class SaveSanitizePatch
         {
             return;
         }
-        string lobby = GodhomeConfig.LobbyScene.Value;
-        string marker = GodhomeConfig.LobbyMarker.Value;
+        string lobby = Lobby.SanctumScene;
+        string marker = Lobby.SanctumMarker;
         string was = "";
         if (Hk1Lobby.IsHk1Scene(pd.respawnScene))
         {
@@ -206,6 +206,33 @@ internal static class SaveSanitizePatch
 internal static class SaveLevelStatePatch
 {
     private static bool Prefix() => !SaveGuard.SuppressLevelState;
+}
+
+/// <summary>外层 SaveGame(Action) / CreateRestorePoint(AutoSaveName, Action) 在进入 SwapIn 前会先调 FixUpSaveState：有快照且尚未换入或全局拦档时跳过，防止篡改实时战斗状态。</summary>
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.FixUpSaveState))]
+internal static class FixUpSaveStatePatch
+{
+    private static bool Prefix() => !SaveGuard.BlockAll && (!SaveGuard.Active || SaveGuard.IsSwappedIn);
+}
+
+/// <summary>兜底保护直接调用 SaveGameData 的第三方入口：全局拦档或战斗快照活跃且未换入时绝不写盘。</summary>
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.SaveGameData))]
+internal static class SaveGameDataDirectPatch
+{
+    private static bool Prefix(int saveSlot, Action<bool>? ogCallback)
+    {
+        if (!SaveGuard.BlockAll && (!SaveGuard.Active || SaveGuard.IsSwappedIn))
+        {
+            return true;
+        }
+        GodhomePlugin.Log.LogWarning($"[Godhome] 直接写盘被拦下（快照保护中或等回标题画面）/ SaveGameData blocked while snapshot guard is active or until the title screen (slot {saveSlot})");
+        SavePatchUtil.NotifyBlocked();
+        if (ogCallback != null)
+        {
+            CoreLoop.InvokeNext(() => ogCallback(false));
+        }
+        return false;
+    }
 }
 
 internal static class SavePatchUtil

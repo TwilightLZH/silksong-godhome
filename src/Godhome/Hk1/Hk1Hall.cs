@@ -69,6 +69,10 @@ internal static class Hk1Hall
         public SpriteRenderer? MainArt;
         public SpriteRenderer? AltArt;
         public string Pd = "";
+        public string AltPd = "";
+
+        /// <summary>当前露出来的这一形态对应的落牌键（供 BossStatue.Start 在对应奖牌上播落牌动画）。</summary>
+        public string ActivePd => UsingAlt && !string.IsNullOrEmpty(AltPd) ? AltPd : Pd;
 
         /// <summary>前作梦境版的那圈红光（BossStatueDreamToggle.litPieces）：露出来的不是第一个形态时亮。</summary>
         public GameObject? Glow;
@@ -102,20 +106,40 @@ internal static class Hk1Hall
 
     internal static IEnumerable<Slot> Slots => slots.Values;
 
+    private static BossScene? placeholderBossScene;
+
+    private static BossScene PlaceholderBossScene()
+    {
+        if (placeholderBossScene == null)
+        {
+            placeholderBossScene = ScriptableObject.CreateInstance<BossScene>();
+            placeholderBossScene.hideFlags = HideFlags.HideAndDontSave;
+            placeholderBossScene.name = "Godhome Placeholder BossScene";
+        }
+        return placeholderBossScene;
+    }
+
     /// <summary>读 data/hk1.json 的雕像部分（合并、特殊雕像）；门的部分给 Hk1Doors。</summary>
     internal static void Load(string path)
     {
+        JObject? doors = null;
         try
         {
             JObject root = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
-            merge = (root["merge"] as JObject)?.Properties().ToDictionary(p => p.Name, p => p.Value.Values<string>().Where(s => s != null).Select(s => s!).ToList())
+            merge = (root["merge"] as JObject)?.Properties()
+                .Where(p => p.Value is JArray)
+                .ToDictionary(p => p.Name, p => p.Value.Values<string>().Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!).ToList())
                 ?? new Dictionary<string, List<string>>();
             special = (root["special"] as JObject)?.Properties().ToDictionary(p => p.Name, p => p.Value.ToString()) ?? new Dictionary<string, string>();
-            Hk1Doors.Load(root["doors"] as JObject);
+            doors = root["doors"] as JObject;
         }
         catch (Exception e)
         {
             GodhomePlugin.Log.LogError($"[Godhome] 读 hk1.json 失败 / failed to read hk1.json: {e.Message}");
+        }
+        finally
+        {
+            Hk1Doors.Load(doors);
         }
         assignment = null;
     }
@@ -267,15 +291,17 @@ internal static class Hk1Hall
             {
                 k = Math.Max(0, def.Variants.FindIndex(v => v.Id == chosen));
             }
+            // 双形态雕像固定 Main=0（左牌）、Alt=1（右牌），按保存的 k 设 UsingAlt，避免重进手办屋时左右奖章互换；
+            // 三形态雕像保持以当前选中项为展示起点并依次轮换。
+            bool twoForm = def.Variants.Count == 2;
             var slot = new Slot
             {
                 Statue = st,
                 Name = st.name,
                 Def = def,
-                Main = k,
-                Alt = (k + 1) % def.Variants.Count,
-                UsingAlt = false,
-                Pd = st.statueStatePD ?? "",
+                Main = twoForm ? 0 : k,
+                Alt = twoForm ? 1 : (k + 1) % def.Variants.Count,
+                UsingAlt = twoForm && k == 1,
             };
             slots[st.GetInstanceID()] = slot;
             // 雕像的战斗里死了照前作回到雕像前：回程门那里放一个复活点。
@@ -284,6 +310,13 @@ internal static class Hk1Hall
             try
             {
                 WireStatue(slot, ref levers);
+                slot.Pd = st.statueStatePD ?? "";
+                slot.AltPd = st.dreamStatueStatePD ?? "";
+                if (slot.UsingAlt)
+                {
+                    st.UsingDreamVersion = true;
+                    st.wasUsingDreamVersion = true;
+                }
                 SpriteRenderer pedestal = StandardPlinth(st, plinth);
                 Bounds bounds = pedestal.sprite.bounds;
                 Vector3 top = pedestal.transform.TransformPoint(new Vector3(bounds.center.x, bounds.max.y, 0f));
@@ -341,15 +374,29 @@ internal static class Hk1Hall
                     GodhomePlugin.Log.LogWarning($"[Godhome] 手办屋缺少展位 / missing workshop station {name}");
                     continue;
                 }
-                st = Object.Instantiate(template, position, Quaternion.identity);
-                if (st.gameObject.scene != template.gameObject.scene)
+                // 先暂停模板激活再克隆并移入手办屋场景，避免复制品的 CameraLockArea.OnEnable / PlayMakerFSM.Awake 在旧活动场景中提前启动导致每帧死循环与 0 边界。
+                bool wasActive = template.gameObject.activeSelf;
+                template.gameObject.SetActive(false);
+                try
                 {
-                    SceneManager.MoveGameObjectToScene(st.gameObject, template.gameObject.scene);
+                    st = Object.Instantiate(template, position, Quaternion.identity);
+                    if (st.gameObject.scene != template.gameObject.scene)
+                    {
+                        SceneManager.MoveGameObjectToScene(st.gameObject, template.gameObject.scene);
+                    }
+                    st.name = name;
+                    st.transform.SetParent(null, false);
+                    st.transform.SetPositionAndRotation(position, Quaternion.identity);
+                    st.transform.localScale = Vector3.one;
                 }
-                st.name = name;
+                finally
+                {
+                    template.gameObject.SetActive(wasActive);
+                }
+                st.gameObject.SetActive(true);
                 st.dreamReturnGate.name = Hk1Lobby.ReturnGatePrefix + name;
                 stations.Add(name, st);
-                // 复制品的 FSM 在 Instantiate 里醒来时还不在手办屋：交互提示、CanTalk、提示名在这里补改（见 Hk1Lobby.FixClone）。
+                // 补齐复制品 FSM 的交互提示、CanTalk、提示名（幂等）。
                 (int fsms, int names) = Hk1Lobby.FixClone(st.gameObject, template.gameObject);
                 cloneFix.Clones++;
                 cloneFix.Fsms += fsms;
@@ -362,7 +409,15 @@ internal static class Hk1Hall
             st.gameObject.SetActive(true);
             if (st.cameraLock != null)
             {
-                st.cameraLock.cameraYMin = st.cameraLock.cameraYMax = position.y + st.inspectCameraHeight;
+                float lockY = st.cameraLock.transform.position.y + st.inspectCameraHeight;
+                st.cameraLock.cameraYMin = st.cameraLock.cameraYMax = lockY;
+                st.cameraLock.lookYMin = st.cameraLock.lookYMax = lockY;
+                // 对原已激活移位的雕像（如左特、辐光上移 30 格）重新触发一次 OnEnable / ValidateBounds 刷新世界边界。
+                if (st.cameraLock.gameObject.activeInHierarchy)
+                {
+                    st.cameraLock.gameObject.SetActive(false);
+                    st.cameraLock.gameObject.SetActive(true);
+                }
             }
         }
     }
@@ -520,26 +575,21 @@ internal static class Hk1Hall
         st.hasNoTiers = false;
         st.dontCountCompletion = false;
         st.isHidden = false;
-        // 前作的数据里没有梦境版的雕像，StatueState / HasDreamVersion 都看这两个：补上占位的。
+        // 前作的数据里没有梦境版的雕像，StatueState / HasDreamVersion 都看这两个：复用静态占位 ScriptableObject 避免重复分配。
         if (st.bossScene == null)
         {
-            st.bossScene = ScriptableObject.CreateInstance<BossScene>();
+            st.bossScene = PlaceholderBossScene();
         }
-        if (string.IsNullOrEmpty(st.statueStatePD))
-        {
-            st.statueStatePD = "godhome_" + slot.Def.Id;
-        }
+        // 每尊雕像（含 7 尊克隆自 GG_Statue_Gruz 的展位）一律分配全局唯一落牌键，防止克隆展位共用 statueStateGruzMother 导致落牌动画错放。
+        st.statueStatePD = "godhome_" + slot.Def.Id;
         bool multi = slot.Def.Variants.Count > 1;
         if (multi)
         {
             if (st.dreamBossScene == null)
             {
-                st.dreamBossScene = ScriptableObject.CreateInstance<BossScene>();
+                st.dreamBossScene = PlaceholderBossScene();
             }
-            if (string.IsNullOrEmpty(st.dreamStatueStatePD))
-            {
-                st.dreamStatueStatePD = "godhome_alt_" + slot.Def.Id;
-            }
+            st.dreamStatueStatePD = "godhome_alt_" + slot.Def.Id;
         }
         else
         {
@@ -646,6 +696,14 @@ internal static class Hk1Hall
         {
             r.enabled = false;
         }
+        // 停用前作的 SpriteFadeMaterial，避免 Start 里把我们雕像的 Sprites-Diffuse 材质改掉，也不必每帧 LateUpdate 轮询。
+        foreach (SpriteFadeMaterial fade in display.GetComponentsInParent<SpriteFadeMaterial>(true).Concat(display.GetComponentsInChildren<SpriteFadeMaterial>(true)))
+        {
+            if (fade != null)
+            {
+                fade.enabled = false;
+            }
+        }
         var go = new GameObject("Godhome Statue");
         go.transform.SetParent(display.transform, false);
         SpriteRenderer mine = go.AddComponent<SpriteRenderer>();
@@ -725,6 +783,8 @@ internal static class Hk1Hall
         {
             return;
         }
+        // 直达手办屋长椅等场景加载早于 HeroController 就位时，到场再同步一次免暗光照。
+        Hk1HeroLighting.Sync(SceneManager.GetActiveScene().name, RenderSettings.ambientLight);
         int t = token;
         if (Carving)
         {
@@ -864,25 +924,18 @@ internal sealed class Hk1StatueFit : MonoBehaviour
     /// <summary>同一个物体上的渲染器（第一次用时取，之后不再每帧找，Codex 审查）。</summary>
     private SpriteRenderer? rend;
 
-    private void LateUpdate()
+    private void Start()
     {
-        if (Mat == null)
-        {
-            return;
-        }
-        if (rend == null)
+        // 首帧 Start 后再校准一次材质（以防其他脚本在 Start 修改），随后关闭组件不再每帧 LateUpdate。
+        if (Mat != null)
         {
             rend = GetComponent<SpriteRenderer>();
-            if (rend == null)
+            if (rend != null && rend.sharedMaterial != Mat)
             {
-                enabled = false;
-                return;
+                rend.sharedMaterial = Mat;
             }
         }
-        if (rend.sharedMaterial != Mat)
-        {
-            rend.sharedMaterial = Mat;
-        }
+        enabled = false;
     }
 
     internal void Apply()

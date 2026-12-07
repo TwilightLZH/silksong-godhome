@@ -119,7 +119,7 @@ internal static class PantheonResultScreen
         onDone = done;
         Waiting = false;
         SkipForTest = false;
-        sequence = runner.StartCoroutine(Sequence(r, id));
+        sequence = runner.StartCoroutine(GuardedSequence(r, id));
         return true;
     }
 
@@ -169,6 +169,41 @@ internal static class PantheonResultScreen
         {
             t += Time.unscaledDeltaTime;
             yield return null;
+        }
+    }
+
+    /// <summary>安全包裹结算协程：任何一步抛异常或意外终止时都确保关闭面板并触发回调，绝不让 disablePause / 控制占用永久死锁。</summary>
+    private static IEnumerator GuardedSequence(PantheonResult r, int id)
+    {
+        IEnumerator inner = Sequence(r, id);
+        bool faulted = false;
+        while (true)
+        {
+            object? current;
+            try
+            {
+                if (!inner.MoveNext())
+                {
+                    break;
+                }
+                current = inner.Current;
+            }
+            catch (Exception e)
+            {
+                faulted = true;
+                GodhomePlugin.Log.LogError($"[Godhome] 万神殿结算协程异常，立即收尾 / pantheon result sequence failed, closing: {e}");
+                break;
+            }
+            yield return current;
+        }
+        if (faulted || (clone.Session == id && clone.Open))
+        {
+            sequence = null;
+            Waiting = false;
+            Action? done = onDone;
+            onDone = null;
+            clone.ForceClose(faulted ? "sequence fault / 结算协程异常" : "sequence exited while open");
+            done?.Invoke();
         }
     }
 

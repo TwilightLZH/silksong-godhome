@@ -7,6 +7,9 @@ import re
 import sys
 from collections import deque
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dumpfmt import parse_fsm_head  # noqa: E402
 

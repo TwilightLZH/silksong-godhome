@@ -7,7 +7,7 @@
       "commands": [
         "tcli"
       ],
-      "rollForward": false
+      "rollForward": true
     }
   }
 }

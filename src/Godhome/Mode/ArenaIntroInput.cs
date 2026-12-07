@@ -57,5 +57,69 @@ internal sealed class ArenaIntroInput : FsmStateAction
         {
             action.OnExit();
         }
+        ArenaIntroInvincible.ReleaseAll();
+    }
+}
+
+/// <summary>
+/// [Godhome] Boss 开场战吼 / 演出期间保持无敌（bosses.json 的 arena.patch，type = holdInvincible）：
+/// 插在指定状态动作列表末尾，防止状态自身（例如加蒙德 Setup 2）过早取消无敌导致战吼期间被偷刀或被提前放置的工具打伤。
+/// 离开所有标注状态或清场地时恢复 IsInvincible = false。
+/// </summary>
+internal sealed class ArenaIntroInvincible : FsmStateAction
+{
+    private static readonly Dictionary<HealthManager, int> counts = new();
+    private static readonly HashSet<ArenaIntroInvincible> held = new();
+    private static int generation;
+
+    private readonly int fight = generation;
+    private HealthManager? target;
+
+    public override void OnEnter()
+    {
+        if (fight == generation && Fsm?.GameObject != null)
+        {
+            HealthManager? hm = Fsm.GameObject.GetComponent<HealthManager>();
+            if (hm != null)
+            {
+                target = hm;
+                counts.TryGetValue(hm, out int c);
+                counts[hm] = c + 1;
+                hm.IsInvincible = true;
+                held.Add(this);
+            }
+        }
+        Finish();
+    }
+
+    public override void OnExit()
+    {
+        if (target != null)
+        {
+            if (counts.TryGetValue(target, out int c))
+            {
+                if (c <= 1)
+                {
+                    counts.Remove(target);
+                    target.IsInvincible = false;
+                }
+                else
+                {
+                    counts[target] = c - 1;
+                }
+            }
+            target = null;
+        }
+        held.Remove(this);
+    }
+
+    internal static void ReleaseAll()
+    {
+        generation++;
+        foreach (var action in held.ToArray())
+        {
+            action.OnExit();
+        }
+        counts.Clear();
     }
 }

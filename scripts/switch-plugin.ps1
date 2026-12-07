@@ -8,10 +8,10 @@
 param([ValidateSet('v1', 'v2', '')][string]$To = '')
 
 . (Join-Path $PSScriptRoot 'env.ps1')
-$plugins = Join-Path $Godhome.Game 'BepInEx\plugins'
+$plugins = Join-Path $Godhome.Game 'BepInEx/plugins'
 $dst = Join-Path $plugins 'local-Godhome'
-$v1 = Join-Path $Godhome.Root 'builds\v1-0.2.11\local-Godhome'
-$v2 = Join-Path $Godhome.Root 'builds\v2-latest\local-Godhome'
+$v1 = Join-Path $Godhome.Root 'builds/v1-0.2.11/local-Godhome'
+$v2 = Join-Path $Godhome.Root 'builds/v2-latest/local-Godhome'
 
 function Get-InstalledVersion {
     $dll = Join-Path $dst 'Godhome.dll'

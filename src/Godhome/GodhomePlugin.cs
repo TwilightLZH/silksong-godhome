@@ -6,8 +6,8 @@ using BepInEx.Logging;
 using HarmonyLib;
 using Silksong.DataManager;
 
-// I18N 在游戏语言没有对应文件时回退到中文。
-[assembly: System.Resources.NeutralResourcesLanguage("ZH")]
+// I18N 在游戏语言没有对应文件时回退到英文（中文玩家命中 zh.json，其余语种统一回退 en.json）。
+[assembly: System.Resources.NeutralResourcesLanguage("EN")]
 
 namespace Godhome;
 
@@ -33,8 +33,93 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
     /// <summary>DataManager 按存档槽读写。标题画面或该槽还没有数据时为 null。</summary>
     public GodhomeSaveData? SaveData { get; set; }
 
-    /// <summary>当前存档槽的模式记录；没有就新建一份，下次游戏存档时由 DataManager 写盘。</summary>
-    internal GodhomeSaveData Records => (SaveData ??= new GodhomeSaveData()).Normalized();
+    /// <summary>是否正处于 ReturnToMainMenu 退出到标题画面的淡出流程中（期间禁止懒创建覆盖 SaveData）。</summary>
+    internal bool LeavingToTitle { get; set; }
+
+    /// <summary>当前局内神居存档槽的内存备份：防止 ReturnToMainMenu 因存档失败中止时被 DataManager 回调提前置空而丢战绩。</summary>
+    private int activeSlotId = -1;
+    private GodhomeSaveData? activeSlotBackup;
+
+    /// <summary>当前存档槽的模式记录；仅在局内神居存档下自动创建并绑定，退出途中或非神居存档只返回独立空对象不污染 SaveData。</summary>
+    internal GodhomeSaveData Records
+    {
+        get
+        {
+            GameManager? gm = GameManager.UnsafeInstance;
+            bool inGodhomeGame = gm != null && gm.profileID > 0 && !gm.IsMenuScene() && GodhomeSave.IsGodhome(gm);
+            if (SaveData != null)
+            {
+                GodhomeSaveData norm = SaveData.Normalized();
+                if (!LeavingToTitle && inGodhomeGame)
+                {
+                    activeSlotId = gm!.profileID;
+                    activeSlotBackup = norm;
+                }
+                return norm;
+            }
+            if (!LeavingToTitle && inGodhomeGame && gm!.profileID == activeSlotId && activeSlotBackup != null)
+            {
+                // ReturnToMainMenu 存档失败停留在局内时，恢复被 DataManager 回调置空的同槽内存记录。
+                SaveData = activeSlotBackup.Normalized();
+                return SaveData;
+            }
+            if (!LeavingToTitle && inGodhomeGame)
+            {
+                var created = new GodhomeSaveData();
+                SaveData = created;
+                activeSlotId = gm!.profileID;
+                activeSlotBackup = created;
+                return created;
+            }
+            // 标题画面、退出淡出窗口或普通存档：返回独立临时对象，绝不写回 SaveData 污染其他存档槽。
+            return activeSlotBackup != null && gm != null && gm.profileID == activeSlotId && GodhomeSave.IsGodhome(gm)
+                ? activeSlotBackup.Normalized()
+                : new GodhomeSaveData();
+        }
+    }
+
+    /// <summary>新建存档时重置内存中的模式进度（弥补 DataManager.OnceSetupHook 只删磁盘不清空内存 SaveData 的缺口）。</summary>
+    internal void ResetForNewGame(int slot, bool bossRushMode)
+    {
+        LeavingToTitle = false;
+        if (bossRushMode)
+        {
+            var fresh = new GodhomeSaveData();
+            SaveData = fresh;
+            activeSlotId = slot;
+            activeSlotBackup = fresh;
+        }
+        else
+        {
+            SaveData = null;
+            activeSlotId = -1;
+            activeSlotBackup = null;
+        }
+    }
+
+    /// <summary>已真正抵达标题画面或读入普通存档时彻底清空当前槽的记录缓存。</summary>
+    internal void ClearSlotSaveData()
+    {
+        LeavingToTitle = false;
+        SaveData = null;
+        activeSlotId = -1;
+        activeSlotBackup = null;
+    }
+
+    /// <summary>ReturnToMainMenu 因存档失败而中止并停留在局内时，立即恢复被 DataManager 回调置空的同槽战绩。</summary>
+    internal void RestoreBackupIfAbortedQuit(GameManager? gm)
+    {
+        LeavingToTitle = false;
+        if (SaveData == null && gm != null && gm.profileID > 0 && !gm.IsMenuScene()
+            && gm.profileID == activeSlotId && GodhomeSave.IsGodhome(gm) && activeSlotBackup != null)
+        {
+            SaveData = activeSlotBackup.Normalized();
+            Log.LogWarning($"[Godhome] 退出存档失败停留在局内，已恢复槽 {activeSlotId} 的内存战绩防清零 / quit aborted after failed save; restored in-memory records for slot {activeSlotId}");
+        }
+    }
+
+    private Harmony? harmony;
+    private bool debugPatchesApplied;
 
     private void Awake()
     {
@@ -57,10 +142,42 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         GodhomeMusic.Install(this);
         gameObject.AddComponent<ModeController>();
         gameObject.AddComponent<LoomUI>();
-        gameObject.AddComponent<DebugTools>();
+        GodhomeConfig.DebugMode.SettingChanged += (_, _) => EnsureDebugRuntime();
+        EnsureDebugRuntime();
+        Log.LogInfo($"[Godhome] {Name} {Version} loaded / 已加载：{BossCatalog.All.Count} 个 Boss，调试模式 / debug = {GodhomeConfig.DebugMode.Value}");
+    }
+
+    /// <summary>仅当 Debug.Enabled 打开时才补打调试专用补丁并挂载调试组件；普通玩家零调试组件每帧开销。</summary>
+    private void EnsureDebugRuntime()
+    {
+        if (!GodhomeConfig.DebugMode.Value)
+        {
+            return;
+        }
+        if (!debugPatchesApplied && harmony != null)
+        {
+            try
+            {
+                foreach (Type t in AccessTools.GetTypesFromAssembly(typeof(GodhomePlugin).Assembly))
+                {
+                    if (DebugOnlyPatches.Contains(t.Name))
+                    {
+                        harmony.CreateClassProcessor(t).Patch();
+                    }
+                }
+                debugPatchesApplied = true;
+            }
+            catch (Exception e)
+            {
+                Log.LogError($"[Godhome] 运行时补打调试补丁失败 / late debug patch failed: {e}");
+            }
+        }
+        if (GetComponent<DebugTools>() == null)
+        {
+            gameObject.AddComponent<DebugTools>();
+        }
         Probe.Install(gameObject);
         AudioMenuCheck.Install(gameObject);
-        Log.LogInfo($"[Godhome] {Name} {Version} loaded / 已加载：{BossCatalog.All.Count} 个 Boss，调试模式 / debug = {GodhomeConfig.DebugMode.Value}");
     }
 
     /// <summary>
@@ -102,7 +219,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
     /// </summary>
     private void PatchAll()
     {
-        var harmony = new Harmony(Id);
+        harmony = new Harmony(Id);
         bool debug = GodhomeConfig.DebugMode.Value;
         try
         {
@@ -114,6 +231,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
                 }
                 harmony.CreateClassProcessor(t).Patch();
             }
+            debugPatchesApplied = debug;
         }
         catch (Exception e)
         {

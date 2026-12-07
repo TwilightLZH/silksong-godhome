@@ -16,8 +16,11 @@ A boss-revisit and pantheon boss-rush mod for *Hollow Knight: Silksong* (BepInEx
 
 **One-click install**: download the archive from [Releases](https://github.com/passionsugar/silksong-godhome/releases), extract all of it and close the game:
 
-- **Windows**: double-click `install.bat` (`uninstall.bat` removes the mod; for a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`).
-- **macOS**: open Terminal in the extracted folder and run `bash install.sh` (uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if installed elsewhere). Then set Steam Launch Options to `./run_bepinex.sh %command%`. On Apple Silicon (M-series), `BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so run under Rosetta 2 (`arch -x86_64 ./run_bepinex.sh %command%`, or enable "Open using Rosetta" on `Hollow Knight Silksong.app` in Finder).
+- **Windows**: double-click `install.bat` (`uninstall.bat` removes the mod; for a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`; add `-WithRepacker` to force installing UnitySceneRepacker).
+- **macOS / Linux (including SteamOS; Linux support is experimental and untested)**: open Terminal in the extracted folder and run `bash install.sh` (uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if installed elsewhere). Then set Steam Launch Options to:
+  - Intel Mac / Linux native: `./run_bepinex.sh %command%`
+  - Apple Silicon (M-series): `arch -x86_64 ./run_bepinex.sh %command%` (`BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so running with `arch -x86_64` via Rosetta 2 is required).
+  - If you use r2modman / Gale or another mod manager, do not run the one-click installer: install the dependencies in your manager, then copy `BepInEx/plugins/Godhome` from the archive into that profile's `BepInEx/plugins` (see Manual install in `README.txt`).
 
 The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when Hollow Knight is installed), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. Details and manual install steps are in the `README.txt` inside the archive.
 

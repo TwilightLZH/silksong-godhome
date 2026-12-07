@@ -51,12 +51,9 @@
     <ItemGroup>
       <Binaries Include="$(TargetPath)" LocalDir="/" PackDir="plugins" />
       <Binaries Include="$(TargetDir)/$(TargetName).pdb" LocalDir="/" PackDir="plugins" />
-      <!-- [Godhome] 双语文本（I18N 读取）、Boss 数据表、神居存档的满配表 -->
+      <!-- [Godhome] 双语文本（I18N 读取）、Boss/万神殿/前作数据表 -->
       <Binaries Include="languages/*.json" LocalDir="languages" PackDir="plugins/languages" />
-      <Binaries Include="../../data/bosses.json" LocalDir="data" PackDir="plugins/data" />
-      <Binaries Include="../../data/kit.json" LocalDir="data" PackDir="plugins/data" />
-      <Binaries Include="../../data/pantheons.json" LocalDir="data" PackDir="plugins/data" />
-      <Binaries Include="../../data/hk1.json" LocalDir="data" PackDir="plugins/data" />
+      <Binaries Include="../../data/*.json" LocalDir="data" PackDir="plugins/data" />
       <!-- [Godhome] 神居战斗音乐（GodhomeMusic 读 music/godhome.mp3） -->
       <Binaries Include="music/*.mp3" LocalDir="music" PackDir="plugins/music" />
     </ItemGroup>
@@ -67,14 +64,6 @@
     <!-- Local install -->
     <Copy SourceFiles="@(Binaries)" DestinationFolder="$(SilksongPluginsFolder)/local-$(AssemblyTitle)/%(Binaries.LocalDir)" Condition="'$(SilksongPluginsFolder)' != '' And Exists('$(SilksongPluginsFolder)')" />
 
-    <!-- Thunderstore packaging（[Godhome] 只在 -p:GodhomePackage=true 时运行；不会上传，只在本地生成 zip） -->
-    <RemoveDir Directories="$(ThunderstoreDir)/temp;$(ThunderstoreDir)/dist" Condition="'$(GodhomePackage)' == 'true'" />
-    <MakeDir Directories="$(ThunderstoreDir)/temp" Condition="'$(GodhomePackage)' == 'true'" />
-    <Copy SourceFiles="@(Binaries)" DestinationFolder="$(ThunderstoreDir)/temp/%(Binaries.PackDir)" Condition="'$(GodhomePackage)' == 'true'" />
-    <PropertyGroup>
-      <ThunderstorePkgVersion>$([System.String]::Copy($(Version)).Split('-')[0])</ThunderstorePkgVersion>
-    </PropertyGroup>
-    <Exec Command="dotnet tool restore" Condition="'$(GodhomePackage)' == 'true'" />
-    <Exec Condition="'$(GodhomePackage)' == 'true'" Command="dotnet tcli build --config-path &quot;$(ThunderstoreDir)/thunderstore.toml&quot; --package-name &quot;$(AssemblyTitle)&quot; --package-version $(ThunderstorePkgVersion)" StandardOutputImportance="High" StandardErrorImportance="High" />
+    <!-- Thunderstore 打包统一使用 scripts/thunderstore-package.ps1（自动校验 CHANGELOG、namespace、manifest 与文件哈希）。 -->
   </Target>
 </Project>

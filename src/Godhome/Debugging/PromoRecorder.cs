@@ -109,20 +109,30 @@ internal sealed class PromoRecorder : MonoBehaviour
             error = $"找不到 ffmpeg / ffmpeg not found: \"{ffmpeg}\"";
             return false;
         }
+        string exeName = Path.GetFileName(ffmpeg);
+        if (!string.Equals(exeName, "ffmpeg", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(exeName, "ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            error = $"拒绝执行非 ffmpeg 可执行文件 / refusing non-ffmpeg executable: \"{exeName}\"";
+            return false;
+        }
         string dir = GodhomeConfig.DebugPromoOut.Value?.Trim().Trim('"') ?? "";
         if (dir.Length == 0)
         {
             dir = Path.Combine(Paths.BepInExRootPath, "Godhome", "promo");
         }
+        dir = Path.GetFullPath(dir);
+        string safeName = SanitizeFileToken(name);
         try
         {
             Directory.CreateDirectory(dir);
-            baseName = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd_HHmmss}-{name}");
+            baseName = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd_HHmmss}-{safeName}");
             rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { name = "Godhome Promo RT", antiAliasing = 1 };
             rt.Create();
+            string quotedOut = QuoteCliArg(baseName + ".mkv");
             var psi = new ProcessStartInfo(ffmpeg,
                 $"-hide_banner -loglevel warning -y -f rawvideo -pix_fmt rgba -s {W}x{H} -framerate {Fps} -i - -vf vflip " +
-                $"-c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -g 120 \"{baseName}.mkv\"")
+                $"-c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -g 120 {quotedOut}")
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,
@@ -960,6 +970,62 @@ internal sealed class PromoRecorder : MonoBehaviour
             Object.Destroy(rt);
             rt = null;
         }
+        if (coverMat != null)
+        {
+            Object.Destroy(coverMat);
+            coverMat = null;
+        }
+        if (syncTex != null)
+        {
+            Object.Destroy(syncTex);
+            syncTex = null;
+        }
+    }
+
+    private static string SanitizeFileToken(string raw)
+    {
+        var sb = new StringBuilder();
+        foreach (char c in raw ?? "")
+        {
+            if (char.IsLetterOrDigit(c) || c == '-' || c == '_')
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.Length > 0 ? sb.ToString() : "promo";
+    }
+
+    private static string QuoteCliArg(string arg)
+    {
+        // 按 Windows/POSIX 通用安全规则转义双引号与末尾反斜杠，杜绝通过路径字符注入额外 ffmpeg 参数。
+        var sb = new StringBuilder("\"");
+        int backslashes = 0;
+        foreach (char c in arg)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1).Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0)
+        {
+            sb.Append('\\', backslashes * 2);
+        }
+        return sb.Append('"').ToString();
     }
 
     private void OnApplicationQuit()
@@ -992,6 +1058,13 @@ internal sealed class PromoRecorder : MonoBehaviour
         {
             recording = false;
             RestoreTime();
+            try
+            {
+                AsyncGPUReadback.WaitAllRequests();
+            }
+            catch (Exception)
+            {
+            }
             Finish();
         }
         if (Instance == this)

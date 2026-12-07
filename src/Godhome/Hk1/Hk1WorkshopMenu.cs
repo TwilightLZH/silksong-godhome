@@ -110,32 +110,54 @@ internal sealed class Hk1WorkshopMenu
 
     private void Show(GameObject prefab)
     {
-        ui = Object.Instantiate(prefab.GetComponent<BossDoorChallengeUI>());
+        BossDoorChallengeUI? proto = prefab.GetComponent<BossDoorChallengeUI>();
+        if (proto == null)
+        {
+            throw new InvalidOperationException("binding UI prefab has no BossDoorChallengeUI component");
+        }
+        ui = Object.Instantiate(proto);
         ui.gameObject.SetActive(true);
         buttons = new[] { ui.boundNailButton, ui.boundHeartButton, ui.boundCharmsButton, ui.boundSoulButton };
         group = ui.GetComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
+        if (group != null)
+        {
+            group.blocksRaycasts = false;
+        }
         iconsReady = SanctumArt.Has("inventory") && SanctumArt.Has("ui");
         Hk1Doors.DressBindings(ui);
         Hk1Text.Set(ui.titleTextSuper, "");
         Hk1Text.Set(ui.titleTextMain, L.Get("HALL_BINDINGS"));
         Hk1Text.Set(ui.descriptionText, L.Get("HALL_BINDINGS_DESC"));
-        hint = ui.transform.Find("Panel/Binding_Title").GetComponent<Text>();
-        Hk1Text.Set(hint, "");
-        hint.resizeTextMaxSize = hint.fontSize;
-        hint.resizeTextMinSize = Math.Min(14, hint.fontSize);
-        hint.resizeTextForBestFit = true;
-
-        Transform back = ui.transform.Find("Panel/BeginButton");
-        Hk1Text.Set(back.Find("Text").GetComponent<Text>(), L.Get("CH_CANCEL"));
-        // 只改本次画布的事件表。原按钮的 Submit 和 PointerClick 都连到了 Begin。
-        EventTrigger trigger = back.GetComponent<EventTrigger>();
-        foreach (EventTrigger.Entry entry in trigger.triggers)
+        Transform? hintTr = ui.transform.Find("Panel/Binding_Title");
+        hint = hintTr != null ? hintTr.GetComponent<Text>() : null;
+        if (hint != null)
         {
-            if (entry.eventID is EventTriggerType.Submit or EventTriggerType.PointerClick or EventTriggerType.Cancel)
+            Hk1Text.Set(hint, "");
+            hint.resizeTextMaxSize = hint.fontSize;
+            hint.resizeTextMinSize = Math.Min(14, hint.fontSize);
+            hint.resizeTextForBestFit = true;
+        }
+
+        Transform? back = ui.transform.Find("Panel/BeginButton");
+        if (back != null)
+        {
+            Transform? backTxt = back.Find("Text");
+            if (backTxt != null && backTxt.GetComponent<Text>() is Text bt)
             {
-                entry.callback = new EventTrigger.TriggerEvent();
-                entry.callback.AddListener(_ => Hide());
+                Hk1Text.Set(bt, L.Get("CH_CANCEL"));
+            }
+            // 只改本次画布的事件表。原按钮的 Submit 和 PointerClick 都连到了 Begin。
+            EventTrigger? trigger = back.GetComponent<EventTrigger>();
+            if (trigger != null)
+            {
+                foreach (EventTrigger.Entry entry in trigger.triggers)
+                {
+                    if (entry.eventID is EventTriggerType.Submit or EventTriggerType.PointerClick or EventTriggerType.Cancel)
+                    {
+                        entry.callback = new EventTrigger.TriggerEvent();
+                        entry.callback.AddListener(_ => Hide());
+                    }
+                }
             }
         }
         input = InputHandler.Instance;
@@ -160,6 +182,10 @@ internal sealed class Hk1WorkshopMenu
         }
         bool all = initial == Binding.All;
         AllSelected(ui) = all;
+        if (ui.allSelectedEffect != null)
+        {
+            ui.allSelectedEffect.SetActive(all);
+        }
         for (int i = 0; i < buttons.Length; i++)
         {
             BossDoorChallengeUIBindingButton b = buttons[i];
@@ -171,6 +197,10 @@ internal sealed class Hk1WorkshopMenu
                 b.iconImage.sprite = all ? b.allSelectedSprite : b.selectedSprite;
                 Hk1Doors.FitIcon(b);
                 b.chainAnimator.Play(all ? "Bind All" : "Bind", 0, 1f);
+                if (b.bindAllEffect != null)
+                {
+                    b.bindAllEffect.SetActive(all);
+                }
             }
             b.OnButtonSelected += OnSelected;
             b.OnButtonCancelled += MarkHiding;
