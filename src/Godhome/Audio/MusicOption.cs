@@ -110,9 +110,11 @@ internal static class MusicOption
         }
         if (row != null && row.transform.IsChildOf(screen.transform))
         {
+            RefreshFallbackTexts();
             return;
         }
         row = null;
+        fallbackTexts.Clear();
         Transform tplRow = RowRoot(tplOpt.transform, screen.transform);
         GameObject go = Object.Instantiate(tplRow.gameObject, tplRow.parent, false);
         MenuOptionHorizontal? opt = null;
@@ -267,9 +269,26 @@ internal static class MusicOption
                 continue;
             }
             t.text = L.Get(key);
+            fallbackTexts.Add((t, key));
             n++;
         }
         return n;
+    }
+
+    private static readonly List<(Text Target, string Key)> fallbackTexts = new();
+
+    private static void RefreshFallbackTexts()
+    {
+        for (int i = fallbackTexts.Count - 1; i >= 0; i--)
+        {
+            (Text t, string key) = fallbackTexts[i];
+            if (t == null)
+            {
+                fallbackTexts.RemoveAt(i);
+                continue;
+            }
+            t.text = L.Get(key);
+        }
     }
 
     /// <summary>上下键导航：界面有 MenuButtonList 就把这一行插进它的列表（游戏自己连上下），没有就手动连在“玩家语音”下面。</summary>

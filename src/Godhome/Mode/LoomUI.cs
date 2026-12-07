@@ -41,6 +41,58 @@ internal sealed class LoomUI : MonoBehaviour
 
     private void Awake() => Instance = this;
 
+    private void OnDestroy()
+    {
+        if (ReferenceEquals(Instance, this))
+        {
+            Instance = null;
+        }
+        DestroyIfValid(ref panelTex);
+        DestroyIfValid(ref coverTex);
+        DestroyIfValid(ref selTex);
+        DestroyIfValid(ref noticeErrTex);
+        DestroyIfValid(ref noticeInfoTex);
+        DestroyIfValid(ref font);
+    }
+
+    private static void DestroyIfValid<T>(ref T? obj) where T : UnityEngine.Object
+    {
+        if (obj != null)
+        {
+            Destroy(obj);
+            obj = null;
+        }
+    }
+
+    private bool cursorSaved;
+    private bool prevCursorVisible;
+    private CursorLockMode prevCursorLock;
+
+    private void SaveCursorState()
+    {
+        if (!cursorSaved)
+        {
+            prevCursorVisible = Cursor.visible;
+            prevCursorLock = Cursor.lockState;
+            cursorSaved = true;
+        }
+    }
+
+    private void RestoreCursorState()
+    {
+        if (!cursorSaved)
+        {
+            return;
+        }
+        cursorSaved = false;
+        if (GameManager.UnsafeInstance is { } gm && gm.IsMenuScene())
+        {
+            return;
+        }
+        Cursor.visible = prevCursorVisible;
+        Cursor.lockState = prevCursorLock;
+    }
+
     // ───────────────────────────── 提示 ─────────────────────────────
     // 只给出错、存档被拦、要等一下这类（ModeController.ShowNotice）：屏幕底部一行，过 seconds 秒自己消失。
     // 进场、胜利这些装饰性的提示不上屏（0.7.0 起界面上不画那些文字）。
@@ -211,6 +263,7 @@ internal sealed class LoomUI : MonoBehaviour
         bindingStand = stand;
         challengePantheon = door != null ? door.Def : null;
         challengePd = PlayerData.instance;
+        SaveCursorState();
         challengeFrame = Time.frameCount;
         challengeHero = HeroController.instance;
         challengeControl = HeroController.ControlVersion;
@@ -219,6 +272,7 @@ internal sealed class LoomUI : MonoBehaviour
         pendingStart = false;
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
+        SaveCursorState();
         if (stand != null)
         {
             nativeSession = 0;
@@ -278,6 +332,7 @@ internal sealed class LoomUI : MonoBehaviour
         challengeId = s.Def.Id;
         challengeBoss = s.Current;
         challengePd = PlayerData.instance;
+        SaveCursorState();
         challengeFrame = Time.frameCount;
         challengeHero = HeroController.instance;
         challengeControl = HeroController.ControlVersion;
@@ -285,6 +340,7 @@ internal sealed class LoomUI : MonoBehaviour
         pendingStart = false;
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
+        SaveCursorState();
         GodhomeSaveData rec = GodhomePlugin.Instance.Records;
         BossRecord? br = rec.Bosses.TryGetValue(s.Current.Id, out BossRecord? x) ? x : null;
         int[] clears = { br?.ClearsAt(0) ?? 0, br?.ClearsAt(1) ?? 0, br?.ClearsAt(2) ?? 0 };
@@ -380,8 +436,7 @@ internal sealed class LoomUI : MonoBehaviour
             challengePd.disablePause = challengePausePrev;
         }
         challengePd = null;
-        Cursor.visible = false;
-        Cursor.lockState = CursorLockMode.Locked;
+        RestoreCursorState();
         ReleaseControl(s, door, stand);
         // 雕像（门）已经不在（大厅卸载了）、已经不在大厅就不开战。
         ModeController? mc = ModeController.Instance;
@@ -425,8 +480,10 @@ internal sealed class LoomUI : MonoBehaviour
         {
             if (hero != null && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == challengeControl && hero.controlReqlinquished)
             {
-                hero.RegainControl(allowInput: false);
-                GodhomePlugin.Log.LogInfo("[Godhome] 雕像已经不在，直接交还操作 / statue gone, control returned directly");
+                bool allowInput = ModeController.Instance?.State == LoomState.Lobby
+                    && GameManager.UnsafeInstance is { IsInSceneTransition: false };
+                hero.RegainControl(allowInput: allowInput);
+                GodhomePlugin.Log.LogInfo($"[Godhome] 雕像已经不在，直接交还操作 / statue gone, control returned directly (allowInput={allowInput})");
             }
         }
         catch (Exception e)
@@ -734,7 +791,7 @@ internal sealed class LoomUI : MonoBehaviour
         FinishResult(why);
     }
 
-    private void FinishResult(string why)
+    private void FinishResult(string why, bool deferInput = false)
     {
         if (!resultOpen)
         {
@@ -750,11 +807,33 @@ internal sealed class LoomUI : MonoBehaviour
         resultPd = null;
         HeroController? hero = resultHero;
         resultHero = null;
+        bool wasRelinquished = resultWasRelinquished;
+        int controlVer = resultControl;
         try
         {
-            if (hero != null && !resultWasRelinquished && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == resultControl && hero.controlReqlinquished)
+            if (hero != null && !wasRelinquished && ReferenceEquals(hero, HeroController.instance) && HeroController.ControlVersion == controlVer && hero.controlReqlinquished)
             {
-                hero.RegainControl(allowInput: false);
+                bool inIdleLobby = ModeController.Instance?.State == LoomState.Lobby
+                    && GameManager.UnsafeInstance is { IsInSceneTransition: false };
+                if (inIdleLobby && deferInput)
+                {
+                    // 简易结算面板在按键同帧关闭：先解除控制占用，下一帧再放开输入，避免关闭按键同帧触发跳跃或挥针。
+                    hero.RegainControl(allowInput: false);
+                    CoreLoop.InvokeNext(() =>
+                    {
+                        if (hero != null && ReferenceEquals(hero, HeroController.instance)
+                            && !hero.controlReqlinquished && !hero.acceptingInput
+                            && ModeController.Instance?.State == LoomState.Lobby
+                            && GameManager.UnsafeInstance is { IsInSceneTransition: false })
+                        {
+                            hero.AcceptInput();
+                        }
+                    });
+                }
+                else
+                {
+                    hero.RegainControl(allowInput: inIdleLobby);
+                }
             }
         }
         catch (Exception e)
@@ -805,7 +884,7 @@ internal sealed class LoomUI : MonoBehaviour
         if (any || PantheonResultScreen.SkipForTest)
         {
             PantheonResultScreen.SkipForTest = false;
-            FinishResult("key / 按键");
+            FinishResult("key / 按键", deferInput: true);
         }
     }
 

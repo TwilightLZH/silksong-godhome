@@ -45,9 +45,9 @@ internal static class SanctumArt
     internal static int LoadedCount => loaded.Count;
 
     /// <summary>还借着图集（已加载的，或者还在加载途中的）。</summary>
-    internal static bool Holding => loaded.Count > 0 || inflight > 0;
+    internal static bool Holding => loaded.Count > 0;
 
-    // 每次 ReleaseAll 换一代（Codex 审查 v0.6.0 #2）：加载途中被放掉的那一代，取回来的句柄由加载它的协程自己放掉，
+    // 每次 ReleaseAll 换一代（Codex 审查 v0.6.0 #2）：加载途中被放掉的那一代，取回来的句柄由加载它的协程或 Completed 回调放掉，
     // 不写进缓存；每个 ProvideResource 拿到的引用只放一次。
     private static int generation;
     private static int inflight;
@@ -65,83 +65,115 @@ internal static class SanctumArt
         IndexLocations();
         var pending = new List<(string Name, AsyncOperationHandle<IAssetBundleResource> H)>();
         var missing = new List<string>();
-        foreach (string name in atlases.Distinct(StringComparer.OrdinalIgnoreCase))
+        bool handedOff = false;
+        try
         {
-            if (Has(name))
+            foreach (string name in atlases.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                continue;
-            }
-            if (locations == null || !locations.TryGetValue(name, out IResourceLocation? loc))
-            {
-                missing.Add(name);
-                continue;
-            }
-            try
-            {
-                pending.Add((name, Addressables.ResourceManager.ProvideResource<IAssetBundleResource>(loc)));
-                inflight++;
-            }
-            catch (Exception e)
-            {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 图集加载出错 / atlas load failed to start {name}: {e.Message}");
-            }
-        }
-        float until = Time.realtimeSinceStartup + 30f;
-        while (pending.Any(p => p.H.IsValid() && !p.H.IsDone) && Time.realtimeSinceStartup < until)
-        {
-            yield return null;
-        }
-        inflight -= pending.Count;
-        if (gen != generation || !alive())
-        {
-            foreach ((_, AsyncOperationHandle<IAssetBundleResource> h) in pending)
-            {
-                SafeRelease(h);
-            }
-            GodhomePlugin.Log.LogInfo($"[Godhome] 图集加载已过期，放掉这次取到的 {pending.Count} 个 / atlas load went stale, released its {pending.Count} handle(s)");
-            yield break;
-        }
-        int ok = 0;
-        foreach ((string name, AsyncOperationHandle<IAssetBundleResource> h) in pending)
-        {
-            if (loaded.ContainsKey(name))
-            {
-                // 同一代里别的加载先放进去了：这一份多出来的引用放掉。
-                SafeRelease(h);
-                continue;
-            }
-            var a = new Atlas { Handle = h };
-            try
-            {
-                if (h.IsValid() && h.IsDone && h.Status == AsyncOperationStatus.Succeeded && h.Result?.GetAssetBundle() is AssetBundle b)
+                if (Has(name))
                 {
-                    a.Atlases = b.LoadAllAssets<SpriteAtlas>();
+                    continue;
+                }
+                if (locations == null || !locations.TryGetValue(name, out IResourceLocation? loc))
+                {
+                    missing.Add(name);
+                    continue;
+                }
+                try
+                {
+                    pending.Add((name, Addressables.ResourceManager.ProvideResource<IAssetBundleResource>(loc)));
+                    inflight++;
+                }
+                catch (Exception e)
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 图集加载出错 / atlas load failed to start {name}: {e.Message}");
                 }
             }
-            catch (Exception e)
+            float until = Time.realtimeSinceStartup + 30f;
+            while (gen == generation && alive() && pending.Any(p => p.H.IsValid() && !p.H.IsDone) && Time.realtimeSinceStartup < until)
             {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 图集读取出错 / atlas read failed {name}: {e.Message}");
+                yield return null;
             }
-            if (a.Atlases.Length == 0)
+            if (gen != generation || !alive())
             {
-                missing.Add(name);
-                SafeRelease(h);
-                continue;
+                GodhomePlugin.Log.LogInfo($"[Godhome] 图集加载已过期，放掉这次取到的 {pending.Count} 个 / atlas load went stale, releasing its {pending.Count} handle(s)");
+                yield break;
             }
-            loaded[name] = a;
-            ok++;
+            handedOff = true;
+            int ok = 0;
+            foreach ((string name, AsyncOperationHandle<IAssetBundleResource> h) in pending)
+            {
+                if (loaded.ContainsKey(name))
+                {
+                    // 同一代里别的加载先放进去了：这一份多出来的引用放掉。
+                    SafeRelease(h);
+                    continue;
+                }
+                var a = new Atlas { Handle = h };
+                try
+                {
+                    if (h.IsValid() && h.IsDone && h.Status == AsyncOperationStatus.Succeeded && h.Result?.GetAssetBundle() is AssetBundle b)
+                    {
+                        a.Atlases = b.LoadAllAssets<SpriteAtlas>();
+                    }
+                }
+                catch (Exception e)
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 图集读取出错 / atlas read failed {name}: {e.Message}");
+                }
+                if (a.Atlases.Length == 0)
+                {
+                    missing.Add(name);
+                    SafeRelease(h);
+                    continue;
+                }
+                loaded[name] = a;
+                ok++;
+            }
+            Note = $"图集 / atlases: 新加载 / loaded {ok}，共 / total {loaded.Count}，{(Time.realtimeSinceStartup - t0):0.00}s" + (missing.Count > 0 ? $"；找不到 / missing: {string.Join(", ", missing)}" : "");
+            GodhomePlugin.Log.LogInfo($"[Godhome] {Note}");
         }
-        Note = $"图集 / atlases: 新加载 / loaded {ok}，共 / total {loaded.Count}，{(Time.realtimeSinceStartup - t0):0.00}s" + (missing.Count > 0 ? $"；找不到 / missing: {string.Join(", ", missing)}" : "");
-        GodhomePlugin.Log.LogInfo($"[Godhome] {Note}");
+        finally
+        {
+            inflight = Math.Max(0, inflight - pending.Count);
+            if (!handedOff)
+            {
+                foreach ((_, AsyncOperationHandle<IAssetBundleResource> h) in pending)
+                {
+                    SafeRelease(h);
+                }
+            }
+        }
     }
 
     private static void SafeRelease(AsyncOperationHandle<IAssetBundleResource> h)
     {
         try
         {
-            if (h.IsValid())
+            if (!h.IsValid())
+            {
+                return;
+            }
+            if (h.IsDone)
             {
                 Addressables.ResourceManager.Release(h);
+            }
+            else
+            {
+                h.Completed += op =>
+                {
+                    try
+                    {
+                        if (op.IsValid())
+                        {
+                            Addressables.ResourceManager.Release(op);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 延迟释放图集出错 / deferred atlas release failed: {e.Message}");
+                    }
+                };
             }
         }
         catch (Exception e)

@@ -49,6 +49,7 @@ internal static class PantheonMenu
     private static readonly Text?[] names = new Text?[4];
     private static Text? desc;
     private static Text? hint;
+    private static Text? beginText;
     private static MenuButton? begin;
     private static MenuButton? back;
 
@@ -122,6 +123,10 @@ internal static class PantheonMenu
             allBefore = false;
             clone.Title!.text = p.DisplayName;
             desc!.text = p.Description + "\n" + L.F("PAN_COUNT", p.Bosses.Count);
+            if (beginText != null)
+            {
+                beginText.text = L.Get("PAN_BEGIN");
+            }
             for (int i = 0; i < 4; i++)
             {
                 if (names[i] != null)
@@ -389,6 +394,7 @@ internal static class PantheonMenu
         }
         desc = null;
         hint = null;
+        beginText = null;
         begin = null;
         back = null;
     }
@@ -427,10 +433,10 @@ internal static class PantheonMenu
         var bgr = (RectTransform)bg.transform;
         bgr.anchoredPosition = bb.GetComponent<RectTransform>().anchoredPosition + new Vector2(0f, 190f);
         MenuClone.Unlocalize(bg.transform);
-        Text? btxt = bg.transform.Find("Text") is Transform btt ? btt.GetComponent<Text>() : null;
-        if (btxt != null)
+        beginText = bg.transform.Find("Text") is Transform btt ? btt.GetComponent<Text>() : null;
+        if (beginText != null)
         {
-            btxt.text = L.Get("PAN_BEGIN");
+            beginText.text = L.Get("PAN_BEGIN");
         }
         begin = bg.GetComponent<MenuButton>();
         back = bb;

@@ -89,8 +89,9 @@ internal static class Arena
     private static string? fatal;
     private static bool fatalReported;
 
-    /// <summary>准备过的场景数：进场后附加场景晚到时，FsmEnters 据此重新收集 FSM。</summary>
+    /// <summary>准备过的场景数与运行期间醒来的 FSM 计数：进场后附加场景或延迟模板 FSM 醒来时，FsmEnters 据此重新收集。</summary>
     private static int preparedScenes;
+    private static int awokenFsmRevision;
 
     internal static TransitionPoint? Door { get; private set; }
     internal static BossSceneController? Controller { get; private set; }
@@ -178,6 +179,7 @@ internal static class Arena
         fatal = null;
         fatalReported = false;
         preparedScenes = 0;
+        awokenFsmRevision = 0;
         rewake.Clear();
         Door = null;
         Controller = null;
@@ -390,6 +392,22 @@ internal static class Arena
                         else
                         {
                             bounds.Encapsulate(c.bounds);
+                        }
+                    }
+                    else if (c is BoxCollider2D boxCol)
+                    {
+                        // 未激活的出口无法直接读 Collider2D.bounds，按局部 offset/size 推算世界包围盒补齐空气墙。
+                        Vector3 center = tp.transform.TransformPoint(boxCol.offset);
+                        Vector3 scale = tp.transform.lossyScale;
+                        var b2 = new Bounds(center, new Vector3(Mathf.Abs(boxCol.size.x * scale.x), Mathf.Abs(boxCol.size.y * scale.y), 1f));
+                        if (!measured)
+                        {
+                            bounds = b2;
+                            measured = true;
+                        }
+                        else
+                        {
+                            bounds.Encapsulate(b2);
                         }
                     }
                     c.enabled = false;
@@ -608,6 +626,7 @@ internal static class Arena
             return;
         }
         awoken.Add(pm.GetInstanceID());
+        awokenFsmRevision++;
         if (rewake.Count == 0 || !rewake.TryGetValue(pm, out RewakeList? r))
         {
             return;
@@ -851,6 +870,25 @@ internal static class Arena
                     if (!target.Actions.Any(a => a is ArenaIntroInput))
                     {
                         target.Actions = new FsmStateAction[] { new ArenaIntroInput() }.Concat(target.Actions).ToArray();
+                    }
+                }
+                return "ok";
+            case "holdInvincible":
+                if (!f.Initialized)
+                {
+                    f.InitData();
+                }
+                foreach (string stateName in p.State.Split('|'))
+                {
+                    FsmState? target = f.GetState(stateName);
+                    if (target == null)
+                    {
+                        return Bad($"找不到无敌开场状态 / no intro invincible state '{stateName}'");
+                    }
+                    if (!target.Actions.Any(a => a is ArenaIntroInvincible))
+                    {
+                        // 放在状态动作末尾，保证晚于状态内原版的 SetInvincible(false) 执行。
+                        target.Actions = target.Actions.Concat(new FsmStateAction[] { new ArenaIntroInvincible() }).ToArray();
                     }
                 }
                 return "ok";
@@ -1480,18 +1518,34 @@ internal static class Arena
         List<string> scenes = ModeController.ScenesOf(b);
         var fsms = new List<PlayMakerFSM>();
         int collectedAt = -1;
+        int collectedAwoken = -1;
         void Collect()
         {
             collectedAt = preparedScenes;
-            foreach (PlayMakerFSM pm in Resources.FindObjectsOfTypeAll<PlayMakerFSM>())
+            collectedAwoken = awokenFsmRevision;
+            foreach (Scene sc in preparedList)
             {
-                if (pm == null || pm.Fsm == null || !pm.gameObject.scene.IsValid() || !scenes.Contains(pm.gameObject.scene.name) || fsms.Contains(pm))
+                if (!sc.IsValid() || !sc.isLoaded || !scenes.Contains(sc.name))
                 {
                     continue;
                 }
-                if (pm.FsmStates.Any(st => st.Actions.Any(IsEnterListener)))
+                foreach (GameObject root in sc.GetRootGameObjects())
                 {
-                    fsms.Add(pm);
+                    if (root == null)
+                    {
+                        continue;
+                    }
+                    foreach (PlayMakerFSM pm in root.GetComponentsInChildren<PlayMakerFSM>(true))
+                    {
+                        if (pm == null || pm.Fsm == null || fsms.Contains(pm))
+                        {
+                            continue;
+                        }
+                        if (pm.FsmStates.Any(st => st.Actions.Any(IsEnterListener)))
+                        {
+                            fsms.Add(pm);
+                        }
+                    }
                 }
             }
         }
@@ -1512,7 +1566,7 @@ internal static class Arena
                 {
                     yield break;
                 }
-                if (collectedAt != preparedScenes)
+                if (collectedAt != preparedScenes || collectedAwoken != awokenFsmRevision)
                 {
                     int had = fsms.Count;
                     Collect();

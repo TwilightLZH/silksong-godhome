@@ -170,6 +170,7 @@ internal sealed class ModeController : MonoBehaviour
             Bindings.Clear("mode controller destroyed / 模式控制器销毁");
         }
         heroRecovery.Clear();
+        UnhookRestUnloading();
         SceneManager.sceneLoaded -= OnUnitySceneLoaded;
         SceneManager.sceneUnloaded -= OnUnitySceneUnloaded;
     }
@@ -279,7 +280,7 @@ internal sealed class ModeController : MonoBehaviour
                 }
                 return;
             }
-            if (scene.name != GodhomeConfig.LobbyScene.Value)
+            if (scene.name != Lobby.SanctumScene)
             {
                 return;
             }
@@ -294,6 +295,14 @@ internal sealed class ModeController : MonoBehaviour
                 return;
             }
             Sanctum.Prepare(scene);
+            // 织忆圣所大厅长椅接上药液储液与念珠炮统一补给（不改 FSM，不重复风灵谣，见 PantheonRestBench）。
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var pm in root.GetComponentsInChildren<PlayMakerFSM>(true))
+                {
+                    PantheonRestBench.Configure(pm);
+                }
+            }
             // 黑幕挡到画面搭好（搭建任务接手后由它管）；准备失败就不挡。
             if (Sanctum.Prepared)
             {
@@ -356,6 +365,54 @@ internal sealed class ModeController : MonoBehaviour
         if (!GameManager.instance.IsInSceneTransition && !AnyHubLoaded())
         {
             Hk1Lobby.Reset();
+            if (GodhomePlugin.Instance != null && GodhomePlugin.Instance.LeavingToTitle)
+            {
+                GodhomePlugin.Instance.ClearSlotSaveData();
+            }
+        }
+    }
+
+    private float firstLoadHk1At = -1f;
+    private string? firstLoadHk1Scene;
+
+    private void ArmFirstLoadHk1Watchdog(string scene)
+    {
+        firstLoadHk1At = Time.unscaledTime;
+        firstLoadHk1Scene = scene;
+    }
+
+    private void TickFirstLoadHk1Watchdog(GameManager gm)
+    {
+        if (firstLoadHk1At < 0f)
+        {
+            return;
+        }
+        if (!GodhomeSave.IsGodhome(gm) || !Hk1Lobby.Active)
+        {
+            firstLoadHk1At = -1f;
+            firstLoadHk1Scene = null;
+            return;
+        }
+        if (Time.unscaledTime - firstLoadHk1At < TransitionTimeout)
+        {
+            return;
+        }
+        string target = firstLoadHk1Scene ?? Hk1Lobby.Atrium;
+        firstLoadHk1At = -1f;
+        firstLoadHk1Scene = null;
+        GodhomePlugin.Log.LogError($"[Godhome] 首次读档进前作房间 {target} 超时，放弃前作神居并退回织忆圣所 / initial load into hk1 room {target} timed out; falling back to Loom sanctum");
+        Hk1Lobby.Abandon($"initial load into {target} timed out");
+        if (gm.playerData != null)
+        {
+            GodhomeSave.SetLobbyCheckpoint(gm.playerData);
+        }
+        if (!gm.IsInSceneTransition)
+        {
+            Transition(Lobby.Scene, Lobby.Marker, respawning: true);
+        }
+        else
+        {
+            ShowNotice(L.Get("ERR_NEED_RELOAD"), 10f);
         }
     }
 
@@ -419,10 +476,23 @@ internal sealed class ModeController : MonoBehaviour
 
         if (State == LoomState.Off)
         {
+            if (Hk1Lobby.Active && !GodhomeSave.IsGodhome(gm) && !gm.IsInSceneTransition && !AnyHubLoaded())
+            {
+                Hk1Lobby.Reset();
+            }
+            TickFirstLoadHk1Watchdog(gm);
             TryAttach(gm);
             return;
         }
+        firstLoadHk1At = -1f;
+        firstLoadHk1Scene = null;
         GodhomeResources.Tick();
+        // 普通运行下不挂载 DebugTools，外部作弊器开启无敌时由 ModeController 直接标记本场辅助不记战绩。
+        if (DebugTools.Instance == null && State is LoomState.ToFight or LoomState.Fight
+            && CheatManager.Invincibility != CheatManager.InvincibilityStates.Off)
+        {
+            MarkAssisted("CheatManager.Invincibility");
+        }
 
         // 暂停菜单开着：时间停了（timeScale 0），游戏的转场协程在暂停中开始会一直卡在淡出计时上
         // （GameManager.BeginSceneTransitionRoutine 用 Time.deltaTime 数 0.34 秒）。暂停期间什么都不做，
@@ -561,6 +631,35 @@ internal sealed class ModeController : MonoBehaviour
     /// </summary>
     private const float WonOutCap = 20f;
 
+    private float pendingWinDuration;
+    private bool singleWinCommitted;
+    private Action? restUnloadingHook;
+
+    private void UnhookRestUnloading()
+    {
+        if (restUnloadingHook != null)
+        {
+            if (GameManager.UnsafeInstance is { } gm)
+            {
+                gm.UnloadingLevel -= restUnloadingHook;
+            }
+            restUnloadingHook = null;
+        }
+    }
+
+    private void CommitSingleWin()
+    {
+        if (singleWinCommitted || fightAssisted || runFight || CurrentBoss == null)
+        {
+            return;
+        }
+        singleWinCommitted = true;
+        CountAttempt();
+        BossRecord r = GodhomePlugin.Instance.Records.Get(CurrentBoss.Id);
+        r.RecordWin(CurrentTier, pendingWinDuration);
+        r.FirstClearUtc ??= DateTime.UtcNow.ToString("o");
+    }
+
     private void LeaveWon()
     {
         if (Run != null)
@@ -569,6 +668,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         else
         {
+            CommitSingleWin();
             ReturnToLobby("win");
         }
     }
@@ -649,7 +749,7 @@ internal sealed class ModeController : MonoBehaviour
             {
                 StartCoroutine(Sanctum.BuildRoutine(LobbyAlive));
             }
-            ShowBanner(L.F("BANNER_LOBBY", L.Get("LOOM_NAME"), GodhomeConfig.LoomKey.Value), 5f);
+            ShowBanner(L.F("BANNER_LOBBY", L.Get("LOOM_NAME")), 5f);
             // 新建的神居存档马上存一次（游戏的神居分支不播开场、也不存档，不存的话关游戏后槽还是空的）；
             // 补了满配也存一次。这时没有快照，写的是大厅的实时数据。
             if (justCreated || kitChanges > 0 || repairedCutsceneData)
@@ -749,7 +849,10 @@ internal sealed class ModeController : MonoBehaviour
         Step("hk1 doors", Hk1Doors.ClearPending);
         Step("hk1 spa", Hk1Spa.ClearSetup);
         Step("hk1 battle", Hk1Battle.Clear);
+        Step("hk1 spa", Hk1Spa.ClearSetup);
+        Step("rest unloading", UnhookRestUnloading);
         Step("arena", Arena.Clear);
+        Step("music swaps", GodhomeMusic.ReleaseSwaps);
         Step("challenge", () => LoomUI.Instance?.AbortChallenge("mode reset"));
         // 复制的挑战面板挂在常驻的 UICanvas 下：模式重置（回标题、换存档）时销毁，下次打开再复制。
         Step("challenge menu", () => ChallengeMenu.Destroy("mode reset / 模式重置"));
@@ -810,11 +913,11 @@ internal sealed class ModeController : MonoBehaviour
             if (back != null)
             {
                 pd.bossReturnEntryGate = back.Value.Gate;
-                // 雕像打赢了：照前作，回来时铭牌上放新得的那一档的动画（BossStatue.Start 读这两个）。
+                // 雕像打赢了：照前作，回来时在对应形态的铭牌上放新得的那一档的动画（BossStatue.Start 读这两个）。
                 Hk1Hall.Slot? slot = returnStatue != null ? Hk1Hall.SlotNamed(returnStatue) : null;
-                if (slot != null && LastResult == FightResult.Won && !string.IsNullOrEmpty(slot.Pd))
+                if (slot != null && LastResult == FightResult.Won && !string.IsNullOrEmpty(slot.ActivePd))
                 {
-                    pd.currentBossStatueCompletionKey = slot.Pd;
+                    pd.currentBossStatueCompletionKey = slot.ActivePd;
                     pd.bossStatueTargetLevel = CurrentTier;
                 }
                 return (back.Value.Scene, Arena.ReturnGate, false);
@@ -826,10 +929,10 @@ internal sealed class ModeController : MonoBehaviour
         if (gate != null)
         {
             pd.bossReturnEntryGate = gate;
-            return (GodhomeConfig.LobbyScene.Value, Arena.ReturnGate, false);
+            return (Lobby.SanctumScene, Arena.ReturnGate, false);
         }
         pd.bossReturnEntryGate = "";
-        return (GodhomeConfig.LobbyScene.Value, GodhomeConfig.LobbyMarker.Value, true);
+        return (Lobby.SanctumScene, Lobby.SanctumMarker, true);
     }
 
     /// <summary>
@@ -839,7 +942,11 @@ internal sealed class ModeController : MonoBehaviour
     /// </summary>
     private void RestoreForLobby(string why)
     {
-        // 回大厅的每条路都经过这里：连战和手办屋的战斗束缚都在这里解开。
+        // 回大厅的每条路都经过这里：连战和手办屋的战斗束缚、场地和温泉回调都在这里解开。
+        Arena.Clear();
+        Hk1Spa.ClearSetup();
+        UnhookRestUnloading();
+        GodhomeMusic.ReleaseSwaps();
         Bindings.Clear(why);
         if (!SaveGuard.Active)
         {
@@ -1003,7 +1110,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         else
         {
-            ShowBanner(L.F("BANNER_LOBBY", L.Get("LOOM_NAME"), GodhomeConfig.LoomKey.Value), 5f);
+            ShowBanner(L.F("BANNER_LOBBY", L.Get("LOOM_NAME")), 5f);
         }
         // 把战绩写盘：DataManager 跟着游戏存档保存模式进度。这时快照已丢弃，写的是大厅的实时数据
         // （还原失败时快照还在，写的是快照）。
@@ -1190,6 +1297,8 @@ internal sealed class ModeController : MonoBehaviour
     {
         CurrentBoss = b;
         fightSerial++;
+        singleWinCommitted = false;
+        pendingWinDuration = 0f;
         heroRecovery.BeginFight(GameManager.instance, fightSerial);
         LastResult = FightResult.None;
         bossHms.Clear();
@@ -1339,15 +1448,25 @@ internal sealed class ModeController : MonoBehaviour
         run.CarrySupply = new RunToolSupply(pd);
         // 蓝虫的吸收动画还没结束就走门时，游戏在 UnloadingLevel 才把这格蓝血排进 HUD。
         // 此时已击杀的蓝虫先收到事件，再补记它们交付的蓝血。
-        gm.UnloadingLevel += FinishAbsorption;
-        void FinishAbsorption()
+        UnhookRestUnloading();
+        Action? hook = null;
+        hook = () =>
         {
-            gm.UnloadingLevel -= FinishAbsorption;
+            if (ReferenceEquals(restUnloadingHook, hook))
+            {
+                restUnloadingHook = null;
+            }
+            if (gm != null)
+            {
+                gm.UnloadingLevel -= hook;
+            }
             if (ReferenceEquals(Run, run) && run.Carry is { } carry)
             {
-                run.Carry = (carry.Hp, carry.Silk, Math.Max(carry.Blue, pd.healthBlue + gm.QueuedBlueHealth));
+                run.Carry = (carry.Hp, carry.Silk, Math.Max(carry.Blue, pd.healthBlue + gm!.QueuedBlueHealth));
             }
-        }
+        };
+        restUnloadingHook = hook;
+        gm.UnloadingLevel += hook;
         GodhomePlugin.Log.LogInfo($"[Godhome] 离开休息点 / leaving the rest stop → {Run.Current.Id}");
         BeginBoss(Run.Current, heal: false, redirect);
     }
@@ -1388,13 +1507,14 @@ internal sealed class ModeController : MonoBehaviour
             gear = run.FightGear;
         }
         bool rest = run.Def.RestAfter(run.Index) || (DebugTools.Instance != null && DebugTools.Instance.ExtraRest(run));
+        RunToolSupply supply;
         try
         {
-            var supply = new RunToolSupply(pd);
-            run.CarrySupply = rest && Hk1Spa.Usable ? supply : null;
+            supply = new RunToolSupply(pd);
+            // 直连下一场（!rest）或进入前作温泉时都要在进场后重申剩余工具弹药，防止记忆区 EnteredNewMapZone 覆盖掉剩余次数。
+            run.CarrySupply = (!rest || Hk1Spa.Usable) ? supply : null;
             SaveGuard.RestoreKeep(GameManager.instance, "pantheon next / 万神殿下一场");
             Bindings.ReapplyNeedleLevel(pd);
-            supply.Restore(pd);
         }
         catch (Exception e)
         {
@@ -1409,16 +1529,17 @@ internal sealed class ModeController : MonoBehaviour
         // 从这一刻到进下一个战场，不把旧战场（或休息点）的场景状态写进拷回的数据（下一场可能还是同一个场景）。
         SaveGuard.SuppressLevelState = true;
         run.Index++;
-        // 配装先放回去：血、丝的上限可能跟着装备变。
+        // 配装先放回去并刷新装备事件：工具绑定、血、丝的上限都可能跟着纹章与装备变，然后再写回剩余弹药与裁剪血丝。
         bool gearChanged = gear.PutBack(pd, "pantheon next / 万神殿下一场");
-        pd.health = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
-        pd.silk = Mathf.Clamp(silk, 0, Mathf.Max(0, pd.CurrentSilkMax));
-        // 蓝血一直带（Codex 审计 0.10.3 F04：以前拷回快照时变回开殿时的值，用掉的补回来、途中得到的丢掉）。去休息点时长椅照游戏的规矩清。
-        pd.healthBlue = Mathf.Max(0, blue);
         if (gearChanged)
         {
             RunGear.Refresh("pantheon next / 万神殿下一场");
         }
+        supply.Restore(pd);
+        pd.health = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
+        pd.silk = Mathf.Clamp(silk, 0, Mathf.Max(0, pd.CurrentSilkMax));
+        // 蓝血一直带（Codex 审计 0.10.3 F04：以前拷回快照时变回开殿时的值，用掉的补回来、途中得到的丢掉）。去休息点时长椅照游戏的规矩清。
+        pd.healthBlue = Mathf.Max(0, blue);
         // 仍在旧场景、仍是旧场次：下一场 BeginBoss 会换编号并登记新的角色所有权。
         // 不能挪到新场景 FinishedEnteringScene 后，那时新 Boss 的开场可能已经拿走控制。
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
@@ -1914,17 +2035,11 @@ internal sealed class ModeController : MonoBehaviour
         CatchUpClockJump();
         fightEnd = Time.unscaledTime;
         float t = Mathf.Max(0f, fightEnd - fightStart);
+        pendingWinDuration = t;
         LastResult = FightResult.Won;
         LastWinHow = how;
         LastWonFallback = false;
-        CountAttempt();
-        if (!fightAssisted && !runFight)
-        {
-            // Get 先把分档以前的记录迁移到素织，RecordWin 再一起改总数和分档（Codex 审查 v0.5.0 #3）。
-            BossRecord r = GodhomePlugin.Instance.Records.Get(b.Id);
-            r.RecordWin(CurrentTier, t);
-            r.FirstClearUtc ??= DateTime.UtcNow.ToString("o");
-        }
+        // 单雕像战绩延后到确认安全度过 BossesDeadWait 离开战场时（CommitSingleWin）才写入，避免同归于尽误记断丝通关。
         SetState(LoomState.Won);
         ShowBanner(L.F(fightAssisted ? "BANNER_WIN_ASSISTED" : "BANNER_WIN", b.DisplayName + "·" + L.Get("TIER_" + CurrentTier), L.Time(t)), Arena.BossesDeadWait + 1f);
         GodhomePlugin.Log.LogInfo($"[Godhome] 胜利 / victory: {b.Id} tier {CurrentTier} in {t:0.0}s (by {how}){(fightAssisted ? "，调试辅助不记战绩 / assisted, not recorded" : "")}");
@@ -1952,15 +2067,15 @@ internal sealed class ModeController : MonoBehaviour
         // 前作神居：挂着的开门请求作废，走门的标记清掉（复活转场按死亡处理）。
         hubWalk = false;
         Hk1Doors.ClearPending();
-        if (State is LoomState.Fight or LoomState.ToFight)
+        if (State is LoomState.Fight or LoomState.ToFight or LoomState.Won)
         {
             LastResult = FightResult.Died;
-            if (State == LoomState.Fight)
+            if (State is LoomState.Fight or LoomState.Won)
             {
                 CountAttempt();
             }
             ShowBanner(L.Get("BANNER_DEATH"), 4f);
-            GodhomePlugin.Log.LogInfo($"[Godhome] 战斗中死亡 / died fighting {CurrentBoss?.Id}");
+            GodhomePlugin.Log.LogInfo($"[Godhome] 战斗中死亡 / died fighting {CurrentBoss?.Id}{(State == LoomState.Won ? "（胜利等待期同归于尽，不计通关 / died during post-kill wait, clear cancelled）" : "")}");
         }
         // 万神殿里死了：这次连战作废（照前作，死亡就要从第一个重新打）。
         if (Run != null)
@@ -2006,8 +2121,8 @@ internal sealed class ModeController : MonoBehaviour
     private static void SetDeathRespawnToLobby()
     {
         PlayerData pd = PlayerData.instance;
-        pd.nonLethalRespawnScene = GodhomeConfig.LobbyScene.Value;
-        pd.nonLethalRespawnMarker = GodhomeConfig.LobbyMarker.Value;
+        pd.nonLethalRespawnScene = Lobby.SanctumScene;
+        pd.nonLethalRespawnMarker = Lobby.SanctumMarker;
     }
 
     /// <summary>
@@ -2156,8 +2271,8 @@ internal sealed class ModeController : MonoBehaviour
                 // 靠 Hk1Lobby.Decide 事先确认三个房间的场景包都在。
                 gm.playerData.ResetTempRespawn();
                 GodhomeSave.SetLobbyCheckpoint(gm.playerData);
-                string scene = GodhomeConfig.LobbyScene.Value;
-                string marker = GodhomeConfig.LobbyMarker.Value;
+                string scene = Lobby.SanctumScene;
+                string marker = Lobby.SanctumMarker;
                 if (Hk1Lobby.Decide())
                 {
                     string? saved = GodhomePlugin.Instance.SaveData?.HubBenchScene;
@@ -2167,6 +2282,7 @@ internal sealed class ModeController : MonoBehaviour
                     gm.playerData.respawnScene = scene;
                     gm.playerData.respawnMarkerName = marker;
                     gm.playerData.respawnType = hasBench ? 1 : 0;
+                    ArmFirstLoadHk1Watchdog(scene);
                 }
                 Redirect(gm, info, scene, marker, respawning: true, "神居读档 / godhome save entry");
             }
@@ -2214,7 +2330,7 @@ internal sealed class ModeController : MonoBehaviour
                 RestoreForLobby("death / 死亡");
                 if (!Lobby.Is(target))
                 {
-                    if (Hk1Lobby.Active && gm.RespawningHero)
+                    if (Hk1Lobby.Active && (gm.RespawningHero || deathReturn != null))
                     {
                         // 复活落点先看临时复活点（HeroController.LocateSpawnPoint）。非致死死亡把它设成了圣所的长椅，
                         // 在大厅里死的没有快照把它还原：改道去前作前厅时清掉，落在我们给的死亡复活点（Codex 审查）。
@@ -2280,7 +2396,26 @@ internal sealed class ModeController : MonoBehaviour
                 SetDeathRespawnToLobby();
                 SetState(LoomState.ToLobby);
                 lobbyAttempts = 0;
-                Redirect(gm, info, lobby, GodhomeConfig.LobbyMarker.Value, respawning: true, "the Loom has no exit");
+                Redirect(gm, info, lobby, Lobby.SanctumMarker, respawning: true, "the Loom has no exit");
+                return;
+            case LoomState.ToFight:
+                if (CurrentBoss != null && (target == CurrentBoss.EntryScene || target == CurrentBoss.Scene || CurrentBoss.AllowScenes.Contains(target)))
+                {
+                    return;
+                }
+                GodhomePlugin.Log.LogWarning($"[Godhome] 进场途中收到非战场转场，中止并回大厅 / foreign transition during ToFight → {target}@{info.EntryGateName}; redirecting to lobby");
+                if (Run != null)
+                {
+                    FailRun("foreign transition during ToFight / 进场途中异场转场", countAttempt: false);
+                }
+                SetState(LoomState.ToLobby);
+                lobbyAttempts = 0;
+                RestoreForLobby("foreign transition during ToFight / 进场途中异场转场");
+                SetDeathRespawnToLobby();
+                {
+                    (string backScene, string gate, bool respawning) = LobbyEntry();
+                    Redirect(gm, info, backScene, gate, respawning, "foreign transition during ToFight");
+                }
                 return;
             case LoomState.Fight:
             case LoomState.Won:
@@ -2313,6 +2448,10 @@ internal sealed class ModeController : MonoBehaviour
                         return;
                     }
                     FailRun("left the arena / 离开战场");
+                }
+                else if (State == LoomState.Won)
+                {
+                    CommitSingleWin();
                 }
                 SetState(LoomState.ToLobby);
                 lobbyAttempts = 0;
@@ -2394,6 +2533,9 @@ internal sealed class ModeController : MonoBehaviour
                     GodhomePlugin.Log.LogError($"[Godhome] 回不了大厅，停在 {scene} / could not reach the lobby, staying in {scene}");
                     // 不丢快照、不放开场景状态（Codex 审查 0.8.0）：人还在别的场景，之后的存档只写快照，
                     // 这个场景的状态也不写进数据；快照在，就不能再开战，回标题重新读档时才清掉。
+                    Arena.Clear();
+                    Hk1Spa.ClearSetup();
+                    UnhookRestUnloading();
                     restoreFailed = true;
                     SetState(LoomState.Lobby);
                     ShowNotice(L.Get("ERR_NEED_RELOAD"), 10f);
@@ -2612,6 +2754,9 @@ internal sealed class ModeController : MonoBehaviour
                 // 和重试那条路一样清掉走门标记：迟到的到达不能按“走门”处理（那样不搭圣所、不回血、不存档，审查）。
                 hubWalk = false;
             }
+            Arena.Clear();
+            Hk1Spa.ClearSetup();
+            UnhookRestUnloading();
             Bindings.Clear("transition timed out / 切场景超时");
             if (SaveGuard.Active)
             {
@@ -2653,7 +2798,9 @@ internal sealed class ModeController : MonoBehaviour
                 break;
             case LoomState.ToRest:
                 {
-                    (string scene, string gate, bool respawning) = RestStop();
+                    Hk1Spa.ClearSetup();
+                    // 前作温泉超时重试直接退回本作休息点，避免重复卡在损坏的前作温泉包。
+                    (string scene, string gate, bool respawning) = (PantheonCatalog.RestScene, PantheonCatalog.RestMarker, true);
                     Hk1Spa.BeforeLoad(scene);
                     Transition(scene, gate, respawning);
                 }

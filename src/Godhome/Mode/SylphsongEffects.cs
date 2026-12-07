@@ -89,13 +89,29 @@ internal sealed class SylphsongEffects : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (glowAsset.IsValid())
+        SafeRelease(glowAsset);
+        SafeRelease(soundAsset);
+    }
+
+    private static void SafeRelease<T>(AsyncOperationHandle<T> handle)
+    {
+        if (!handle.IsValid())
         {
-            Addressables.Release(glowAsset);
+            return;
         }
-        if (soundAsset.IsValid())
+        if (handle.IsDone)
         {
-            Addressables.Release(soundAsset);
+            Addressables.Release(handle);
+        }
+        else
+        {
+            handle.Completed += op =>
+            {
+                if (op.IsValid())
+                {
+                    Addressables.Release(op);
+                }
+            };
         }
     }
 }

@@ -301,7 +301,8 @@ internal static class ChallengeMenu
         onClosed = closed;
         try
         {
-            // HideMenu：先停界面输入、花饰收起，再淡出。
+            // HideMenu：先同步外部可能已修改的输入状态，再停界面输入、花饰收起，避免转场途中误恢复输入。
+            SyncExternalInputBeforeHide();
             SetInput(false);
             Fleur(false);
             group!.interactable = false;
@@ -766,6 +767,25 @@ internal static class ChallengeMenu
         cg.blocksRaycasts = true;
     }
 
+    private static void SyncExternalInputBeforeHide()
+    {
+        InputHandler? ih = InputHandler.Instance;
+        if (ih != null && ih.acceptingInput != ours.Accepting)
+        {
+            before.Accepting = ih.acceptingInput;
+        }
+        EventSystem? es = EventSystem.current;
+        if (es != null && es.sendNavigationEvents != ours.Nav)
+        {
+            before.Nav = es.sendNavigationEvents;
+        }
+        UIManager? ui = UIManager.instance;
+        if (ui != null && ui.inputModule != null && ui.inputModule.allowMouseInput != ours.Mouse)
+        {
+            before.Mouse = ui.inputModule.allowMouseInput;
+        }
+    }
+
     /// <summary>去掉自动本地化（不然打开时会被换回原来的“经典”“钢铁之魂”等字）。</summary>
     private static void Unlocalize(Transform? t)
     {
@@ -773,7 +793,7 @@ internal static class ChallengeMenu
         {
             return;
         }
-        foreach (AutoLocalizeTextUI c in t.GetComponents<AutoLocalizeTextUI>())
+        foreach (AutoLocalizeTextUI c in t.GetComponentsInChildren<AutoLocalizeTextUI>(true))
         {
             Object.DestroyImmediate(c);
         }

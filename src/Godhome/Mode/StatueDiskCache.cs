@@ -208,7 +208,7 @@ internal static class StatueDiskCache
                     {
                         continue;
                     }
-                    foreach (var entry in dir.EnumerateFiles("*.rgba"))
+                    foreach (var entry in dir.EnumerateFiles("*.rgba").Concat(dir.EnumerateFiles("*.tmp")))
                     {
                         if (IsDigest(Path.GetFileNameWithoutExtension(entry.Name)) && entry.LastWriteTimeUtc < cutoff)
                         {
@@ -228,9 +228,14 @@ internal static class StatueDiskCache
         }
         catch (Exception e)
         {
-            Warn(e);
+            if (Interlocked.Exchange(ref cleanupWarned, 1) == 0)
+            {
+                GodhomePlugin.Log?.LogWarning($"[Godhome] 石像旧缓存清理失败 / statue old cache cleanup: {e.Message}");
+            }
         }
     }
+
+    private static int cleanupWarned;
 
     private static bool IsDigest(string name) => name.Length == 32 && name.All(Uri.IsHexDigit);
 

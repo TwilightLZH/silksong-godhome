@@ -56,7 +56,14 @@ internal sealed class PantheonRestBench : MonoBehaviour
             }
             return;
         }
+        // 无前作时的织忆圣所大厅长椅（Weave_07）：原版自带 Eva Heal 回丝，但不续满跳蚤秘酿储液且跳过念珠炮。
+        // 挂上大厅补给（sylphsong = false），与前作神居长椅体验保持一致。
         var mode = ModeController.Instance;
+        if (room == Lobby.SanctumScene && !Hk1Lobby.Active && mode?.State is not (LoomState.ToRest or LoomState.Rest))
+        {
+            Attach(pm, hub: true, sylphsong: false);
+            return;
+        }
         if (mode?.Run == null || mode.State is not (LoomState.ToRest or LoomState.Rest))
         {
             return;
@@ -113,10 +120,20 @@ internal sealed class PantheonRestBench : MonoBehaviour
         }
     }
 
-    /// <summary>这张长椅现在该补：休息点要在休息点状态、有连战；大厅的要在大厅状态、还在用前作神居。</summary>
-    private bool Serving(ModeController? mode) =>
-        hub ? mode?.State == LoomState.Lobby && Hk1Lobby.Active
-            : mode?.State == LoomState.Rest && mode.Run != null;
+    /// <summary>这张长椅现在该补：休息点要在休息点状态、有连战；大厅的要在大厅状态且与当前大厅类型一致。</summary>
+    private bool Serving(ModeController? mode)
+    {
+        if (!hub)
+        {
+            return mode?.State == LoomState.Rest && mode.Run != null;
+        }
+        if (mode?.State != LoomState.Lobby)
+        {
+            return false;
+        }
+        string room = bench != null ? bench.gameObject.scene.name : "";
+        return Hk1Lobby.Active ? Hk1Lobby.HasHubBench(room) : room == Lobby.SanctumScene;
+    }
 
     private void Update()
     {
