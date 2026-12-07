@@ -58,7 +58,7 @@ internal static class Hk1Audio
         AudioMixer? actors = gm != null && gm.actorSnapshotUnpaused != null ? gm.actorSnapshotUnpaused.audioMixer : null;
         var notes = new List<string>();
 
-        AudioMixerSnapshot? Swap(AudioMixerSnapshot? hk1, AudioMixer? ours, string role)
+        AudioMixerSnapshot? Swap(AudioMixerSnapshot? hk1, AudioMixer? ours, string role, string? fallbackName = null)
         {
             if (hk1 == null)
             {
@@ -74,6 +74,10 @@ internal static class Hk1Audio
                 try
                 {
                     s = ours.FindSnapshot(hk1.name);
+                    if (s == null && !string.IsNullOrEmpty(fallbackName))
+                    {
+                        s = ours.FindSnapshot(fallbackName);
+                    }
                 }
                 catch (Exception)
                 {
@@ -92,7 +96,7 @@ internal static class Hk1Audio
             return s;
         }
 
-        MusicSnapshot(sm) = Swap(MusicSnapshot(sm), music, "音乐 / music")!;
+        MusicSnapshot(sm) = Swap(MusicSnapshot(sm), music, "音乐 / music", "Normal")!;
         sm.atmosSnapshot = Swap(sm.atmosSnapshot, atmos, "环境 / atmos")!;
         AudioMixerSnapshot? hk1Enviro = sm.enviroSnapshot;
         sm.enviroSnapshot = Swap(hk1Enviro, ourEnviro != null ? ourEnviro : OtherMixer(hk1Enviro), "环境效果 / enviro")!;
@@ -124,6 +128,17 @@ internal static class Hk1Audio
             notes.Add($"停掉上一个场景的环境音 / stopped the leftover atmos {was}");
         }
         return string.Join("，", notes);
+    }
+
+    /// <summary>附加试验加载（非本次切场景目的地）：清空前作场景管理器上的所有音频快照与 MusicCue，防止 Start 污染全局 AudioManager。</summary>
+    internal static void SuppressForAdditive(CustomSceneManager sm)
+    {
+        MusicSnapshot(sm) = null!;
+        SceneMusicCue(sm) = null!;
+        sm.atmosSnapshot = null!;
+        sm.enviroSnapshot = null!;
+        sm.actorSnapshot = null!;
+        sm.shadeSnapshot = null!;
     }
 
     /// <summary>和前作那份同名、但不是它的混音器（丝之歌自己的；找不到返回 null）。</summary>

@@ -59,5 +59,10 @@
     "MUSIC_OPTION":  "神居战斗音乐",
     "MUSIC_OPTION_GODHOME":  "神居",
     "MUSIC_OPTION_ORIGINAL":  "原版",
-    "MUSIC_OPTION_DESC":  "神居里针姬、沙克拉、加蒙德与扎扎、失心加蒙德的战斗音乐"
+    "MUSIC_OPTION_DESC":  "神居里针姬、沙克拉、加蒙德与扎扎、失心加蒙德的战斗音乐",
+    "BIND_NONE":  "无",
+    "HK1_DLG_KNIGHT_STATUE_1":  "非虫，非兽，非神。",
+    "HK1_DLG_KNIGHT_STATUE_2":  "虚空凝形。",
+    "HK1_DLG_KNIGHT_STATUE_3":  "虚空凝神。",
+    "HK1_DLG_DEFAULT":  "一段沉默的古老铭文。"
 }

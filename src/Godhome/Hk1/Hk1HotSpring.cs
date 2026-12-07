@@ -21,7 +21,8 @@ internal sealed class Hk1HotSpring : MonoBehaviour
 
     internal static void Prepare(GameObject[] roots)
     {
-        GameObject? region = roots.FirstOrDefault(r => r.name == "Spa Region");
+        GameObject? region = roots.SelectMany(r => r.GetComponentsInChildren<Transform>(true))
+            .FirstOrDefault(t => t != null && t.name == "Spa Region")?.gameObject;
         if (region == null || !region.TryGetComponent<BoxCollider2D>(out var water)
             || !GodhomeSave.IsGodhome(GameManager.UnsafeInstance) || region.GetComponent<Hk1HotSpring>() != null)
         {

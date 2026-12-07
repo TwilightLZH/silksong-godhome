@@ -104,8 +104,10 @@ internal static class Hk1Spa
         foreach (PlayMakerFSM bench in roots.SelectMany(r => r.GetComponentsInChildren<PlayMakerFSM>(true)).Where(p => p.FsmName == "Bench Control"))
         {
             var setRespawn = bench.FsmVariables.FindFsmBool("Set Respawn");
-            sb.Append($" 长椅 / bench {FsmDump.PathOf(bench.transform)}（Set Respawn {(setRespawn != null ? setRespawn.Value.ToString() : "-")}{(setRespawn != null && setRespawn.Value ? " → False" : "")}）；");
+            bool? before = setRespawn != null ? setRespawn.Value : null;
             PantheonRestBench.Configure(bench);
+            bool? after = setRespawn != null ? setRespawn.Value : null;
+            sb.Append($" 长椅 / bench {FsmDump.PathOf(bench.transform)}（Set Respawn {(before.HasValue ? before.Value.ToString() : "-")}{(before != after && after.HasValue ? $" → {after.Value}" : "")}）；");
         }
         foreach (BossSceneController c in roots.SelectMany(r => r.GetComponentsInChildren<BossSceneController>(true)))
         {

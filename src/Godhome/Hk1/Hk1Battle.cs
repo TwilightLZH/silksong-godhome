@@ -238,6 +238,7 @@ internal static class Hk1Battle
 
     private static IEnumerator RevealRoutine(GameObject go, float hold)
     {
+        PlayerData? capturedPd = PlayerData.instance;
         if (hold > 0f)
         {
             // 现生成的：等一帧（FSM 跑过 Start），盖住，停一会儿再揭开（前作 transitionInHoldTime）。
@@ -253,21 +254,35 @@ internal static class Hk1Battle
         {
             yield break;
         }
+        capturedPd = PlayerData.instance;
         Send(go, EvIn);
         Dump(go);
         Run().Begin(RevealWatch(go));
         yield return DebugShot(go, "in");
         float t = 0f;
-        while (go != null && t < InLifetime && !Finished(go))
+        bool finished = false;
+        while (go != null && t < InLifetime)
         {
+            finished = Finished(go);
+            if (finished)
+            {
+                break;
+            }
             t += ModeController.SteadyDelta;
             yield return null;
         }
-        // 放完了就照前作留在场景里（跟着场景卸载，动画的尾巴放完）；到时间还没放完才强行撤掉（看门狗）。
-        if (go != null && !Finished(go))
+        // 即使场景提前卸载把 go 销毁了（如玩家快速走出温泉），只要揭开动画没跑到 Send Event，就必须归还 capturedPd 上的暂停锁。
+        if (!finished)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场：揭开 {InLifetime:0} 秒还没放完（{MainOf(go)?.ActiveStateName ?? "-"}），撤掉 / hk1 battle transition: reveal not finished in {InLifetime:0} s, removing it");
-            Retire(go, "in");
+            if (go != null)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场：揭开 {InLifetime:0} 秒还没放完（{MainOf(go)?.ActiveStateName ?? "-"}），撤掉 / hk1 battle transition: reveal not finished in {InLifetime:0} s, removing it");
+                Retire(go, "in", capturedPd);
+            }
+            else
+            {
+                ReleasePause(null, "in (scene unloaded early)", capturedPd);
+            }
         }
     }
 
@@ -344,6 +359,7 @@ internal static class Hk1Battle
 
     private static IEnumerator OutRoutine(GameObject go, string ev, Action then)
     {
+        PlayerData? capturedPd = PlayerData.instance;
         bool ended = false;
         DropOutListen();
         try
@@ -393,7 +409,7 @@ internal static class Hk1Battle
             // 没放完就走（特效会跟着旧场景卸载）：它关掉的暂停还回来（放完时它自己在 Send Event 里还）。
             try
             {
-                ReleasePause(go, ev);
+                ReleasePause(go, ev, capturedPd);
             }
             catch (Exception e)
             {
@@ -417,7 +433,10 @@ internal static class Hk1Battle
         yield return new WaitForSecondsRealtime(OutLifetime);
         try
         {
-            Retire(go, ev);
+            if (go != null)
+            {
+                Retire(go, ev, capturedPd);
+            }
         }
         catch (Exception e)
         {
@@ -478,14 +497,22 @@ internal static class Hk1Battle
     /// 前作特效放的时候关暂停（SetPlayerDataBool disablePause = true），放完在 Send Event 里打开。
     /// 没放完就销毁、离开的：替它打开，不然回到大厅、进下一场后暂停键没反应。
     /// </summary>
-    private static void ReleasePause(GameObject? go, string why)
+    private static void ReleasePause(GameObject? go, string why, PlayerData? expectedPd = null)
     {
         if (go != null && Finished(go))
         {
             return;
         }
         PlayerData pd = PlayerData.instance;
-        if (pd != null && pd.disablePause)
+        if (pd == null || !GodhomeSave.IsGodhome(pd))
+        {
+            return;
+        }
+        if (expectedPd != null && !ReferenceEquals(pd, expectedPd))
+        {
+            return;
+        }
+        if (pd.disablePause)
         {
             pd.disablePause = false;
             GodhomePlugin.Log.LogInfo($"[Godhome] 前作连战转场没放完（{why}，{MainOf(go)?.ActiveStateName ?? "-"}），暂停还回来 / pause re-enabled");
@@ -493,13 +520,13 @@ internal static class Hk1Battle
     }
 
     /// <summary>销毁一个特效（没放完的话先把暂停还回来）。</summary>
-    private static void Retire(GameObject? go, string why)
+    private static void Retire(GameObject? go, string why, PlayerData? expectedPd = null)
     {
         if (go == null)
         {
             return;
         }
-        ReleasePause(go, why);
+        ReleasePause(go, why, expectedPd);
         Object.Destroy(go);
     }
 
@@ -781,9 +808,14 @@ internal static class Hk1Battle
         return sb.ToString();
     }
 
-    /// <summary>模式重置：盖着的撤掉（协程跟着各自的特效收尾）。</summary>
+    /// <summary>模式重置：停止常驻 Runner 协程、摘掉 END 监听并撤掉盖板，防止旧协程跨档定时修改普通存档的 disablePause。</summary>
     internal static void Clear()
     {
+        if (runner != null)
+        {
+            runner.StopAllCoroutines();
+        }
+        DropOutListen();
         Drop(ref cover);
         lastChimeScene = null;
     }

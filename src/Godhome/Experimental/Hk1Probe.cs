@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -37,7 +38,7 @@ internal static class Hk1Probe
     /// <summary>UnitySceneRepacker 插件装了没有（没装就不碰它的类型）。</summary>
     internal static bool Available => Chainloader.PluginInfos.ContainsKey(RepackerId);
 
-    /// <summary>找前作的安装目录：配置 → 和丝之歌同一个 steamapps/common → 本机 Steam 库（Windows 各盘 / macOS / Linux）。</summary>
+    /// <summary>找前作的安装目录：配置 → 和丝之歌同一个 steamapps/common → 本机 Steam 库（Windows 注册表与各盘 / macOS / Linux Flatpak &amp; Snap）。返回归一化后的安装根目录。</summary>
     internal static string? FindGame()
     {
         var cands = new List<string>();
@@ -69,22 +70,48 @@ internal static class Hk1Probe
                 AddSteamApps(cands, Path.Combine(home, "Library", "Application Support", "Steam", "steamapps"));
                 AddSteamApps(cands, Path.Combine(home, ".local", "share", "Steam", "steamapps"));
                 AddSteamApps(cands, Path.Combine(home, ".steam", "steam", "steamapps"));
+                AddSteamApps(cands, Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam", "steamapps"));
+                AddSteamApps(cands, Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam", "steamapps"));
+                string userApps = Path.Combine(home, "Applications");
+                if (Directory.Exists(userApps))
+                {
+                    cands.Add(Path.Combine(userApps, "Hollow Knight"));
+                    cands.Add(Path.Combine(userApps, "hollow_knight.app"));
+                    cands.Add(Path.Combine(userApps, "Hollow Knight.app"));
+                }
             }
             if (Directory.Exists("/Applications"))
             {
                 cands.Add("/Applications/Hollow Knight");
                 cands.Add("/Applications/hollow_knight.app");
+                cands.Add("/Applications/Hollow Knight.app");
             }
+            AddWindowsSteamFromRegistry(cands);
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
-                if (d.DriveType != DriveType.Fixed || !d.IsReady)
+                try
                 {
-                    continue;
+                    if ((d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) || !d.IsReady)
+                    {
+                        continue;
+                    }
+                    string root = d.RootDirectory.FullName;
+                    foreach (string lib in new[]
+                    {
+                        "SteamLibrary",
+                        "Steam",
+                        Path.Combine("Games", "Steam"),
+                        Path.Combine("Program Files (x86)", "Steam"),
+                        Path.Combine("Program Files", "Steam"),
+                    })
+                    {
+                        AddSteamApps(cands, Path.Combine(root, lib, "steamapps"));
+                    }
+                    cands.Add(Path.Combine(root, "XboxGames", "Hollow Knight", "Content"));
                 }
-                string root = d.RootDirectory.FullName;
-                foreach (string lib in new[] { "SteamLibrary", "Steam", Path.Combine("Program Files (x86)", "Steam"), Path.Combine("Program Files", "Steam") })
+                catch (Exception)
                 {
-                    AddSteamApps(cands, Path.Combine(root, lib, "steamapps"));
+                    // 单个盘不可读时跳过，不影响其他盘。
                 }
             }
         }
@@ -92,22 +119,83 @@ internal static class Hk1Probe
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 找前作目录出错 / looking for Hollow Knight failed: {e.Message}");
         }
-        return cands.FirstOrDefault(HasHk1Data);
+        foreach (string c in cands)
+        {
+            if (TryResolveHk1GameDir(c, out string normalized, out string? rejectReason))
+            {
+                return normalized;
+            }
+            if (rejectReason != null)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 跳过不兼容的前作目录 {c} / skipping incompatible Hollow Knight install {c}: {rejectReason}");
+            }
+        }
+        return null;
+    }
+
+    private static void AddWindowsSteamFromRegistry(List<string> cands)
+    {
+        if (Path.DirectorySeparatorChar != '\\')
+        {
+            return;
+        }
+        try
+        {
+            Type? reg = Type.GetType("Microsoft.Win32.Registry, mscorlib") ?? Type.GetType("Microsoft.Win32.Registry");
+            MethodInfo? getVal = reg?.GetMethod("GetValue", new[] { typeof(string), typeof(string), typeof(object) });
+            if (getVal == null)
+            {
+                return;
+            }
+            foreach ((string key, string val) in new[]
+            {
+                (@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath"),
+                (@"HKEY_CURRENT_USER\Software\Valve\Steam", "InstallPath"),
+                (@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+                (@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath"),
+            })
+            {
+                if (getVal.Invoke(null, new object?[] { key, val, null }) is string p && !string.IsNullOrWhiteSpace(p))
+                {
+                    AddSteamApps(cands, Path.Combine(p.Replace('/', '\\'), "steamapps"));
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 非 Windows 或受限环境读取注册表失败时静默跳过。
+        }
     }
 
     private static void AddSteamApps(List<string> cands, string apps)
     {
-        cands.Add(Path.Combine(apps, "common", "Hollow Knight"));
-        string vdf = Path.Combine(apps, "libraryfolders.vdf");
+        string actualApps = apps;
+        if (!Directory.Exists(actualApps))
+        {
+            string? parent = Path.GetDirectoryName(apps);
+            string alt = parent != null ? Path.Combine(parent, "SteamApps") : "";
+            if (!string.IsNullOrEmpty(alt) && Directory.Exists(alt))
+            {
+                actualApps = alt;
+            }
+        }
+        cands.Add(Path.Combine(actualApps, "common", "Hollow Knight"));
+        string vdf = Path.Combine(actualApps, "libraryfolders.vdf");
         if (!File.Exists(vdf))
         {
             return;
         }
         try
         {
-            foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+            string text = File.ReadAllText(vdf);
+            foreach (Match m in Regex.Matches(text, "\"(?:path|[0-9]+)\"\\s+\"((?:[^\"\\\\]|\\\\.)+)\""))
             {
-                cands.Add(Path.Combine(m.Groups[1].Value.Replace("\\\\", "\\"), "steamapps", "common", "Hollow Knight"));
+                string raw = m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"");
+                if (raw.Length >= 2 && (raw.Contains('/') || raw.Contains('\\')))
+                {
+                    cands.Add(Path.Combine(raw, "steamapps", "common", "Hollow Knight"));
+                    cands.Add(Path.Combine(raw, "SteamApps", "common", "Hollow Knight"));
+                }
             }
         }
         catch (Exception)
@@ -116,42 +204,114 @@ internal static class Hk1Probe
         }
     }
 
-    /// <summary>
-    /// 检查目录是不是前作（与 UnitySceneRepacker / rabex-env 的目录契约一致）：
-    /// 支持 Windows/Linux 的 hollow_knight_Data、macOS 的 hollow_knight.app/Contents/Resources/Data，
-    /// 以及用户直接填成 hollow_knight.app 或其 Data 目录本身。只认前作自己的目录名，避免把丝之歌等别的 Unity 游戏当成前作。
-    /// </summary>
-    private static bool HasHk1Data(string dir)
+    private static bool IsHk1AppName(string? name) =>
+        string.Equals(name, "hollow_knight.app", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "Hollow Knight.app", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsHk1DataDirName(string? name) =>
+        string.Equals(name, "hollow_knight_Data", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "Hollow Knight_Data", StringComparison.OrdinalIgnoreCase);
+
+    private static string? FindChildDirIgnoreCase(string parent, Func<string, bool> predicate)
     {
+        try
+        {
+            foreach (string d in Directory.EnumerateDirectories(parent))
+            {
+                if (predicate(Path.GetFileName(d)))
+                {
+                    return d;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 忽略无权限目录。
+        }
+        return null;
+    }
+
+    private static string? FindUnityDataHeaderFile(string dataDir)
+    {
+        string ggm = Path.Combine(dataDir, "globalgamemanagers");
+        if (File.Exists(ggm))
+        {
+            return ggm;
+        }
+        string u3d = Path.Combine(dataDir, "data.unity3d");
+        if (File.Exists(u3d))
+        {
+            return u3d;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 校验目录是不是 Unity 6 版本的前作（空洞骑士）安装目录，并将 .app / *_Data / Contents/Resources/Data 子路径归一化到根目录，
+    /// 防止同一安装产生多份百兆级重打包缓存；同时拒绝 Unity 2020/2017 旧版前作（1.5.78 / 1.4.3.2），避免首次进入前作大厅黑屏卡死。
+    /// </summary>
+    private static bool TryResolveHk1GameDir(string dir, out string normalizedRoot, out string? rejectReason)
+    {
+        normalizedRoot = "";
+        rejectReason = null;
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
         {
             return false;
         }
         string clean = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (File.Exists(Path.Combine(clean, "hollow_knight_Data", "globalgamemanagers")))
+        string? dataDir = null;
+        string root = clean;
+
+        if (FindChildDirIgnoreCase(clean, IsHk1DataDirName) is string winData && FindUnityDataHeaderFile(winData) != null)
         {
-            return true;
+            dataDir = winData;
+            root = clean;
         }
-        if (File.Exists(Path.Combine(clean, "hollow_knight.app", "Contents", "Resources", "Data", "globalgamemanagers")))
+        else if (FindChildDirIgnoreCase(clean, IsHk1AppName) is string macApp)
         {
-            return true;
+            string d = Path.Combine(macApp, "Contents", "Resources", "Data");
+            if (FindUnityDataHeaderFile(d) != null)
+            {
+                dataDir = d;
+                root = clean;
+            }
         }
-        if (string.Equals(Path.GetFileName(clean), "hollow_knight.app", StringComparison.OrdinalIgnoreCase)
-            && File.Exists(Path.Combine(clean, "Contents", "Resources", "Data", "globalgamemanagers")))
+        else if (IsHk1AppName(Path.GetFileName(clean)))
         {
-            return true;
+            string d = Path.Combine(clean, "Contents", "Resources", "Data");
+            if (FindUnityDataHeaderFile(d) != null)
+            {
+                dataDir = d;
+                string? parent = Path.GetDirectoryName(clean);
+                root = parent != null && !string.Equals(parent, "/Applications", StringComparison.OrdinalIgnoreCase) ? parent : clean;
+            }
         }
-        if (File.Exists(Path.Combine(clean, "globalgamemanagers"))
-            && (string.Equals(Path.GetFileName(clean), "hollow_knight_Data", StringComparison.OrdinalIgnoreCase)
-                || IsHk1AppDataDir(clean)))
+        else if (FindUnityDataHeaderFile(clean) != null && (IsHk1DataDirName(Path.GetFileName(clean)) || IsHk1AppDataDir(clean, out root)))
         {
-            return true;
+            dataDir = clean;
+            if (IsHk1DataDirName(Path.GetFileName(clean)))
+            {
+                root = Path.GetDirectoryName(clean) ?? clean;
+            }
         }
-        return false;
+
+        if (dataDir == null)
+        {
+            return false;
+        }
+        string? unityVer = ReadUnityVersion(dataDir);
+        if (!string.IsNullOrEmpty(unityVer) && !unityVer!.StartsWith("6000.", StringComparison.Ordinal))
+        {
+            rejectReason = $"前作引擎版本为 Unity {unityVer}（需要 Unity 6000.x 更新后的空洞骑士，旧版 1.5.78 / 1.4.3.2 无法在丝之歌里加载）/ Hollow Knight Unity version is {unityVer} (requires Unity 6000.x; legacy 1.5.78 / 1.4.3.2 cannot load in Silksong)";
+            return false;
+        }
+        normalizedRoot = Path.GetFullPath(root);
+        return true;
     }
 
-    private static bool IsHk1AppDataDir(string dir)
+    private static bool IsHk1AppDataDir(string dir, out string normalizedRoot)
     {
+        normalizedRoot = dir;
         if (!string.Equals(Path.GetFileName(dir), "Data", StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -167,7 +327,77 @@ internal static class Hk1Probe
             return false;
         }
         string? app = Path.GetDirectoryName(contents);
-        return app != null && string.Equals(Path.GetFileName(app), "hollow_knight.app", StringComparison.OrdinalIgnoreCase);
+        if (app == null || !IsHk1AppName(Path.GetFileName(app)))
+        {
+            return false;
+        }
+        string? parent = Path.GetDirectoryName(app);
+        normalizedRoot = parent != null && !string.Equals(parent, "/Applications", StringComparison.OrdinalIgnoreCase) ? parent : app;
+        return true;
+    }
+
+    /// <summary>从 globalgamemanagers 或 data.unity3d 文件头读取 Unity 版本字符串（例如 6000.0.61f1 或 2020.2.2f1）。读不到返回 null。</summary>
+    internal static string? ReadUnityVersion(string dataDir)
+    {
+        try
+        {
+            string ggm = Path.Combine(dataDir, "globalgamemanagers");
+            if (File.Exists(ggm))
+            {
+                using FileStream fs = File.OpenRead(ggm);
+                byte[] buf = new byte[128];
+                int n = fs.Read(buf, 0, buf.Length);
+                if (n >= 24)
+                {
+                    uint fmt = ((uint)buf[8] << 24) | ((uint)buf[9] << 16) | ((uint)buf[10] << 8) | buf[11];
+                    int offset = fmt >= 22 ? 48 : 20;
+                    if (offset < n)
+                    {
+                        int end = Array.IndexOf(buf, (byte)0, offset, n - offset);
+                        if (end > offset)
+                        {
+                            string ver = Encoding.ASCII.GetString(buf, offset, end - offset);
+                            if (ver.Length >= 4 && char.IsDigit(ver[0]))
+                            {
+                                return ver;
+                            }
+                        }
+                    }
+                }
+            }
+            string u3d = Path.Combine(dataDir, "data.unity3d");
+            if (File.Exists(u3d))
+            {
+                using FileStream fs = File.OpenRead(u3d);
+                byte[] buf = new byte[128];
+                int n = fs.Read(buf, 0, buf.Length);
+                if (n > 20 && Encoding.ASCII.GetString(buf, 0, 7) == "UnityFS")
+                {
+                    int p = Array.IndexOf(buf, (byte)0, 0, n);
+                    if (p > 0 && p + 5 < n)
+                    {
+                        int p2 = Array.IndexOf(buf, (byte)0, p + 5, n - (p + 5));
+                        if (p2 > 0 && p2 + 1 < n)
+                        {
+                            int p3 = Array.IndexOf(buf, (byte)0, p2 + 1, n - (p2 + 1));
+                            if (p3 > p2 + 1)
+                            {
+                                string ver = Encoding.ASCII.GetString(buf, p2 + 1, p3 - (p2 + 1));
+                                if (ver.Length >= 4 && char.IsDigit(ver[0]))
+                                {
+                                    return ver;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 文件头不可读时交给后续打包器兜底。
+        }
+        return null;
     }
 
     internal static IEnumerator Run(DebugTools host)
@@ -226,17 +456,37 @@ internal static class Hk1Probe
             string mode = GodhomeConfig.DebugHk1ProbeMode.Value?.Trim().ToLowerInvariant() ?? "additive";
             bool additive = mode is "additive" or "both" or "";
             bool native = mode is "native" or "both";
+            if (native && !Hk1Gate.Remapped)
+            {
+                Log("警告：SceneManager 未改绑，跳过原生转场 / warning: SceneManager not remapped, disabling native mode");
+                native = false;
+            }
             Log($"方式 / mode: {mode}（叠加 / additive={additive}，原生转场 / native={native}）");
-            // 用自己的缓存名，不和正式导入（Hk1Assets.PackName）共用（Codex 审计 0.10.3 D05）：UnitySceneRepacker 按缓存目录 + 名字
-            // 决定请求表、包和目录文件，两边请求的场景不同，共用一个名字会互相重写对方的缓存。
-            assets = OpenAssets(game, Hk1Assets.PackName + "-probe");
+            // 优先复用 Hk1Assets 已准备好的场景句柄（避免同一批 deps/*.bundle 被两份 RepackedAssets 重复加载碰撞）。
             var reqs = new List<(string Name, string Gate, object Scene)>();
+            var needOwn = new List<(string Name, string Gate)>();
             foreach ((string Name, string Gate) e in entries)
             {
-                reqs.Add((e.Name, e.Gate, RequestScene(assets, e.Name)));
+                object? shared = !Hk1Assets.Failed ? Hk1Assets.SharedScene(e.Name) : null;
+                if (shared != null)
+                {
+                    reqs.Add((e.Name, e.Gate, shared));
+                }
+                else
+                {
+                    needOwn.Add(e);
+                }
             }
             var sw = Stopwatch.StartNew();
-            PrepareAssets(assets);
+            if (needOwn.Count > 0)
+            {
+                assets = OpenAssets(game, Hk1Assets.PackName + "-probe");
+                foreach ((string Name, string Gate) e in needOwn)
+                {
+                    reqs.Add((e.Name, e.Gate, RequestScene(assets, e.Name)));
+                }
+                PrepareAssets(assets);
+            }
             foreach ((string name, string _, object rs) in reqs)
             {
                 if (!additive)
@@ -339,12 +589,26 @@ internal static class Hk1Probe
             Unhide(hidden);
             if (assets != null)
             {
-                DisposeAssets(assets);
+                try
+                {
+                    DisposeAssets(assets);
+                }
+                catch (Exception e)
+                {
+                    GodhomePlugin.Log.LogWarning($"[Godhome] 前作试验释放资源包出错 / hk1 probe dispose failed: {e.Message}");
+                }
             }
             Running = false;
-            string report = Path.Combine(Paths.BepInExRootPath, "Godhome", $"hk1probe-{stamp}.md");
-            File.WriteAllText(report, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
-            GodhomePlugin.Log.LogInfo($"[Godhome] 前作试验结束 / hk1 probe finished: {report}");
+            try
+            {
+                string report = Path.Combine(Paths.BepInExRootPath, "Godhome", $"hk1probe-{stamp}.md");
+                File.WriteAllText(report, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+                GodhomePlugin.Log.LogInfo($"[Godhome] 前作试验结束 / hk1 probe finished: {report}");
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 前作试验写报告出错 / hk1 probe report write failed: {e.Message}");
+            }
         }
         if (GodhomeConfig.DebugQuitAfterSelfTest.Value)
         {
@@ -428,15 +692,15 @@ internal static class Hk1Probe
         log($"{name}: 回大厅 / back to the lobby");
         gm.BeginSceneTransition(new GameManager.SceneLoadInfo
         {
-            SceneName = GodhomeConfig.LobbyScene.Value,
-            EntryGateName = GodhomeConfig.LobbyMarker.Value,
+            SceneName = Lobby.SanctumScene,
+            EntryGateName = Lobby.SanctumMarker,
             PreventCameraFadeOut = false,
             WaitForSceneTransitionCameraFade = true,
             Visualization = GameManager.SceneLoadVisualizations.Default,
             AlwaysUnloadUnusedAssets = true,
         });
         until = Time.unscaledTime + 90f;
-        while (Time.unscaledTime < until && !(mc.State == LoomState.Lobby && gm.GetSceneNameString() == GodhomeConfig.LobbyScene.Value && Sanctum.Built
+        while (Time.unscaledTime < until && !(mc.State == LoomState.Lobby && gm.GetSceneNameString() == Lobby.SanctumScene && Sanctum.Built
             && HeroController.instance != null && HeroController.instance.acceptingInput))
         {
             yield return null;

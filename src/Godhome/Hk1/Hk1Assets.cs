@@ -48,6 +48,7 @@ internal static class Hk1Assets
     private static bool holderLoaded;
     private static readonly Dictionary<string, object> requested = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, IResourceLocation> located = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> failedScenes = new(StringComparer.Ordinal);
 
     internal static string? GameDir { get; private set; }
 
@@ -101,16 +102,43 @@ internal static class Hk1Assets
     private static void Begin(string dir, string name, bool withHolder)
     {
         RepackedAssets a = UnitySceneRepackerPlugin.RepackedAssets(dir, name);
-        requested.Clear();
-        located.Clear();
+        var nextReq = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (string s in Scenes)
         {
-            requested[s] = a.RequestScene(s);
+            nextReq[s] = a.RequestScene(s);
         }
-        transitionsAsset = withHolder ? a.Request(TransitionsHolder.Scene, TransitionsHolder.Path) : null;
-        bindingsAsset = withHolder ? a.Request(Hk1Lobby.Atrium, "GG_Challenge_Door/Door/Unlocked Set/Inspect") : null;
+        object? trans = withHolder ? a.Request(TransitionsHolder.Scene, TransitionsHolder.Path) : null;
+        object? binds = a.Request(Hk1Lobby.Atrium, "GG_Challenge_Door/Door/Unlocked Set/Inspect");
         a.Prepare();
+        // Prepare 成功后再替换旧状态，并释放先前未加载的旧 RepackedAssets 句柄。
+        DisposeQuietly(assets);
+        requested.Clear();
+        located.Clear();
+        failedScenes.Clear();
+        foreach (KeyValuePair<string, object> kv in nextReq)
+        {
+            requested[kv.Key] = kv.Value;
+        }
+        transitionsAsset = trans;
+        bindingsAsset = binds;
         assets = a;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void DisposeQuietly(object? old)
+    {
+        if (old == null)
+        {
+            return;
+        }
+        try
+        {
+            ((RepackedAssets)old).Dispose();
+        }
+        catch (Exception)
+        {
+            // 旧包未完成初始化时释放失败可忽略。
+        }
     }
 
     /// <summary>
@@ -208,7 +236,7 @@ internal static class Hk1Assets
         {
             return loc;
         }
-        if (Failed || assets == null || !requested.TryGetValue(scene, out object? rs))
+        if (Failed || failedScenes.Contains(scene) || assets == null || !requested.TryGetValue(scene, out object? rs))
         {
             return null;
         }
@@ -221,10 +249,6 @@ internal static class Hk1Assets
         catch (Exception e)
         {
             string why = $"找不到 {scene} 的位置 / locating {scene} failed: {e.GetBaseException().Message}";
-            // 带着载体的那份包失败了（找不到那个物体时整份都失败）：不带它重新打包，再找一次。
-            // 只在这份包还什么都没加载过时才行（审查）：已经进过它的场景、加载过载体，再打第二份包，同一批依赖包会加载两次，后面的场景都进不去。
-            // 那种情况（例如万神殿中途才找温泉 GG_Spa）就按失败处理（下面的 Fail）：这一趟的休息点改用本作的长椅，
-            // 已经在前作神居里的前厅照常走；下次进模式时才退回织忆圣所（Codex 复查）。
             if (transitionsAsset != null && located.Count == 0 && !holderLoaded && DropHolder(why) && !Failed && requested.TryGetValue(scene, out object? again))
             {
                 try
@@ -237,6 +261,13 @@ internal static class Hk1Assets
                 {
                     why = $"不带载体也找不到 {scene} 的位置 / locating {scene} failed without the holder too: {e2.GetBaseException().Message}";
                 }
+            }
+            // 可选场景（温泉 GG_Spa / 蓝血房 GG_Blue_Room）在核心大厅已就位后定位失败：仅标记该场景失败，避免连累已正常使用的前作大厅与束缚台。
+            if (located.Count > 0 && scene is Hk1Lobby.Spa or Hk1Lobby.BlueRoom)
+            {
+                failedScenes.Add(scene);
+                GodhomePlugin.Log.LogWarning($"[Godhome] 前作可选场景 {scene} 不可用，仅对该场景降级 / optional hk1 scene {scene} failed; keeping hub active: {why}");
+                return null;
             }
             Fail(why);
             return null;
@@ -256,6 +287,9 @@ internal static class Hk1Assets
     {
         Failed = true;
         Failure = why;
+        requested.Clear();
+        transitionsAsset = null;
+        bindingsAsset = null;
         GodhomePlugin.Log.LogWarning($"[Godhome] 前作神居用不了，用织忆圣所 / hk1 godhome unavailable, using the Loom sanctum: {why}");
     }
 }

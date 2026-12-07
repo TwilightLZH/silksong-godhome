@@ -27,32 +27,36 @@ internal sealed class Hk1BindingStand : InteractableBase
         stand.PromptMarker = marker.transform;
         stand.InteractLabel = PromptLabels.Inspect;
 
+        // 石台与束缚图标必须在主角（z ≈ 0.004）之后渲染，否则经过四锁台时大黄蜂会被底座挡住。
+        float plinthZ = Mathf.Max(0.1f, plinth.transform.position.z);
         SpriteRenderer? stone = null;
         if (plinth.sprite != null)
         {
-            stone = stand.Put(plinth.sprite, "Plinth", 0f, 0f, 4.4f);
+            stone = stand.Put(plinth.sprite, "Plinth", 0f, 0f, 4.4f, z: plinthZ);
             stone.sharedMaterial = plinth.sharedMaterial;
             stone.sortingLayerID = plinth.sortingLayerID;
             stone.sortingOrder = plinth.sortingOrder;
         }
         float top = stone != null ? stone.bounds.max.y - go.transform.position.y : 1.25f;
         marker.transform.localPosition = new Vector3(0f, top + 2f, 0f);
-        ModeController.Instance?.StartCoroutine(stand.LoadMarks(stone, top));
+        ModeController.Instance?.StartCoroutine(stand.LoadMarks(stone, top, plinthZ));
     }
 
-    private SpriteRenderer Put(Sprite sprite, string name, float x, float bottom, float width, float height = float.PositiveInfinity)
+    private SpriteRenderer Put(Sprite sprite, string name, float x, float bottom, float width, float height = float.PositiveInfinity, float z = 0.1f)
     {
         var go = new GameObject(name);
         go.transform.SetParent(transform, false);
-        float scale = Mathf.Min(width / sprite.bounds.size.x, height / sprite.bounds.size.y);
+        float bw = Mathf.Max(0.01f, sprite.bounds.size.x);
+        float bh = Mathf.Max(0.01f, sprite.bounds.size.y);
+        float scale = Mathf.Min(width / bw, height / bh);
         go.transform.localScale = Vector3.one * scale;
-        go.transform.localPosition = new Vector3(x - sprite.bounds.center.x * scale, bottom - sprite.bounds.min.y * scale, -0.1f);
+        go.transform.localPosition = new Vector3(x - sprite.bounds.center.x * scale, bottom - sprite.bounds.min.y * scale, z);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;
         return sr;
     }
 
-    private IEnumerator LoadMarks(SpriteRenderer? stone, float top)
+    private IEnumerator LoadMarks(SpriteRenderer? stone, float top, float plinthZ)
     {
         // 从远处的雕像回馆时，等玩家走回门口再借图集。
         while (stone != null && !stone.isVisible)
@@ -79,16 +83,16 @@ internal sealed class Hk1BindingStand : InteractableBase
             Sprite? sprite = SanctumArt.Get(atlas, name);
             if (sprite != null)
             {
-                SpriteRenderer mark = Put(sprite, name, x, top + 0.15f, 0.95f, 1f);
+                SpriteRenderer mark = Put(sprite, name, x, top + 0.15f, 0.95f, 1f, z: plinthZ - 0.01f);
                 mark.sortingLayerID = layer;
-                mark.sortingOrder = order + 1;
+                mark.sortingOrder = order;
                 marks[i] = mark;
             }
             if (seal != null)
             {
-                SpriteRenderer lockMark = Put(seal, "Seal", x, top + 0.1f, 1f, 1.1f);
+                SpriteRenderer lockMark = Put(seal, "Seal", x, top + 0.1f, 1f, 1.1f, z: plinthZ - 0.02f);
                 lockMark.sortingLayerID = layer;
-                lockMark.sortingOrder = order + 2;
+                lockMark.sortingOrder = order;
                 seals[i] = lockMark;
             }
         }
