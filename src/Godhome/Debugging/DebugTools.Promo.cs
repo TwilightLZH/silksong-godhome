@@ -39,7 +39,12 @@ internal sealed partial class DebugTools
 
     private static readonly List<string> NoPromoSteps = new();
 
-    /// <summary>配置的段落。没配（默认）时直接返回空表，调试开着时也不必每帧拆字符串（Codex 审查）；返回的表只读。</summary>
+    private static readonly HashSet<string> AllowedPromoSteps = new(StringComparer.Ordinal)
+    {
+        "menu", "tools", "atrium", "hall", "fights", "pantheon", "roof",
+    };
+
+    /// <summary>配置的段落（仅放行白名单段落名，防止配置注入到录像文件名或命令行参数）。</summary>
     private static List<string> PromoSteps()
     {
         string v = GodhomeConfig.DebugPromo.Value ?? "";
@@ -48,7 +53,9 @@ internal sealed partial class DebugTools
             return NoPromoSteps;
         }
         return v.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Trim().ToLowerInvariant()).Where(s => s.Length > 0).ToList();
+            .Select(s => s.Trim().ToLowerInvariant())
+            .Where(AllowedPromoSteps.Contains)
+            .ToList();
     }
 
     /// <summary>menu 段用的槽：Safety.EnabledSlots 里的第一个（写 all 不算）。</summary>
