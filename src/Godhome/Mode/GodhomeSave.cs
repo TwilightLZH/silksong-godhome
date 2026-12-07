@@ -21,9 +21,20 @@ namespace Godhome;
 internal static class GodhomeSave
 {
     private static readonly Dictionary<string, JToken> kitFields = new();
+    private static readonly Dictionary<string, int> kitCollectables = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> ForbiddenKitFields = new(StringComparer.Ordinal)
+    {
+        nameof(PlayerData.bossRushMode),
+        nameof(PlayerData.permadeathMode),
+        nameof(PlayerData.profileID),
+        nameof(PlayerData.respawnScene),
+        nameof(PlayerData.respawnMarkerName),
+        nameof(PlayerData.respawnType),
+    };
     private static int kitMaxHealthBase = -1;
     private static bool kitTools;
     private static bool kitCrests;
+    internal static bool KitLoaded { get; private set; }
 
     /// <summary>刚新建、还没存过档的神居存档数据（进游戏后要马上存一次，否则关游戏时存档槽还是空的）。</summary>
     private static PlayerData? justCreated;
@@ -44,8 +55,10 @@ internal static class GodhomeSave
     internal static void LoadKit(string path)
     {
         kitFields.Clear();
+        kitCollectables.Clear();
         kitMaxHealthBase = -1;
         kitTools = kitCrests = false;
+        KitLoaded = false;
         try
         {
             JObject root = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
@@ -53,6 +66,11 @@ internal static class GodhomeSave
             {
                 foreach (JProperty p in fields.Properties())
                 {
+                    if (ForbiddenKitFields.Contains(p.Name))
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 满配表：禁止覆盖关键存档字段 '{p.Name}'，已跳过 / kit: refusing to override protected field '{p.Name}'");
+                        continue;
+                    }
                     FieldInfo? f = BossCatalog.PlayerDataField(p.Name);
                     if (f == null)
                     {
@@ -76,7 +94,26 @@ internal static class GodhomeSave
             }
             kitTools = root["unlockAllTools"] is JValue t && t.Type == JTokenType.Boolean && (bool)t;
             kitCrests = root["unlockAllCrests"] is JValue c && c.Type == JTokenType.Boolean && (bool)c;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 满配表 / kit: {kitFields.Count} 个字段, 面具 / masks {kitMaxHealthBase}, 工具 / tools {kitTools}, 纹章 / crests {kitCrests}");
+            if (root["collectables"] is JObject cols)
+            {
+                foreach (JProperty p in cols.Properties())
+                {
+                    if (string.IsNullOrWhiteSpace(p.Name))
+                    {
+                        continue;
+                    }
+                    if (p.Value is JValue cv && cv.Type == JTokenType.Integer && (long)cv is >= 1 and <= 999)
+                    {
+                        kitCollectables[p.Name] = (int)(long)cv;
+                    }
+                    else
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 满配表：collectables['{p.Name}'] 需要 1..999 的正整数，跳过 / kit: invalid collectable amount for '{p.Name}', skipped");
+                    }
+                }
+            }
+            KitLoaded = true;
+            GodhomePlugin.Log.LogInfo($"[Godhome] 满配表 / kit: {kitFields.Count} 个字段, 面具 / masks {kitMaxHealthBase}, 工具 / tools {kitTools}, 纹章 / crests {kitCrests}, 收集物 / collectables {kitCollectables.Count}");
         }
         catch (Exception e)
         {
@@ -106,8 +143,8 @@ internal static class GodhomeSave
     /// </summary>
     internal static void SetLobbyCheckpoint(PlayerData pd)
     {
-        pd.respawnScene = GodhomeConfig.LobbyScene.Value;
-        pd.respawnMarkerName = GodhomeConfig.LobbyMarker.Value;
+        pd.respawnScene = Lobby.SanctumScene;
+        pd.respawnMarkerName = Lobby.SanctumMarker;
         // 1 = 在长椅上醒来（HeroController.cs:7215）。
         pd.respawnType = 1;
     }
@@ -130,8 +167,10 @@ internal static class GodhomeSave
         int tools = kitTools ? UnlockTools() : 0;
         int crests = kitCrests ? UnlockCrests() : 0;
         int slots = kitCrests ? UnlockCrestSlots() : 0;
-        GodhomePlugin.Log.LogInfo($"[Godhome] 满配 / kit applied: {fields} 个字段, 新解锁工具 / tools {tools}, 新解锁纹章 / crests {crests}, 新开的纹章槽 / crest slots {slots}");
-        return fields + tools + crests + slots;
+        int collectables = ApplyCollectables(pd);
+        int liquids = RefillDepletedLiquids();
+        GodhomePlugin.Log.LogInfo($"[Godhome] 满配 / kit applied: {fields} 个字段, 新解锁工具 / tools {tools}, 新解锁纹章 / crests {crests}, 新开的纹章槽 / crest slots {slots}, 收集物 / collectables {collectables}, 补药液 / liquids {liquids}");
+        return fields + tools + crests + slots + collectables + liquids;
     }
 
     /// <summary>读档时（ApplyFieldsOnLoad）写进去的是哪份数据、改了几项：接管时 ApplyKit 算进去。</summary>
@@ -207,9 +246,21 @@ internal static class GodhomeSave
             pd.SeenToolGetPrompt = true;
             pd.SeenToolWeaponGetPrompt = true;
             List<ToolItem> all = ToolItemManager.GetAllTools().Where(t => t != null).ToList();
+            // 先收集会被高级版本替换掉的旧工具：避免先解锁旧版再立刻锁回，导致每次读档都误记变更并触发多余写盘。
+            var replaced = new HashSet<ToolItem>();
+            var replacers = new List<(ToolItem Old, ToolItem New)>();
             foreach (ToolItem t in all)
             {
-                if (t.IsUnlocked)
+                ToolItem? old = Traverse.Create(t).Field("getReplaces").GetValue<ToolItem>();
+                if (old != null)
+                {
+                    replaced.Add(old);
+                    replacers.Add((old, t));
+                }
+            }
+            foreach (ToolItem t in all)
+            {
+                if (t.IsUnlocked || replaced.Contains(t))
                 {
                     continue;
                 }
@@ -218,16 +269,16 @@ internal static class GodhomeSave
                 n++;
                 unlocked.Add(t.name);
             }
-            // 被替换的旧版本：新版本解锁时游戏会把旧版本锁上；如果旧版本排在后面又被解锁了，这里再锁回去。
-            foreach (ToolItem t in all)
+            // 已解锁且尚未隐藏的被替换旧版本：换成新版本并锁回。
+            // 注意 ToolItem.Lock() 只设 IsHidden = true 不清 IsUnlocked，必须用 IsUnlockedNotHidden 避免每次读档重复触发锁回与写盘。
+            foreach ((ToolItem old, ToolItem newer) in replacers)
             {
-                ToolItem? old = Traverse.Create(t).Field("getReplaces").GetValue<ToolItem>();
-                if (old != null && t.IsUnlocked && old.IsUnlocked)
+                if (newer.IsUnlocked && old.IsUnlockedNotHidden)
                 {
-                    ToolItemManager.ReplaceToolEquips(old, t);
+                    ToolItemManager.ReplaceToolEquips(old, newer);
                     old.Lock();
-                    unlocked.Remove(old.name);
-                    GodhomePlugin.Log.LogInfo($"[Godhome]   {old.name} 被 {t.name} 替换，锁上 / replaced by {t.name}, locked");
+                    n++;
+                    GodhomePlugin.Log.LogInfo($"[Godhome]   {old.name} 被 {newer.name} 替换，锁上 / replaced by {newer.name}, locked");
                 }
             }
         }
@@ -332,6 +383,83 @@ internal static class GodhomeSave
         if (opened.Count > 0)
         {
             GodhomePlugin.Log.LogInfo($"[Godhome]   新开的纹章槽 / crest slots unlocked: {string.Join(", ", opened)}");
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// 补齐神居终局战斗向收集物（如生质液腺 Plasmium Gland、永绽花 White Flower）：
+    /// 静默写入，不弹拾取提示、不发成就；只在当前神居存档里生效。
+    /// </summary>
+    private static int ApplyCollectables(PlayerData pd)
+    {
+        if (!IsGodhome(pd) || kitCollectables.Count == 0 || pd.Collectables == null)
+        {
+            return 0;
+        }
+        int changed = 0;
+        var added = new List<string>();
+        try
+        {
+            foreach (KeyValuePair<string, int> kv in kitCollectables)
+            {
+                string name = kv.Key;
+                int want = kv.Value;
+                CollectableItemsData.Data data = pd.Collectables.GetData(name);
+                if (data.Amount >= want)
+                {
+                    continue;
+                }
+                int delta = want - data.Amount;
+                CollectableItem? item = CollectableItemManager.GetItemByName(name);
+                if (item != null && ReferenceEquals(pd, PlayerData.instance))
+                {
+                    CollectableItemManager.AddItem(item, delta);
+                }
+                else
+                {
+                    data.Amount = want;
+                    pd.Collectables.SetData(name, data);
+                }
+                changed++;
+                added.Add($"{name}×{want}");
+            }
+            if (changed > 0)
+            {
+                CollectableItemManager.IncrementVersion();
+                ToolItemManager.ReportAllBoundAttackToolsUpdated();
+                GodhomePlugin.Log.LogInfo($"[Godhome]   补齐收集物 / collectables granted: {string.Join(", ", added)}");
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogError($"[Godhome] 补齐收集物出错 / granting collectables failed: {e}");
+        }
+        return changed;
+    }
+
+    /// <summary>接管时若药液类工具（如跳蚤秘酿）的储液已被旧版无前作长椅耗空，兜底补满一次。</summary>
+    private static int RefillDepletedLiquids()
+    {
+        int n = 0;
+        try
+        {
+            foreach (ToolItem tool in ToolItemManager.GetAllTools())
+            {
+                if (tool is ToolItemStatesLiquid liquid && liquid.IsUnlocked && !liquid.HasInfiniteRefills && liquid.LiquidSavedData.RefillsLeft <= 0)
+                {
+                    liquid.RefillRefills(false);
+                    n++;
+                }
+            }
+            if (n > 0)
+            {
+                ToolItemManager.ReportAllBoundAttackToolsUpdated();
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 补药液储液失败 / refilling depleted liquids failed: {e.Message}");
         }
         return n;
     }

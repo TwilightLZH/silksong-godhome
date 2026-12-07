@@ -121,6 +121,7 @@ internal static class GodhomeNewSavePatch
     private static void Prefix(GameManager __instance, bool bossRushMode, out PlayerData? __state)
     {
         __state = __instance.playerData;
+        GodhomePlugin.Instance?.ResetForNewGame(__instance.profileID, bossRushMode);
         if (bossRushMode)
         {
             GodhomePlugin.Log.LogInfo($"[Godhome] 开始新建神居存档 / starting a new godhome save in slot {__instance.profileID}");
@@ -166,9 +167,14 @@ internal static class GodhomeLoadPatch
         PlayerData? pd = __instance.playerData;
         if (pd == null || !GodhomeSave.IsGodhome(pd))
         {
-            // 上一份神居存档没走到接管就回标题了：不再拿着它（Codex 审查第七轮 #6）。
+            // 上一份神居存档没走到接管就回标题了：不再拿着它（Codex 审查第七轮 #6），同时清掉可能残留的跨槽 SaveData。
             GodhomeSave.ForgetLoad();
+            GodhomePlugin.Instance?.ClearSlotSaveData();
             return;
+        }
+        if (GodhomePlugin.Instance != null)
+        {
+            GodhomePlugin.Instance.LeavingToTitle = false;
         }
         try
         {

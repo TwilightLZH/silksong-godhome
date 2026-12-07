@@ -5,6 +5,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
+using Newtonsoft.Json.UnityConverters;
 
 namespace Godhome;
 
@@ -30,8 +31,32 @@ internal static class SaveGuard
     private static SceneData? liveSd;
     private static PlayerData? installedPd;
     private static SceneData? installedSd;
+    private static float savedSessionPlayTimer;
+
+    /// <summary>主线程专属序列化器，与 SaveDataUtility.CreateJsonObjects 保持完全一致，避免与后台保存线程竞争静态 SaveDataUtility._serializer。</summary>
+    private static JsonSerializer? mainThreadSerializer;
 
     internal static bool Active => snapshotJson != null;
+
+    internal static bool IsSwappedIn => swapDepth > 0;
+
+    /// <summary>快照在当前内存中能否正常换入（用于 ReturnToMainMenu 判断是否可安全带存档退出）。</summary>
+    internal static bool CanSwapInCleanly(GameManager? gm)
+    {
+        if (!Active)
+        {
+            return true;
+        }
+        if (gm == null || Mixed(gm))
+        {
+            return false;
+        }
+        if (Stale(gm))
+        {
+            return true;
+        }
+        return gm.profileID == snapshotSlot;
+    }
 
     /// <summary>快照属于哪个存档槽（没有快照时是 -1）。</summary>
     internal static int Slot => snapshotJson != null ? snapshotSlot : -1;
@@ -64,8 +89,8 @@ internal static class SaveGuard
             throw new InvalidOperationException($"[Godhome] snapshot already taken for slot {snapshotSlot}");
         }
         gm.SaveLevelState();
-        string json = SaveDataUtility.SerializeSaveData(new SaveGameData(gm.playerData, gm.sceneData));
-        SaveGameData check = SaveDataUtility.DeserializeSaveData<SaveGameData>(json)
+        string json = SerializeLocal(new SaveGameData(gm.playerData, gm.sceneData));
+        SaveGameData check = DeserializeLocal<SaveGameData>(json)
             ?? throw new InvalidOperationException("[Godhome] snapshot does not deserialize");
         if (check.playerData == null || check.sceneData == null)
         {
@@ -117,14 +142,15 @@ internal static class SaveGuard
         }
     }
 
-    /// <summary>从快照反序列化出一份全新的数据（每次调用都是新对象）。</summary>
+    /// <summary>从快照反序列化出一份全新的数据（每次调用都是新对象，使用主线程专属序列化器避免与后台写盘竞争）。</summary>
     internal static SaveGameData Fresh()
     {
         if (snapshotJson == null)
         {
             throw new InvalidOperationException("[Godhome] no snapshot");
         }
-        return SaveDataUtility.DeserializeSaveData<SaveGameData>(snapshotJson);
+        return DeserializeLocal<SaveGameData>(snapshotJson)
+            ?? throw new InvalidOperationException("[Godhome] snapshot deserialized to null");
     }
 
     /// <summary>
@@ -180,6 +206,7 @@ internal static class SaveGuard
         liveSd = gm.sceneData;
         installedPd = fresh.playerData;
         installedSd = fresh.sceneData;
+        savedSessionPlayTimer = gm.sessionPlayTimer;
         // 快照副本是从 JSON 新建的，NonSerialized 的临时纹章标记是默认的 false。拍快照时纹章是临时的，
         // 游戏那时存档会在 OnBeforeSave 里换回 PreviousCrestID；副本也照样带上标记，免得临时纹章被存成正式的（Codex 终审）。
         fresh.playerData.IsCurrentCrestTemp = entryRespawn?.CrestTemp ?? false;
@@ -209,6 +236,11 @@ internal static class SaveGuard
         {
             gm.playerData = livePd!;
             gm.sceneData = liveSd!;
+            // PreparePlayerDataForSave 会把 sessionPlayTimer 加到临时快照副本上并归零；还原给游戏计时器，避免游玩时长丢失且不影响快照核对。
+            if (savedSessionPlayTimer > 0f && gm.sessionPlayTimer < savedSessionPlayTimer)
+            {
+                gm.sessionPlayTimer += savedSessionPlayTimer;
+            }
         }
         else
         {
@@ -221,6 +253,7 @@ internal static class SaveGuard
             }
             Clear();
         }
+        savedSessionPlayTimer = 0f;
         livePd = null;
         liveSd = null;
         installedPd = null;
@@ -278,8 +311,29 @@ internal static class SaveGuard
         {
             gm.playerData.ClearToolAmountsOverride();
         }
+        // 清理战斗中可能残留的非序列化状态并刷新静态管理器缓存，避免读到战斗中缓存的收集品/任务/工具状态。
+        gm.playerData.MaggotCharmHits = 0;
+        gm.playerData.damagedBlue = false;
+        gm.playerData.damagedPurple = false;
+        InvalidateManagerCaches();
         GodhomePlugin.Log.LogInfo($"[Godhome] 快照已拷回 / snapshot copied back ({n1} PlayerData + {n2} SceneData members, {when})");
         return entryRespawn;
+    }
+
+    private static void InvalidateManagerCaches()
+    {
+        try
+        {
+            CollectableItemManager.IncrementVersion();
+            QuestManager.IncrementVersion();
+            ToolItemManager.ClearCustomToolOverride();
+            ToolItemManager.SetActiveState(ToolsActiveStates.Active, skipAnims: true);
+            ToolItemManager.IncrementVersion();
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 刷新静态管理器缓存出错 / failed to invalidate manager caches: {e.Message}");
+        }
     }
 
     /// <summary>
@@ -290,7 +344,7 @@ internal static class SaveGuard
     {
         try
         {
-            string now = SaveDataUtility.SerializeSaveData(new SaveGameData(gm.playerData, gm.sceneData));
+            string now = SerializeLocal(new SaveGameData(gm.playerData, gm.sceneData));
             if (now == snapshotJson)
             {
                 GodhomePlugin.Log.LogInfo($"[Godhome] 还原核对 / restore check ({when}): 与快照一致 / identical to the snapshot ({now.Length} chars)");
@@ -380,10 +434,35 @@ internal static class SaveGuard
 
     private static bool warnedQueue;
 
-    /// <summary>游戏存档用的序列化器（SaveDataUtility._serializer）。</summary>
+    /// <summary>主线程专属 JSON 序列化器，配置与 SaveDataUtility.CreateJsonObjects 完全一致，避免与后台保存线程争抢静态 _serializer。</summary>
     private static JsonSerializer Serializer()
-        => Traverse.Create(typeof(SaveDataUtility)).Field("_serializer").GetValue<JsonSerializer>()
-            ?? throw new InvalidOperationException("[Godhome] SaveDataUtility._serializer is null");
+    {
+        if (mainThreadSerializer == null)
+        {
+            JsonSerializer s = JsonSerializer.Create(UnityConverterInitializer.defaultUnityConvertersSettings);
+            s.DefaultValueHandling = DefaultValueHandling.Populate;
+            s.ReferenceLoopHandling = ReferenceLoopHandling.Ignore;
+            s.NullValueHandling = NullValueHandling.Ignore;
+            s.MissingMemberHandling = MissingMemberHandling.Ignore;
+            mainThreadSerializer = s;
+        }
+        return mainThreadSerializer;
+    }
+
+    private static string SerializeLocal<T>(T value)
+    {
+        using var sw = new System.IO.StringWriter();
+        using var jw = new JsonTextWriter(sw);
+        Serializer().Serialize(jw, value);
+        return sw.ToString();
+    }
+
+    private static T? DeserializeLocal<T>(string json)
+    {
+        using var sr = new System.IO.StringReader(json);
+        using var jr = new JsonTextReader(sr);
+        return Serializer().Deserialize<T>(jr);
+    }
 
     /// <summary>
     /// 两份存档子数据（例如纹章槽位 ToolCrestsData）按游戏的序列化器写出来是否一样。比不出来（出错）算不一样，记一次警告。

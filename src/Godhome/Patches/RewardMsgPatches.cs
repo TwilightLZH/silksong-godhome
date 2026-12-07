@@ -134,3 +134,37 @@ internal static class CreateUIMsgGetItemPatch
         return false;
     }
 }
+
+/// <summary>
+/// 神居存档里不弹按键教学提醒（按 ○ 缚丝回血、按 上+R1 使用工具、Boss 房遗留教学触发器等）：
+/// 除在 kit.json 置位全部 Seen*Prompt 标记外，在显示层（ControlReminder.ShowSingle / ShowDouble）统一兜底拦截；
+/// ShowControlReminderSingle / Group 在 OnEnter 里都会立即 Finish，跳过显示不会卡 FSM；普通存档完全不受影响。
+/// </summary>
+[HarmonyPatch(typeof(ControlReminder))]
+internal static class ControlReminderSuppressPatch
+{
+    private static bool Suppress => GodhomeSave.IsGodhome(GameManager.UnsafeInstance);
+
+    [HarmonyPrefix]
+    [HarmonyPatch("ShowSingle")]
+    private static bool BeforeShowSingle() => !Suppress;
+
+    [HarmonyPrefix]
+    [HarmonyPatch("ShowDouble")]
+    private static bool BeforeShowDouble() => !Suppress;
+}
+
+/// <summary>神居存档里不弹工具教学弹窗，保留回调防调用方卡等待。</summary>
+[HarmonyPatch(typeof(ToolTutorialMsg), nameof(ToolTutorialMsg.Spawn))]
+internal static class ToolTutorialMsgSuppressPatch
+{
+    private static bool Prefix(Action? afterMsg)
+    {
+        if (!GodhomeSave.IsGodhome(GameManager.UnsafeInstance))
+        {
+            return true;
+        }
+        afterMsg?.Invoke();
+        return false;
+    }
+}
