@@ -2,6 +2,16 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.13.1 (2026-12-09)
+
+Falling off no longer ends Garmond & Zaza's spar. Saves need no changes; pantheon records carry over.
+
+- **Garmond & Zaza keep fighting when you fall off.** In the original game, Garmond calls off the spar when you leave the area around him: he heals to full, walks back and offers the spar again. In the Godhome, falling off the platform into the spikes set this off, so you had to talk to him again and restart the fight against a fully healed Garmond. In the Godhome he now keeps fighting.
+
+掉下平台不再中断加蒙德与扎扎的切磋。存档不用动，万神殿纪录照常保留。
+
+- **掉下平台，加蒙德与扎扎照样接着打。** 原版里你离开了加蒙德身边的切磋范围，他就取消切磋：回满血、走回原位，再问你要不要切磋。在神居里掉下平台、掉进刺坑也会这样，只能重新对话，对着回满血的加蒙德从头打。现在神居里他会接着打。
+
 ## 0.13.0 (2026-12-08)
 
 A broad audit and clean-up contributed by Nanagokyuu (PR #10), with one follow-up fix of ours. Saves need no changes; pantheon records carry over.

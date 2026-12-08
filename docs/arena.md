@@ -112,6 +112,13 @@
 
 查过、不用改的：壳王卡汗（入场门本来就在 Boss 房，前面 4 个房间的杂兵战不经过）；失心加蒙德（进场步骤已经关掉 `Pre Garmond`）；监工兄弟（`Intro Minions` 在开战时收到 `LEAVE` 离场，战斗中的小怪是 Boss 叫的）；其余 Boss 场景里波次以外的敌人都是 Boss 的召唤、陷阱或房间里本来就有的敌人。清单用 `tools/wave_scan.py` 从场景导出离线列出来（见第 3 节）。
 
+### 1.9 切磋战中途走开（神居版不取消）
+
+原版的切磋（NPC 邀请、答应以后开打）有“人走开就不打了”。神居里没有这回事：
+
+- 加蒙德 & 扎扎：每回 `Idle`（`Check Spar Unalert`）、急停转身（`Check Spar Unalert 2`）看人还在不在 `Garmond Scene/Spar Unalert Range` 里，不在就 `UNALERT` → `Citadel Unalart Idle`（回满血、无敌、2 秒后走回原位）→ `Cit WalkTo` → `Cit NPC`，邀请切磋的对话 NPC 重新打开，玩家要重新对话、从满血再打（0.13.1 玩家报：连战里掉下平台吃了一次刺，上来就变成交谈）。神居版两处 `UNALERT` 都用 `goto` 改成在范围里的去向（`Sing Capture?`、`Chase Target`）。万神殿自检在这一场开打以后、打赢之前，站到范围外、再掉进刺坑各测一次（`Debugging/DebugTools.Spar.cs`）。
+- 沙克拉：`Unalert Control` 要人连续 3 秒在场地外的 `Unalert Range` 里才结束切磋（Greymoor_08_mapper 的场景导出），没有玩家报过，没改。
+
 ## 2. 表的格式（`data/bosses.json` 每个 Boss 的 `arena` 段）
 
 ```jsonc

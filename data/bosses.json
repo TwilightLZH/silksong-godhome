@@ -2369,7 +2369,7 @@
         ]
       },
       "arena": {
-        "$comment": "原版：人进 Start Range，Garmond Scene 的 Control 给加蒙德发 CITADEL CHARGE（冲进来 → Cit WalkTo → Cit NPC 变成对话 NPC），玩家答应切磋后 NPC 发 BATTLE START（Setup 1 设 Hero Battle、圈场地 → 吼叫 → Idle → 打）。门在 Start Range 里：加载那一刻场景控制就收到进入、发了 CITADEL CHARGE，加蒙德还在 Wait Hero In Position，事件丢了（0.9.0 全量自检停在 Dormant）。神居版进场后等它到 Dormant 再发一次 CITADEL CHARGE（原版同一个事件），到 Cit NPC 替玩家答应切磋：Cit NPC 打开对话 NPC 子物体 Citadel Library NPC，它的 Dialogue 一进 Idle 就切到原版答应以后的 Battle Start（结束对话、给加蒙德发 BATTLE START、关掉自己）。以前直接给加蒙德发 BATTLE START，对话 NPC 一直开着、停在 Idle：交互提示还在（按上会开始对话），听到织针曲、受惊（噪音）时对加蒙德播 Sing 动画（0.10.1 玩家报“中途变回对话模式”）。Quick Fight 那条是它和别的敌人打（Auto Target），不是和玩家打，不用。加蒙德的 FSM 用模板，结束动作靠模板 FSM 醒来后重插（Arena.OnFsmAwake）。 若原生入场已开始冲锋或已经就位，就直接等对话 NPC 的 Battle Start。",
+        "$comment": "原版：人进 Start Range，Garmond Scene 的 Control 给加蒙德发 CITADEL CHARGE（冲进来 → Cit WalkTo → Cit NPC 变成对话 NPC），玩家答应切磋后 NPC 发 BATTLE START（Setup 1 设 Hero Battle、圈场地 → 吼叫 → Idle → 打）。门在 Start Range 里：加载那一刻场景控制就收到进入、发了 CITADEL CHARGE，加蒙德还在 Wait Hero In Position，事件丢了（0.9.0 全量自检停在 Dormant）。神居版进场后等它到 Dormant 再发一次 CITADEL CHARGE（原版同一个事件），到 Cit NPC 替玩家答应切磋：Cit NPC 打开对话 NPC 子物体 Citadel Library NPC，它的 Dialogue 一进 Idle 就切到原版答应以后的 Battle Start（结束对话、给加蒙德发 BATTLE START、关掉自己）。以前直接给加蒙德发 BATTLE START，对话 NPC 一直开着、停在 Idle：交互提示还在（按上会开始对话），听到织针曲、受惊（噪音）时对加蒙德播 Sing 动画（0.10.1 玩家报“中途变回对话模式”）。Quick Fight 那条是它和别的敌人打（Auto Target），不是和玩家打，不用。加蒙德的 FSM 用模板，结束动作靠模板 FSM 醒来后重插（Arena.OnFsmAwake）。 若原生入场已开始冲锋或已经就位，就直接等对话 NPC 的 Battle Start。切磋中途出范围（0.13.1，玩家报“掉下平台吃了一次刺，上来就变成交谈要重新打”）：原版每回 Idle（Check Spar Unalert）、急停转身（Check Spar Unalert 2）都看人还在不在 Garmond Scene/Spar Unalert Range（x 53.8..94.9，y 5.4..68.0）里，不在就 UNALERT → Citadel Unalart Idle（回满血、无敌、2 秒后走回原位）→ Cit WalkTo → Cit NPC，对话 NPC 重新打开，替玩家答应只做一次，玩家得重新对话、从满血再打。掉到两边刺坑的外侧就出了范围；就算掉在范围里的刺上，危险复活的过程中也有一段时间人被当成不在范围里（0.13.1 自检：2008 帧里 622 帧），加蒙德这时正好回 Idle 就取消。神居里没有“走开就不打了”，两处 UNALERT 都改成在范围里时的去向（Sing Capture?、Chase Target）。",
         "health": {
           "Garmond Fighter": 700
         },
@@ -2395,6 +2395,22 @@
             "path": "Black Thread States/Normal World/Scene Control/Garmond Scene/Garmond Fighter",
             "fsm": "Control",
             "state": "Setup 2|Enemy Roar|Music|Roar End 2"
+          },
+          {
+            "type": "goto",
+            "path": "Black Thread States/Normal World/Scene Control/Garmond Scene/Garmond Fighter",
+            "fsm": "Control",
+            "from": "Check Spar Unalert",
+            "event": "UNALERT",
+            "to": "Sing Capture?"
+          },
+          {
+            "type": "goto",
+            "path": "Black Thread States/Normal World/Scene Control/Garmond Scene/Garmond Fighter",
+            "fsm": "Control",
+            "from": "Check Spar Unalert 2",
+            "event": "UNALERT",
+            "to": "Chase Target"
           }
         ],
         "enter": [

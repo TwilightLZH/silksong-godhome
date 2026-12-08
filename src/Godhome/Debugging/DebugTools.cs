@@ -2294,6 +2294,11 @@ internal sealed partial class DebugTools : MonoBehaviour
                 row.Seconds = Time.unscaledTime - t0;
                 break;
             }
+            // 切磋战中途出范围、掉进刺坑不能变回对话（0.13.1，DebugTools.Spar.cs）。
+            if (SparRangeBosses.Contains(b.Id) && row.Start && mc.State == LoomState.Fight && Allowed())
+            {
+                yield return Beating(SparRangeCheck(mc, b, scenes, shot, row));
+            }
             bool hadHms = CleanWatch.HasBossHms(mc);
             yield return Brawl(mc, b, scenes, row, timeout);
             // 游戏自己的胜利转场可能已经把连战推到下一场（LastResult、CurrentBoss 都换成下一场的了）：
