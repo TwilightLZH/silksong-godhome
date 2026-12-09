@@ -185,6 +185,12 @@ internal sealed class ModeController : MonoBehaviour
     {
         try
         {
+            // 万神殿换场：旧场景卸掉以后，再有的回血、花丝都是新场景里的（进新场景时游戏可能回满血），不再记进带过去的数。
+            if (Run != null && Run.CarryLate)
+            {
+                Run.CarryLate = false;
+                GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿换场：旧场景卸载（{scene.name}），不再记换场黑屏里的回血和工具 / pantheon: old scene unloaded; late heals and crafts no longer counted");
+            }
             if (Sanctum.LobbySceneRef.handle != 0 && scene.handle == Sanctum.LobbySceneRef.handle)
             {
                 ReleaseSanctum("lobby unloaded / 大厅卸载");
@@ -1564,6 +1570,8 @@ internal sealed class ModeController : MonoBehaviour
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
         // 血、丝、蓝血和换场前一样；丝轴在进下一场（或温泉）后再对一次（0.12.5 排查第 2 项：拷回快照时丝轴可能画过别的值）。
         run.Carry = (pd.health, pd.silk, pd.healthBlue + queuedBlue);
+        // 从这里到旧场景卸载：玩家还能缚丝，回血、花丝、建筑师的现场打造都要记进去（CarryLatePatches，0.13.2）。
+        run.CarryLate = true;
         GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿下一场 / pantheon next: {run}，带过去 / carried hp {pd.health}、silk {pd.silk}、blue {pd.healthBlue}{(gearChanged ? "、换过的配装 / changed loadout" : "")}{(rest ? "，先去休息点 / resting first" : "")}");
         if (rest)
         {
@@ -2145,6 +2153,45 @@ internal sealed class ModeController : MonoBehaviour
     }
 
     /// <summary>
+    /// 万神殿换场黑屏里（PantheonRun.CarryLate：已经记下要带过去的血丝、旧场景还没卸载）血或丝变了：
+    /// 玩家赶在换场前缚丝，回血在记下以后才到账（花丝可能也在记下以后）。把变化加到要带过去的数上，不然进场后 ReapplyCarry 改回旧值，
+    /// 回的面具在下一场消失（0.13.1 玩家反馈）。只认当前实时的神居数据（存档副本、别的 PlayerData 不管）。
+    /// </summary>
+    internal void NoteLateCarry(PlayerData pd, int dHp, int dSilk, string what)
+    {
+        PantheonRun? run = Run;
+        if ((dHp == 0 && dSilk == 0) || run == null || !run.CarryLate || run.Carry is not (int hp, int silk, int blue)
+            || !ReferenceEquals(pd, PlayerData.instance) || !GodhomeSave.IsGodhome(pd))
+        {
+            return;
+        }
+        run.Carry = (hp + dHp, Math.Max(0, silk + dSilk), blue);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿换场黑屏里{what}：带过去的血 / carried hp {hp}→{hp + dHp}，丝 / silk {silk}→{Math.Max(0, silk + dSilk)}（late {what} during the pantheon transition）");
+    }
+
+    /// <summary>换场黑屏里游戏给工具补了次数（建筑师缚丝的现场打造），加到要带过去的工具次数上。</summary>
+    internal void NoteLateTools(PlayerData pd, Dictionary<string, int> before)
+    {
+        PantheonRun? run = Run;
+        if (run == null || !run.CarryLate || run.CarrySupply is not RunToolSupply supply
+            || !ReferenceEquals(pd, PlayerData.instance) || !GodhomeSave.IsGodhome(pd))
+        {
+            return;
+        }
+        foreach (var entry in before)
+        {
+            int delta = pd.GetToolData(entry.Key).AmountLeft - entry.Value;
+            if (delta != 0 && supply.Add(entry.Key, delta))
+            {
+                GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿换场黑屏里补了工具 / late tool replenish during the pantheon transition: {entry.Key} {(delta > 0 ? "+" : "")}{delta} → 带过去 / carried {supply.AmountOf(entry.Key)}");
+            }
+        }
+    }
+
+    /// <summary>换场黑屏里、还有要带过去的工具次数：工具补充前要不要记一份（CarryLatePatches）。</summary>
+    internal bool LateToolsOpen => Run is { CarryLate: true, CarrySupply: not null };
+
+    /// <summary>
     /// 万神殿进场后把带过来的血、丝和蓝血再设一次（进入游戏自己的记忆区域时 EnteredNewMapZone 会回满血，见 PantheonRun.Carry）。
     /// 只用一次：之后这一场里的回血照常。
     /// </summary>
@@ -2154,6 +2201,7 @@ internal sealed class ModeController : MonoBehaviour
         {
             return;
         }
+        Run.CarryLate = false;
         PlayerData pd = PlayerData.instance;
         HeroController hero = HeroController.SilentInstance;
         if (pd == null || hero == null)

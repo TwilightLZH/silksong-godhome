@@ -2050,6 +2050,12 @@ internal sealed partial class DebugTools : MonoBehaviour
         bool abandoned = false;
         int carried = -1;
         int carryOk = 0, carryChecks = 0;
+        // 0.13.2：换场黑屏里缚丝（B 站评论）。第一次直接接下一场的胜利：记下之前扣 2 格血、把一个碎片工具用掉一次；
+        // 记下以后、旧场景卸载以前回 1 格血、花 1 丝、现场打造一次（和建筑师缚丝同一个方法），下一场看血和工具都带过去了。
+        bool lateArmed = false, latePending = false, lateImmediate = false, lateDone = false;
+        string? lateTool = null;
+        int lateToolWant = -1;
+        string lateNote = "";
         // Codex 审计 0.10.3 F03 / F04：休息点换的纹章要带到之后的每一场、回大厅变回开殿前的；直接接下一场时蓝血要带过去。
         string crestAtStart = PlayerData.instance.CurrentCrestID;
         string? expectCrest = null;
@@ -2144,6 +2150,22 @@ internal sealed partial class DebugTools : MonoBehaviour
             PlayerData pd = PlayerData.instance;
             Check($"织针等级与针伤 / needle level and damage ({b.Id})", pd.nailUpgrades == runNeedle && pd.nailDamage == RawNeedle(runNeedle),
                 $"level {pd.nailUpgrades}/{runNeedle}, damage {pd.nailDamage}/{RawNeedle(runNeedle)}");
+            if (latePending)
+            {
+                latePending = false;
+                if (!rested)
+                {
+                    int toolNow = lateTool != null ? pd.GetToolData(lateTool).AmountLeft : -1;
+                    Check("换场黑屏里缚丝带到下一场 / late bind during the transition carried",
+                        lateImmediate && pd.health == carried && (lateTool == null || toolNow == lateToolWant),
+                        $"{b.Id}：血 / hp {pd.health}/{carried}，工具 / tool {lateTool ?? "-"} {toolNow}/{lateToolWant}；{lateNote}");
+                }
+                else
+                {
+                    // 中间去了休息点（长椅回满、补工具），测不出东西：下一次直接接下一场的胜利再测。
+                    lateDone = false;
+                }
+            }
             if (i == 0)
             {
                 int savedNeedle = SaveGuard.Fresh().playerData.nailUpgrades;
@@ -2299,6 +2321,21 @@ internal sealed partial class DebugTools : MonoBehaviour
             {
                 yield return Beating(SparRangeCheck(mc, b, scenes, shot, row));
             }
+            // 0.13.2：万神殿里生命血敌人不回血（PantheonRegenPatch，生质异化的赞戈）。扣 100 血、2 秒不打，看回没回。
+            if (row.Start && mc.State == LoomState.Fight && Allowed())
+            {
+                LifebloodState? regen = FindObjectsByType<LifebloodState>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault(l => l != null && l.isActiveAndEnabled);
+                HealthManager? regenHm = regen != null ? regen.GetComponent<HealthManager>() : null;
+                if (regen != null && regenHm != null && regenHm.hp > 200)
+                {
+                    int cut = regenHm.hp - 100;
+                    string regenName = regen.name;
+                    regenHm.hp = cut;
+                    yield return Wait(2f);
+                    Check($"万神殿里生命血敌人不回血 / no lifeblood regen in pantheon fights ({b.Id})", regenHm == null || regenHm.hp <= cut,
+                        $"{regenName} hp {cut}→{(regenHm != null ? regenHm.hp : -1)}");
+                }
+            }
             bool hadHms = CleanWatch.HasBossHms(mc);
             yield return Brawl(mc, b, scenes, row, timeout);
             // 游戏自己的胜利转场可能已经把连战推到下一场（LastResult、CurrentBoss 都换成下一场的了）：
@@ -2328,6 +2365,33 @@ internal sealed partial class DebugTools : MonoBehaviour
                 PlayerData.instance.healthBlue = 2;
                 blueSet = 2;
             }
+            // 换场黑屏里缚丝（0.13.2）：记下以前先扣血、用掉一次工具，留出回血和打造的余地。
+            if (!lateDone && !advanced && mc.State == LoomState.Won && i < p.Bosses.Count - 1 && !p.RestAfter(i) && mc.Run != null && !ExtraRest(mc.Run))
+            {
+                PlayerData lp = PlayerData.instance;
+                if (lp.CurrentMaxHealth >= 3)
+                {
+                    lateDone = lateArmed = true;
+                    lp.health = lp.CurrentMaxHealth - 2;
+                    lp.silk = Math.Max(lp.silk, Math.Min(lp.CurrentSilkMax, 4));
+                    EventRegister.SendEvent(EventRegisterEvents.HealthUpdate);
+                    HeroController.SilentInstance?.RefreshSilk();
+                    ToolItem? lt = ToolItemManager.GetEquippedToolsForCrest(lp.CurrentCrestID)?
+                        .FirstOrDefault(t => t != null && t.ReplenishResource == ToolItem.ReplenishResources.Shard && t.IsAutoReplenished()
+                            && t.ReplenishUsage != ToolItem.ReplenishUsages.OneForOne && t is not ToolItemStatesLiquid && ToolItemManager.GetToolStorageAmount(t) >= 2);
+                    lateTool = lt?.name;
+                    lateToolWant = -1;
+                    if (lt != null)
+                    {
+                        lateToolWant = ToolItemManager.GetToolStorageAmount(lt);
+                        ToolItemsData.Data ld = lp.GetToolData(lt.name);
+                        ld.AmountLeft = lateToolWant - 1;
+                        lp.SetToolData(lt.name, ld);
+                        ToolItemManager.ReportAllBoundAttackToolsUpdated();
+                    }
+                    carried = lp.health;
+                }
+            }
             // 等的时间要盖过运行时的兜底回程（ModeController.WonTimeout），不然兜底能正常走的也报卡住（Codex 审查 0.9.0 #13）。
             // 等的同时看倒下后还有没有活着的本体（和单场一样，Codex 审查 0.9.0 第二轮 #10）；胜利转场已经走了的看不到，写 N/A。
             var cleanWatch = new CleanWatch(hadHms);
@@ -2338,6 +2402,30 @@ internal sealed partial class DebugTools : MonoBehaviour
             }, ModeController.WonTimeout + 5f);
             row.Clean = cleanWatch.Result;
             row.Note += cleanWatch.Note;
+            if (lateArmed)
+            {
+                // 记下了要带过去的数、旧场景还在：照玩家赶在换场前缚丝，回 1 格血、花 1 丝、现场打造一次。
+                lateArmed = false;
+                PantheonRun? lr = mc.Run;
+                HeroController? lh = HeroController.SilentInstance;
+                if (lr != null && lr.CarryLate && lr.Carry is (int ch, int cs, _) && lh != null)
+                {
+                    lh.AddHealth(1);
+                    lh.TakeSilk(1);
+                    bool crafted = lateTool != null && ToolItemManager.TryReplenishTools(true, ToolItemManager.ReplenishMethod.QuickCraft);
+                    int supplyNow = lateTool != null && lr.CarrySupply != null ? lr.CarrySupply.AmountOf(lateTool) : -1;
+                    lateImmediate = lr.Carry is (int ch2, int cs2, _) && ch2 == ch + 1 && cs2 == Math.Max(0, cs - 1)
+                        && (lateTool == null || (crafted && supplyNow == lateToolWant));
+                    lateNote = $"换场黑屏里 / in the transition: carry hp {ch}→{lr.Carry?.Hp}，silk {cs}→{lr.Carry?.Silk}，打造 / crafted {crafted}，带过去的工具 / carried tool {supplyNow}，场景 / scene {GameManager.instance.GetSceneNameString()}";
+                    carried = ch + 1;
+                    latePending = true;
+                }
+                else
+                {
+                    lateDone = false;
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 自检：没赶上换场黑屏，下一次再测 / self-test: missed the transition window (state={mc.State}, late={lr?.CarryLate}, carry={lr?.Carry})");
+                }
+            }
             if (mc.LastWonFallback)
             {
                 row.Note += "; 兜底回程 / left via the fallback";

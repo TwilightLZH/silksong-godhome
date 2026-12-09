@@ -48,6 +48,13 @@ internal sealed class PantheonRun
     /// <summary>战场和休息房之间进出记忆区域时，游戏会切换工具用量。进场后还原一次。</summary>
     internal RunToolSupply? CarrySupply { get; set; }
 
+    /// <summary>
+    /// 换场时记下 Carry 以后、旧场景卸掉以前（转场黑屏那一小段）：玩家还能缚丝（回血、花丝，建筑师纹章顺带现场打造工具）。
+    /// 这期间的回血、花丝、打造记进 Carry / CarrySupply（CarryLatePatches）；到 0.13.1 都被进场后的 ReapplyCarry 冲掉
+    /// （玩家报：换场前缚丝回的血到下一场没了，建筑师缚丝不回工具）。旧场景一卸载、或者进场改回以后就关。
+    /// </summary>
+    internal bool CarryLate { get; set; }
+
     /// <summary>这一场开战时身上的配装（深拷贝，BeginBoss 记）。换下一场时带它，不带战斗里被游戏改过的。</summary>
     internal RunGear? FightGear { get; set; }
 

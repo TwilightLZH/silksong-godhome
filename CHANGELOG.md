@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.13.2 (2026-12-10)
+
+Three fixes from player feedback. Saves need no changes; pantheon records carry over.
+
+- **Binding as a pantheon fight ends now counts.** If you bound just as a fight was won, the masks you healed, and the tools the Architect crest crafts when you bind, were taken back when the next fight began. They now carry over to the next fight, and the silk the bind cost is spent as usual.
+- **The shaft to the fifth door.** Once the fifth door is open, climbing to the top of the shaft on the left of the Hollow Knight Godhome atrium now takes you up to the roof, like the hidden path does. Before, there was nothing up there.
+- **Plasmified Zango no longer heals in pantheons.** He heals whenever he goes a moment without being hit, and with the needle binding or a low-damage loadout you could not out-damage it. In pantheons he no longer heals; his statue fight is unchanged.
+
+三处玩家反馈的修复。存档不用动，万神殿纪录照常保留。
+
+- **一场结束时的缚丝算数了。** 万神殿里赶在一场打赢时缚丝，回的面具，还有建筑师纹章缚丝时现场打造的工具，到下一场开始时会被收回。现在会带到下一场，缚丝花的丝照常扣。
+- **竖井也通第五扇门。** 第五扇门开了以后，从前作神居前厅左边的竖井爬到顶上也能上屋顶，和隐藏通道一样。以前爬上去什么都没有。
+- **万神殿里生质异化的赞戈不再回血。** 他只要一会儿没挨打就回血，开着织针束缚或者配装伤害低时打不过回血。万神殿里他不再回血；雕像单场照原版。
+
 ## 0.13.1 (2026-12-09)
 
 Falling off no longer ends Garmond & Zaza's spar. Saves need no changes; pantheon records carry over.

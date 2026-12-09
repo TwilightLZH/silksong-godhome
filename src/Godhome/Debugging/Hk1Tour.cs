@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -900,6 +900,10 @@ internal static class Hk1Tour
                 TransitionPoint? up = Object.FindObjectsByType<TransitionPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.name == "top2");
                 Check(up != null && up.gameObject.activeInHierarchy == finalOpen,
                     $"去屋顶的出口 / roof exit top2: {(up != null ? (up.gameObject.activeInHierarchy ? "开着 / open" : "关着 / closed") : "-")}（第五扇门 / final door {(finalOpen ? "开 / unlocked" : "锁 / locked")}）");
+                // 0.13.2：竖井顶上的 top1 和 top2 同一个条件（Hk1Lobby.KeepRoofShaftExit）。
+                TransitionPoint? shaft = Object.FindObjectsByType<TransitionPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(t => t.name == "top1");
+                Check(shaft != null && shaft.gameObject.activeInHierarchy == finalOpen,
+                    $"竖井顶上的出口 / shaft exit top1: {(shaft != null ? (shaft.gameObject.activeInHierarchy ? "开着 / open" : "关着 / closed") : "-")}（第五扇门 / final door {(finalOpen ? "开 / unlocked" : "锁 / locked")}）");
                 Log("去屋顶的出口 / roof exits: " + RoofExits());
                 yield return new WaitForSecondsRealtime(1f);
                 if (up != null && up.gameObject.activeInHierarchy)
@@ -949,6 +953,52 @@ internal static class Hk1Tour
                         yield return Go(fifth.transform.position.x - 2f, fifth.transform.position.y - 1f);
                         yield return Shot("door-p5");
                     }
+                    if (finalOpen)
+                    {
+                        yield return ShaftRoundTrip();
+                    }
+                }
+            }
+
+            // 0.13.2 玩家报“从四门进五门的那里没有转换场景的判定”：竖井顶上的 top1 开着以后，
+            // 先照从屋顶 bot1 掉下来进前厅（落点就是 top1，看会不会一落地又被送回屋顶），再从竖井里往上跳进 top1，看切不切到屋顶。
+            IEnumerator ShaftRoundTrip()
+            {
+                Try("从屋顶掉回竖井 / drop back into the shaft", () => GameManager.instance.BeginSceneTransition(new GameManager.SceneLoadInfo
+                {
+                    SceneName = Hk1Lobby.Atrium,
+                    EntryGateName = "top1",
+                    PreventCameraFadeOut = false,
+                    WaitForSceneTransitionCameraFade = true,
+                    Visualization = GameManager.SceneLoadVisualizations.Default,
+                }));
+                yield return Until(() => Scene() == Hk1Lobby.Atrium && HubReady() && !GameManager.instance.IsInSceneTransition, 60f);
+                // 落地后再等一会：落点出口开着，不能把人又送回屋顶。
+                yield return new WaitForSecondsRealtime(3f);
+                bool stayed = Scene() == Hk1Lobby.Atrium && !GameManager.instance.IsInSceneTransition;
+                Check(stayed, $"从屋顶掉进竖井留在前厅 / dropping into the shaft stays in the atrium: {Where()}");
+                yield return Shot("shaft-arrive");
+                TransitionPoint? shaft = Object.FindObjectsByType<TransitionPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .FirstOrDefault(t => t.name == "top1" && t.gameObject.scene.name == Hk1Lobby.Atrium);
+                Log("竖井 / shaft: " + RoofExits());
+                if (!stayed || shaft == null || !shaft.gameObject.activeInHierarchy)
+                {
+                    Check(false, $"竖井顶上的出口没开 / shaft exit top1 not open: {(shaft == null ? "-" : shaft.gameObject.activeInHierarchy.ToString())}");
+                    yield break;
+                }
+                // 面朝左跳（0.13.2 第一次实测：到了屋顶 bot1 弹不上平台、掉回洞里又回前厅）。左是最坏的方向，屋顶的落点改过以后也要站住。
+                Hero().FaceLeft();
+                yield return JumpInto(shaft);
+                yield return Until(() => Scene() == Hk1Lobby.Roof && HubReady() && !GameManager.instance.IsInSceneTransition, 60f);
+                // 到了以后再等 3 秒：不能又掉回 bot1 被送回前厅，要站在出口右边的平台上。
+                yield return new WaitForSecondsRealtime(3f);
+                HeroController hr = Hero();
+                bool onRoof = Scene() == Hk1Lobby.Roof && !GameManager.instance.IsInSceneTransition;
+                bool standing = onRoof && hr != null && hr.cState.onGround && hr.transform.position.y > 17f;
+                Check(onRoof && standing, $"从竖井上到屋顶、站在平台上 / up the shaft onto the roof ledge: {Where()}，着地 / on ground {(hr != null && hr.cState.onGround)}");
+                if (onRoof)
+                {
+                    yield return Shot("roof-from-shaft");
                 }
             }
 
@@ -1041,7 +1091,7 @@ internal static class Hk1Tour
                 HeroController h = Hero();
                 if (c == null || h == null)
                 {
-                    Check(false, "top2 没有碰撞体 / top2 has no collider");
+                    Check(false, $"{up.name} 没有碰撞体 / {up.name} has no collider");
                     yield break;
                 }
                 Bounds bb = c.bounds;
@@ -1050,7 +1100,7 @@ internal static class Hk1Tour
                 {
                     Sanctum.StandAt(h, bb.center.x, down.point.y);
                     yield return new WaitForSecondsRealtime(1.5f);
-                    yield return Shot("roof-exit-below");
+                    yield return Shot($"roof-exit-below-{up.name}");
                 }
                 Collider2D? heroCol = h.GetComponent<Collider2D>();
                 float half = heroCol != null ? heroCol.bounds.extents.y : 1f;
@@ -1065,7 +1115,7 @@ internal static class Hk1Tour
                 // 诊断：逐个物理帧记速度和主角状态、撞到什么，再碰不到出口时看是谁把往上的速度削掉的。
                 var jumpTrace = h.gameObject.AddComponent<JumpTrace>();
                 jumpTrace.Above(bb);
-                Log($"从出口下沿往上跳 / jumping up into top2 from below: {Where()}，能操作 / input {h.acceptingInput}，过场移动 / cutscene movement {h.cState.isInCutsceneMovement}，后坐 / recoiling {h.cState.recoiling}，缚丝 / binding {h.cState.isBinding}"
+                Log($"从出口下沿往上跳 / jumping up into {up.name} from below: {Where()}，能操作 / input {h.acceptingInput}，过场移动 / cutscene movement {h.cState.isInCutsceneMovement}，后坐 / recoiling {h.cState.recoiling}，缚丝 / binding {h.cState.isBinding}"
                     + $"；主角碰撞体 / hero collider {(heroCol != null ? $"{heroCol.name} layer {heroCol.gameObject.layer}，和出口那层碰不碰 / collides with layer {up.gameObject.layer} {!Physics2D.GetIgnoreLayerCollision(heroCol.gameObject.layer, up.gameObject.layer)}" : "-")}"
                     + $"；出口 / gate gm {(Traverse.Create(up).Field("gm").GetValue() != null ? "有 / set" : "没有 / null")}，activated {Traverse.Create(up).Field("activated").GetValue()}");
                 float t0 = Time.unscaledTime;
@@ -1091,11 +1141,11 @@ internal static class Hk1Tour
                     Log("往上跳的过程 / jump trace（每个物理帧 / per physics step）:" + jumpTrace.Text);
                     Object.Destroy(jumpTrace);
                 }
-                Check(went, $"往上跳进 top2 切场景 / jumping into top2 starts the scene change: 切了 / transitioning {went}，最高 / highest y {highest:0.0}，碰撞体顶 / collider top {top:0.0}（出口下沿 / exit bottom {bb.min.y:0.0}），"
+                Check(went, $"往上跳进 {up.name} 切场景 / jumping into {up.name} starts the scene change: 切了 / transitioning {went}，最高 / highest y {highest:0.0}，碰撞体顶 / collider top {top:0.0}（出口下沿 / exit bottom {bb.min.y:0.0}），"
                     + $"碰到出口 / overlapped the gate {touched}，出口收到的调用 / gate trigger calls {TopGateTrace.Calls}，{Where()}");
                 if (!went)
                 {
-                    yield return Shot("roof-exit-stuck");
+                    yield return Shot($"roof-exit-stuck-{up.name}");
                 }
             }
 

@@ -31,6 +31,23 @@ internal sealed class RunToolSupply
         }
     }
 
+    /// <summary>
+    /// 记下以后（换场黑屏里，PantheonRun.CarryLate）游戏又给这个工具补了 delta 次（建筑师缚丝的现场打造）：加到要带过去的次数上。
+    /// 返回有没有记上（没记过这个工具的不管）。
+    /// </summary>
+    internal bool Add(string tool, int delta)
+    {
+        if (delta == 0 || !amounts.TryGetValue(tool, out int have))
+        {
+            return false;
+        }
+        amounts[tool] = System.Math.Max(0, have + delta);
+        return true;
+    }
+
+    /// <summary>记下的剩余次数（调试核对用）；没记过的返回 -1。</summary>
+    internal int AmountOf(string tool) => amounts.TryGetValue(tool, out int n) ? n : -1;
+
     /// <summary>拷回快照以后把记下的剩余次数、药液数据放回去，并通知工具栏刷新。</summary>
     internal void Restore(PlayerData pd)
     {

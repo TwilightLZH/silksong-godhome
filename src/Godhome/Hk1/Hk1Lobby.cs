@@ -328,6 +328,14 @@ internal static class Hk1Lobby
             r.SetActive(false);
         }
         FixDoors(scene.name, roots);
+        if (scene.name == Atrium)
+        {
+            KeepRoofShaftExit(roots);
+        }
+        else if (scene.name == Roof)
+        {
+            RaiseRoofShaftEntry(roots);
+        }
         LowerBlurPlanes(roots);
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居 / hk1 godhome: {scene.name} 准备好 / prepared（复活触发器 / respawn triggers {triggers}，调试画线 / debug draw {debug}，改过的交互 FSM / fixed fsms {fsms}）");
         if (scene.name == Workshop)
@@ -493,6 +501,66 @@ internal static class Hk1Lobby
 
     /// <summary>前作的转场层（GlobalEnums.PhysLayers.TRANSITION_GATES，丝之歌的枚举里没有）。</summary>
     private const int Hk1TransitionGates = 10;
+
+    /// <summary>
+    /// 前厅左边那根竖井顶上的 top1（→ 屋顶 bot1）：前作只当从屋顶掉下来的落点，DeactivateAfterDelay 进场后就把它关了
+    /// （离线读 level424：top1 带 DeactivateAfterDelay，top2 带 DeactivateIfPlayerdataFalseDelayed 看第五扇门开没开）。
+    /// 小骑士爬不上去，大黄蜂能：0.13.1 玩家报“从四门进五门的那里没有转换场景的判定”（爬到竖井顶上什么都没有）。
+    /// 第五扇门开了（和 top2 同一个条件，Hk1Doors.Unlocked）就让 top1 一直开着，从竖井顶上也能上屋顶；没开照前作关着（屋顶只有第五扇门）。
+    /// 先把 DeactivateAfterDelay 关掉再打开物体（关着的组件不跑 OnEnable，time 为 0 时不会一开就又关上），再删掉它。
+    /// </summary>
+    private static void KeepRoofShaftExit(GameObject[] roots)
+    {
+        TransitionPoint? top1 = roots.SelectMany(r => r.GetComponentsInChildren<TransitionPoint>(true)).FirstOrDefault(t => t.name == "top1");
+        if (top1 == null)
+        {
+            GodhomePlugin.Log.LogWarning("[Godhome] 前厅没有 top1，竖井顶上不处理 / no top1 in the atrium");
+            return;
+        }
+        bool open = Hk1Doors.Unlocked(Hk1Doors.FinalDoor);
+        if (!open)
+        {
+            GodhomePlugin.Log.LogInfo($"[Godhome] 第五扇门没开，竖井顶上的 top1 照前作关着 / final door locked; top1 stays as in hk1 (active {top1.gameObject.activeSelf})");
+            return;
+        }
+        int removed = 0;
+        foreach (DeactivateAfterDelay d in top1.GetComponents<DeactivateAfterDelay>())
+        {
+            d.enabled = false;
+            Object.Destroy(d);
+            removed++;
+        }
+        bool was = top1.gameObject.activeSelf;
+        top1.gameObject.SetActive(true);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 第五扇门开了，竖井顶上的 top1 一直开着（去屋顶 bot1）/ final door unlocked; keeping top1 open to the roof（原来 / was active {was}，去掉 / removed DeactivateAfterDelay ×{removed}）");
+    }
+
+    /// <summary>屋顶 bot1 改过的进场点（相对出口）：落在出口右边那块平台上方。</summary>
+    private static readonly Vector2 RoofShaftEntryOffset = new(7.5f, 11.5f);
+
+    /// <summary>
+    /// 从竖井顶上的 top1 上来，到屋顶的 bot1（0.13.2 实测）：bot1 是屋顶左半边底下一整片 80 格宽的触发区，前作只当从屋顶掉下去的出口，
+    /// 没人从这里进来。从下面进场时游戏把人放在出口上方（出口 + entryOffset + 3 格），朝面向（或门上 alwaysEnterRight/Left 指定的方向）
+    /// 斜着往上弹，再往下掉。前作的落点 (47.5, 16) 右边 1.5 格就是一块顶面 y≈17～18 的平台（x 49.6～63.5，离线读 level473 核实），
+    /// 弹不上去就撞着平台侧壁掉回洞里，又被送回前厅（巡视实测 0.8 秒内来回一趟）；往左是空的，一样掉回去。
+    /// 改成：落点挪到平台上方 (55, 20.5)，固定向右，落在平台上。只改屋顶的 bot1（只有 top1 通到这里）。
+    /// </summary>
+    private static void RaiseRoofShaftEntry(GameObject[] roots)
+    {
+        TransitionPoint? bot1 = roots.SelectMany(r => r.GetComponentsInChildren<TransitionPoint>(true)).FirstOrDefault(t => t.name == "bot1");
+        if (bot1 == null)
+        {
+            GodhomePlugin.Log.LogWarning("[Godhome] 屋顶没有 bot1，竖井上来的落点不处理 / no bot1 on the roof");
+            return;
+        }
+        string was = $"右 / right {bot1.alwaysEnterRight}，左 / left {bot1.alwaysEnterLeft}，偏移 / offset {bot1.entryOffset}";
+        bot1.alwaysEnterRight = true;
+        bot1.alwaysEnterLeft = false;
+        bot1.entryOffset = RoofShaftEntryOffset;
+        Vector3 p = bot1.transform.position;
+        GodhomePlugin.Log.LogInfo($"[Godhome] 屋顶 bot1（竖井上来的落点）挪到平台上方、向右 / roof bot1 entry raised onto the ledge: 原来 / was {was}；"
+            + $"现在落点 / now enters at ({p.x + RoofShaftEntryOffset.x:0.#}, {p.y + RoofShaftEntryOffset.y + 3f:0.#})");
+    }
 
     /// <summary>
     /// 模糊背景板：丝之歌给它换上自己的屏幕空间模糊材质（LightBlurredBackground），前作的板排序值是 0，
