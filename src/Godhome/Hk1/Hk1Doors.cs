@@ -141,7 +141,7 @@ internal static class Hk1Doors
     private static readonly string[] CapNames = { "BindingCap_Nail", "BindingCap_Heart", "BindingCap_Charm", "BindingCap_Soul" };
 
     /// <summary>
-    /// 门顶的束缚图标（打完套着某个束缚时亮起来的那四个）换成本作的织针、面具、工具、丝轴（0.10.6 实测清单第 11 条：还是前作的骨钉、外壳、护符、灵魂）。
+    /// 门顶的束缚图标（打完套着某个束缚时亮起来的那四个）换成本作的织针、面具、纹章、丝轴（0.10.6 实测清单第 11 条：还是前作的骨钉、外壳、护符、灵魂）。
     /// 门本身、门顶的完成标记照旧是前作的。图集是 OnArrive 异步借的，到了再换（最多等 10 秒）；按前作那张图的大小缩放（保持比例、中心不动）。
     /// 结构是离线读前作 GG_Atrium 核实的：GG_Challenge_Door (1)/Binding Caps/BindingCap_Nail 等，All Bound 下面四张大图。
     /// </summary>
@@ -281,7 +281,7 @@ internal static class Hk1Doors
         img.rectTransform.sizeDelta = n * k;
     }
 
-    /// <summary>挑战界面打开时（BossDoorChallengeUI.Setup 后缀）：标题、说明换成本作的；四个束缚的图标换成本作的织针、面具、工具、丝轴。</summary>
+    /// <summary>挑战界面打开时（BossDoorChallengeUI.Setup 后缀）：标题、说明换成本作的；四个束缚的图标换成本作的织针、面具、纹章、丝轴。</summary>
     internal static void DressChallengeUI(BossDoorChallengeUI ui, PantheonDef p)
     {
         // 前作标题分两行（小字“Pantheon of the”、大字“Master”）；本作的名字是一整句，小字一行写圣所的名字。

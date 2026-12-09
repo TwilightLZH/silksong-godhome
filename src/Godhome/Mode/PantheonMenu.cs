@@ -13,21 +13,21 @@ namespace Godhome;
 /// 束缚按钮照前作 BossDoorChallengeUIBindingButton：确认键套上 / 解开（按钮不失去焦点），镜头小震一下；
 /// 四个都套上时照前作 UpdateAllButtons：镜头中震、四个一起变金。
 /// 图标用丝之歌的物品栏图：织针（_0007_nail_upgrade_icon）、面具（Inv_0030_inv_health_backboard_mask_1）、
-/// 工具包（Inv_0015_tool_pouch_original）、丝轴（Inv_Hornet_Spool_0001_1_full）；套上时盖一层工具栏上锁时的丝（UI_tool_slot_lock_weave0000）。
+/// 猎者纹章（Crest__0014_hunter_lvl4）、丝轴（Inv_Hornet_Spool_0001_1_full）；套上时盖一层工具栏上锁时的丝（UI_tool_slot_lock_weave0000）。
 /// </summary>
 internal static class PantheonMenu
 {
-    internal static readonly Binding[] Order = { Binding.Needle, Binding.Mask, Binding.Tools, Binding.Silk };
+    internal static readonly Binding[] Order = { Binding.Needle, Binding.Mask, Binding.Crest, Binding.Silk };
 
     /// <summary>
     /// 四个束缚的图标（图集, 精灵）：物品栏里的织针、完整的面具（ui 图集；inventory 里的 mask_1 只是一块碎片）、
-    /// 工具包、丝轴。_0007_nail_upgrade_icon 带左右箭头，第一次实机截图里像碎掉的图，换掉了。
+    /// 纹章、丝轴。_0007_nail_upgrade_icon 带左右箭头，第一次实机截图里像碎掉的图，换掉了。
     /// </summary>
     internal static readonly (string Atlas, string Sprite)[] Icons =
     {
         ("inventory", "Hornet_Inv_pane_icons_0003_needle_sharpened"),
         ("ui", "Inv_0030_inv_health_backboard_mask_full"),
-        ("inventory", "Inv_0015_tool_pouch_original"),
+        ("crest", "Crest__0014_hunter_lvl4"),
         ("inventory", "Inv_Hornet_Spool_0001_1_full"),
     };
 
@@ -216,7 +216,7 @@ internal static class PantheonMenu
         {
             Binding.Needle => L.F("BIND_DESC_NEEDLE", bp.NeedleMaxLevel),
             Binding.Mask => L.F("BIND_DESC_MASK", bp.MaxMasks),
-            Binding.Tools => L.Get("BIND_DESC_TOOLS"),
+            Binding.Crest => L.Get("BIND_DESC_CREST"),
             _ => L.F("BIND_DESC_SILK", bp.MaxSilk),
         };
     }

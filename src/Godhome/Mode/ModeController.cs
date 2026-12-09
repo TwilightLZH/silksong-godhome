@@ -1776,7 +1776,7 @@ internal sealed class ModeController : MonoBehaviour
             WasCompleted = rec.Completed,
             WasAllBindings = rec.AllBindings,
             WasNoHits = rec.NoHits,
-            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Tools : 0) | (rec.BoundSilk ? Binding.Silk : 0),
+            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Crest : 0) | (rec.BoundSilk ? Binding.Silk : 0),
         };
         if (!run.Assisted)
         {

@@ -16,18 +16,18 @@ internal enum Binding
     /// <summary>面具束缚（前作外壳）：最多几格血。</summary>
     Mask = 2,
 
-    /// <summary>工具束缚（前作护符）：所有工具（红、蓝、黄）都不算装备；丝技（白色）照前作护符束缚不管法术，照常能放。</summary>
-    Tools = 4,
+    /// <summary>纹章束缚（前作护符）：关闭被动槽，只保留两个主动槽。沿用原工具束缚的位值。</summary>
+    Crest = 4,
 
     /// <summary>灵丝束缚（前作灵魂）：丝上限压低。缚丝照常回血（0.10.8 起少回一格，0.12.0 改回去）。</summary>
     Silk = 8,
 
-    All = Needle | Mask | Tools | Silk,
+    All = Needle | Mask | Crest | Silk,
 }
 
 /// <summary>
 /// [Godhome] 万神殿的束缚。在万神殿连战或手办屋雕像挑战期间生效（ModeController 开始时 Apply、结束或作废时 Clear）。
-/// 面具、工具、灵丝不改存档数据，全部用补丁在读取的地方改结果（存档里的装备、上限都原样留着）。
+/// 面具、纹章、灵丝不改存档数据，全部用补丁在读取的地方改结果（存档里的装备、上限都原样留着）。
 /// 织针是例外（0.10.8，PR #2）：连战期间直接压低实时数据里的 nailUpgrades。存档不受影响：快照在 Apply 之前拍
 /// （ModeController.StartPantheon / StartFight），战斗期间存档只写快照；Clear 时改回原来的等级。
 ///
@@ -41,10 +41,7 @@ internal enum Binding
 /// - 面具：PlayerData.CurrentMaxHealth 本来就是“BoundShell 时取 Min(maxHealth, BoundMaxHealth)”（前作的逻辑还在），
 ///   但 BoundShell / BoundMaxHealth 读的是前作的连战数据（丝之歌里没人设，BoundMaxHealth 直接读会空引用）。
 ///   补丁这两个：束缚时 BoundShell = true、BoundMaxHealth = 上限。HUD 面具上前作的 GGCheckBoundHeart 也看这两个。
-/// - 工具：ToolItemManager.IsToolEquipped（两个重载，ToolItem.IsEquipped / IsEquippedHud 都走它）束缚时返回 false，
-///   和游戏自己的 ToolsActiveStates.Disabled 一样的效果，但不会被场景里的 FSM 改回来。开关时发一次装备变化事件刷新缓存和 HUD。
-///   丝技（ToolItemType.Skill，白色）不算：它和红色工具一样经 GetBoundAttackTool 放出来（HeroController.GetWillThrowTool / ThrowTool），
-///   以前一并挡掉，套着工具束缚就放不了法术（0.10.6 实测清单第 8 条）。前作的护符束缚也不管法术。
+/// - 纹章：装备查询、攻击按键、HUD 和物品栏共用 CrestBinding 的栏位规则。保留实际配装，解开时由装备事件刷新。
 /// - 灵丝：PlayerData.CurrentSilkMaxBasic（HUD 的丝轴按它画）和 CurrentSilkMax（回丝、缚丝判断用）都压到上限。
 ///   丝轴的长度只在 SilkSpool.DrawSpool 里按 CurrentSilkMaxBasic 画，游戏只在丝上限变的时候调它：套上、解开时自己调一次，
 ///   不然丝轴还是原来的长度，只填到 9，看不出上限（实测清单第 9 条）。
@@ -115,7 +112,7 @@ internal static class Bindings
             return L.Get("BIND_NONE");
         }
         var parts = new System.Collections.Generic.List<string>();
-        foreach (Binding x in new[] { Binding.Needle, Binding.Mask, Binding.Tools, Binding.Silk })
+        foreach (Binding x in new[] { Binding.Needle, Binding.Mask, Binding.Crest, Binding.Silk })
         {
             if ((b & x) != 0)
             {
@@ -124,9 +121,6 @@ internal static class Bindings
         }
         return string.Join(L.IsChinese ? "、" : ", ", parts);
     }
-
-    /// <summary>丝技（白色）：工具束缚不管它。</summary>
-    internal static bool IsSkill(ToolItem? tool) => tool != null && tool.Type == ToolItemType.Skill;
 
     /// <summary>
     /// 织针等级压到上限（本来就不超过上限的不变）。Apply 时、每次拷回快照以后调：快照里是原来的等级，拷回来就变回去了。
@@ -256,53 +250,6 @@ internal static class BindMaskValuePatch
             return false;
         }
         return true;
-    }
-}
-
-[HarmonyPatch(typeof(ToolItemManager), nameof(ToolItemManager.IsToolEquipped), new[] { typeof(ToolItem), typeof(ToolEquippedReadSource) })]
-internal static class BindToolsPatch
-{
-    private static bool Prefix(ToolItem tool, ref bool __result)
-    {
-        if (Bindings.Has(Binding.Tools) && !Bindings.IsSkill(tool))
-        {
-            __result = false;
-            return false;
-        }
-        return true;
-    }
-}
-
-[HarmonyPatch(typeof(ToolItemManager), nameof(ToolItemManager.IsToolEquipped), new[] { typeof(string) })]
-internal static class BindToolsByNamePatch
-{
-    private static bool Prefix(string name, ref bool __result)
-    {
-        if (Bindings.Has(Binding.Tools) && !Bindings.IsSkill(ToolItemManager.GetToolByName(name)))
-        {
-            __result = false;
-            return false;
-        }
-        return true;
-    }
-}
-
-/// <summary>
-/// 红色攻击工具不走 IsToolEquipped：扔工具（HeroController 的 GetBoundAttackTool(..., Active, out ...)）和 HUD 的工具图标
-/// （ToolHudIcon，GetBoundAttackTool(..., Hud)）直接读纹章槽位和缓存（反编译 ToolItemManager.cs:768）。
-/// 两个参数的重载也是调这个，所以补这一个就够了。用后缀：原方法照常跑（out 参数、缓存都更新），只把结果换成“没有”（Codex 审查 0.8.0）。
-/// </summary>
-[HarmonyPatch(typeof(ToolItemManager), nameof(ToolItemManager.GetBoundAttackTool),
-    new[] { typeof(AttackToolBinding), typeof(ToolEquippedReadSource), typeof(AttackToolBinding) },
-    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
-internal static class BindAttackToolPatch
-{
-    private static void Postfix(ref ToolItem __result)
-    {
-        if (Bindings.Has(Binding.Tools) && !Bindings.IsSkill(__result))
-        {
-            __result = null!;
-        }
     }
 }
 

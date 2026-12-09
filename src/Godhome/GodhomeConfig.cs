@@ -136,8 +136,8 @@ internal static class GodhomeConfig
             "调试用：自检改跑这个万神殿（id，如 p1）：巡视前厅的门 → 在门前的面板里套上 SelfTestBindings → 开始 → 逐个打完（经过休息点）→ 看结算 → 回到门前。留空 = 照常测单个 Boss。\n" +
             "Debug: make the self-test run this pantheon (id such as p1): tour the atrium doors, set SelfTestBindings in the door panel, begin, fight through (via rest stops), check the result screen and the return to the door. Empty = the usual per-boss self-test.");
         SelfTestBindings = BindHidden(cfg, "Debug", "SelfTestBindings", "",
-            "调试用：万神殿自检要套上的束缚（needle,mask,tools,silk，逗号分隔，all = 全部，留空 = 不套）。\n" +
-            "Debug: bindings for the pantheon self-test (needle,mask,tools,silk; comma separated; all = every one; empty = none).");
+            "调试用：万神殿自检要套上的束缚（needle,mask,crest,silk，逗号分隔，all = 全部，留空 = 不套）。\n" +
+            "Debug: bindings for the pantheon self-test (needle,mask,crest,silk; comma separated; all = every one; empty = none).");
         SelfTestPantheonAbortAt = BindHidden(cfg, "Debug", "SelfTestPantheonAbortAt", 0,
             "调试用：万神殿自检打到第几场时放弃（回大厅，测“作废”那条路；0 = 不放弃）。\n" +
             "Debug: abandon the pantheon self-test at this fight (back to the lobby, to test the failed-run path; 0 = never).");

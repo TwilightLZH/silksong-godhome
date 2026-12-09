@@ -250,6 +250,17 @@ internal static class Arena
         {
             Step("combat bounds", () => BuildPlayerBounds(scene, bounds));
         }
+        if (b.Id == "skull_tyrant_invasion" && scene.name == b.EntryScene)
+        {
+            // 骸底镇的 WalkArea 在玩家留在触发区时反复设为步行。只移除这一场宿主场景的步行组件，保留碰撞体及同一物体上的其他组件。
+            foreach (GameObject root in roots)
+            {
+                foreach (WalkArea area in root.GetComponentsInChildren<WalkArea>(true))
+                {
+                    Object.Destroy(area);
+                }
+            }
+        }
         Step("exits", () => CloseExits(scene, roots));
         Step("interactables", () => ClearInteractables(b, roots));
         Step("waves", () => SkipWaves(b, scene, roots));
@@ -1225,6 +1236,10 @@ internal static class Arena
         if (b == null || hero == null)
         {
             return false;
+        }
+        if (b.Id == "skull_tyrant_invasion")
+        {
+            hero.SetWalkZone(false);
         }
         EnteredVia = hero.GetEntryGateName();
         Landed = hero.transform.position;

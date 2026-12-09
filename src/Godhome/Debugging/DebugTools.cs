@@ -1727,10 +1727,11 @@ internal sealed partial class DebugTools : MonoBehaviour
                 case "shell":
                     b |= Binding.Mask;
                     break;
+                case "crest":
                 case "tools":
                 case "tool":
                 case "charms":
-                    b |= Binding.Tools;
+                    b |= Binding.Crest;
                     break;
                 case "silk":
                 case "soul":
@@ -1748,6 +1749,49 @@ internal sealed partial class DebugTools : MonoBehaviour
         GodhomePlugin.Log.LogInfo($"[Godhome]   万神殿自检 / pantheon check: {line}");
     }
 
+    /// <summary>用当前配装逐方向核对实际可用的槽和 HUD，空槽也要保持为空。</summary>
+    private static bool CheckCrestSlots(PlayerData pd, out string note)
+    {
+        ToolCrest crest = ToolItemManager.GetCrestByName(pd.CurrentCrestID);
+        var slots = crest.Slots;
+        var equipped = crest.SaveData.Slots;
+        int red = 0;
+        int skills = 0;
+        bool ok = true;
+        foreach (AttackToolBinding dir in new[] { AttackToolBinding.Neutral, AttackToolBinding.Up, AttackToolBinding.Down })
+        {
+            ToolItem? expected = null;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].AttackBinding == dir && CrestBinding.IsSlotOpen(crest, i) && equipped != null && i < equipped.Count
+                    && !string.IsNullOrEmpty(equipped[i].EquippedTool))
+                {
+                    expected = ToolItemManager.GetToolByName(equipped[i].EquippedTool);
+                    break;
+                }
+            }
+            ToolItem? active = ToolItemManager.GetBoundAttackTool(dir, ToolEquippedReadSource.Active, out _);
+            ToolItem? hud = ToolItemManager.GetBoundAttackTool(dir, ToolEquippedReadSource.Hud, out _);
+            ok &= active == expected && hud == expected;
+            if (active != null && active.Type == ToolItemType.Red)
+            {
+                red++;
+            }
+            if (active != null && active.Type == ToolItemType.Skill)
+            {
+                skills++;
+            }
+        }
+        ok &= pd.CurrentCrestID switch
+        {
+            "Toolmaster" => red <= 2 && skills == 0,
+            "Spell" => skills <= 2 && red == 0,
+            _ => red <= 1 && skills <= 1,
+        };
+        note = $"，纹章 / crest {pd.CurrentCrestID}，红工具 / red tools {red}，丝技 / skills {skills}";
+        return ok;
+    }
+
     /// <summary>
     /// 丝技能不能放（万神殿自检“束缚生效”用）：丝给到上限，三个方向绑着的丝技逐个过 HeroController.CanThrowTool（私有，按键放时也是它）。
     /// 没绑丝技的存档记“没有丝技”，不算失败。丝原来多少就还原多少。
@@ -1763,7 +1807,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         var skills = new List<(AttackToolBinding Dir, ToolItem Tool)>();
         foreach (AttackToolBinding d in new[] { AttackToolBinding.Neutral, AttackToolBinding.Up, AttackToolBinding.Down })
         {
-            if (ToolItemManager.GetBoundAttackTool(d, ToolEquippedReadSource.Active, out _) is ToolItem t && Bindings.IsSkill(t))
+            if (ToolItemManager.GetBoundAttackTool(d, ToolEquippedReadSource.Active, out _) is ToolItem t && t.Type == ToolItemType.Skill)
             {
                 skills.Add((d, t));
             }
@@ -1933,7 +1977,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 {
                     yield return Wait(2f);
                     BossDoorChallengeUIBindingButton[] buttons = { ui.boundNailButton, ui.boundHeartButton, ui.boundCharmsButton, ui.boundSoulButton };
-                    Binding[] order = { Binding.Needle, Binding.Mask, Binding.Tools, Binding.Silk };
+                    Binding[] order = { Binding.Needle, Binding.Mask, Binding.Crest, Binding.Silk };
                     for (int i = 0; i < 4; i++)
                     {
                         if ((bindings & order[i]) != 0 && buttons[i] != null && !buttons[i].Selected)
@@ -2150,18 +2194,11 @@ internal sealed partial class DebugTools : MonoBehaviour
                 Check("快照织针等级 / saved needle level", savedNeedle == lobbyNeedle, $"{savedNeedle}/{lobbyNeedle}");
                 bool maskOk = (bindings & Binding.Mask) == 0 || pd.CurrentMaxHealth <= PantheonCatalog.Bindings.MaxMasks;
                 bool silkOk = (bindings & Binding.Silk) == 0 || pd.CurrentSilkMax <= PantheonCatalog.Bindings.MaxSilk;
-                // 0.10.5：念珠、碎片无限以后，工具束缚照样要让所有攻击工具扔不出去（三个方向都没有绑定的工具，主角也拿不到要扔的工具）。
                 bool toolsOk = true;
                 string toolsNote = "";
-                if ((bindings & Binding.Tools) != 0)
+                if ((bindings & Binding.Crest) != 0)
                 {
-                    // 0.10.6：丝技（白色）不归工具束缚管，只数红、蓝、黄。
-                    HeroController hc = HeroController.instance;
-                    int bound = new[] { AttackToolBinding.Neutral, AttackToolBinding.Up, AttackToolBinding.Down }
-                        .Count(d => ToolItemManager.GetBoundAttackTool(d, ToolEquippedReadSource.Active, out _) is ToolItem t && !Bindings.IsSkill(t));
-                    bool willThrow = hc != null && hc.GetWillThrowTool(false) && !Bindings.IsSkill(Traverse.Create(hc).Field("willThrowTool").GetValue<ToolItem>());
-                    toolsOk = bound == 0 && !willThrow;
-                    toolsNote = $"，工具 / tools 能扔的方向 / throwable bindings {bound}，主角要扔 / hero will throw {willThrow}，念珠 / rosaries {pd.geo}，碎片 / shards {pd.ShellShards}";
+                    toolsOk = CheckCrestSlots(pd, out toolsNote);
                 }
                 // 0.10.6 实测清单第 8 条：开着灵丝束缚放不了法术。丝给到上限（束缚下 9），每个方向绑着的丝技都要能放（CanThrowTool，和按键放时同一个判断）。
                 string skillNote = SkillCheck(pd, out bool skillsOk);

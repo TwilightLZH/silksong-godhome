@@ -49,14 +49,14 @@
 
 ## 四种束缚（丝之歌版本）
 
-| 前作 | 本作 | 效果（0.10.8） | 做法 |
+| 前作 | 本作 | 效果 | 做法 |
 |---|---|---|---|
 | 骨钉 | 织针束缚 | 织针在连战中至多二级，普通针击和依赖织针的丝技都按实际等级结算 | 临时限制实时 `PlayerData.nailUpgrades`，每次换场恢复快照后重新套用，退出时恢复原等级 |
 | 外壳 | 面具束缚 | 最多 5 格血（前作 4 格；丝之歌一次扣两格的攻击多，0.10.7 改成 5。0.12.0 改回过 4，0.12.1 定为 5） | `PlayerData.CurrentMaxHealth` 自己会看 `BoundShell`：补丁 `BoundShell` / `BoundMaxHealth` |
-| 护符 | 工具束缚 | 所有工具（红、蓝、黄）都不算装备，纹章不动；存档里的装备不改 | 补丁 `ToolItemManager.IsToolEquipped`（两个重载） |
+| 护符 | 纹章束缚 | 黄、蓝槽失效。萨满保留无方向和向上的两个丝技，建筑师保留这两个方向的红工具，其他纹章保留一个丝技和一件红工具。空槽不递补 | `CrestBinding` 过滤装备、攻击按键和物品栏操作，保留存档配装 |
 | 灵魂 | 灵丝束缚 | 丝上限压到 9（刚够一次缚丝回血）。缚丝照常回血：0.10.8–0.11.0 少回一格（普通 3 → 2），0.12.0 改回 | 补丁 `PlayerData.CurrentSilkMaxBasic` / `CurrentSilkMax` |
 
-参数在 `data/pantheons.json` 的 `bindings` 里（needleMaxLevel 2、maxMasks 5、maxSilk 9）。束缚只在连战期间生效，结束、作废、回标题都会解开。
+参数在 `data/pantheons.json` 的 `bindings` 里（needleMaxLevel 2、maxMasks 5、maxSilk 9）。束缚在万神殿连战或已选择束缚的手办屋雕像挑战中生效，挑战结束、作废或回标题时解开。
 
 完成记录：完成 / 用过的每种束缚 / 全束缚 / 无伤，存在神居存档的插件记录里（不写游戏存档字段）。
 
