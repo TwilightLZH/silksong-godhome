@@ -4,11 +4,11 @@ using HarmonyLib;
 namespace Godhome;
 
 /// <summary>
-/// 神居的念珠供念珠炮免费使用；甲壳碎片是有限的制作材料，只在坐稳长椅时补给。
+/// 神居的念珠供念珠炮免费使用；甲壳碎片在新建存档、挑战开始和坐稳长椅时补满，制作工具按原价扣除。
 /// </summary>
 internal static class GodhomeResources
 {
-    internal const int BenchShards = 800;
+    internal const int FullShards = 800;
     private const int Reserve = 9999;
 
     /// <summary>念珠储备不超过游戏上限；上限尚未加载时沿用默认值。</summary>
@@ -41,12 +41,12 @@ internal static class GodhomeResources
         return 1;
     }
 
-    internal static void RefillBenchShards(PlayerData pd)
+    internal static void RefillShards(PlayerData pd)
     {
         if (ReferenceEquals(pd, Current()))
         {
-            pd.ShellShards = BenchShards;
-            CurrencyCounter.ToValue(BenchShards, CurrencyType.Shard);
+            pd.ShellShards = FullShards;
+            CurrencyCounter.ToValue(FullShards, CurrencyType.Shard);
         }
     }
 

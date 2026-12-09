@@ -195,7 +195,7 @@ internal sealed class PantheonRestBench : MonoBehaviour
         yield return new WaitForEndOfFrame();
         if (seated && Serving(ModeController.Instance))
         {
-            GodhomeResources.RefillBenchShards(pd);
+            GodhomeResources.RefillShards(pd);
         }
     }
 }

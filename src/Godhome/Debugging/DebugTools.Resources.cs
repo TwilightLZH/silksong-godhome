@@ -57,7 +57,7 @@ internal sealed partial class DebugTools
         GameManager gm = GameManager.instance;
         HeroController hero = HeroController.instance;
         int wantGeo = GodhomeResources.RosaryTarget();
-        const int benchShards = GodhomeResources.BenchShards;
+        const int benchShards = GodhomeResources.FullShards;
         string Have() => $"念珠 / rosaries {pd.geo}，碎片 / shards {pd.ShellShards}（长椅补给 / bench {benchShards}；上限 / caps {Gameplay.GetCurrencyCap(CurrencyType.Money)}/{Gameplay.GetCurrencyCap(CurrencyType.Shard)}）";
         bool Balance(int shards) => pd.geo == wantGeo && pd.ShellShards == shards;
         GodhomePlugin.Log.LogInfo($"[Godhome] 资源自检开始 / resource self-test: {Have()}");
@@ -67,7 +67,7 @@ internal sealed partial class DebugTools
         pd.ShellShards = 2;
         yield return Frames(3);
         ResCheck("只补念珠 / only rosaries topped up", Balance(2), Have());
-        GodhomeResources.RefillBenchShards(pd);
+        GodhomeResources.RefillShards(pd);
         ResCheck("长椅补满碎片 / bench shard refill", Balance(benchShards), Have());
 
         // 2. 游戏自己的花钱入口：主角的 TakeCurrency（念珠炮、受伤掉钱走这条）、商店式 TakeCurrency、CurrencyManager.TakeGeo/TakeShards、PlayerData 直接扣。
@@ -148,7 +148,7 @@ internal sealed partial class DebugTools
                 yield return Frames(4);
                 ResCheck("碎片不足不能补该工具 / no shards, no refill", pd.GetToolData(shardTool.name).AmountLeft == 0 && Balance(0), Have());
 
-                GodhomeResources.RefillBenchShards(pd);
+                GodhomeResources.RefillShards(pd);
                 bool crafted = ToolItemManager.TryReplenishTools(true, ToolItemManager.ReplenishMethod.QuickCraft);
                 yield return Frames(4);
                 int after = pd.GetToolData(shardTool.name).AmountLeft;

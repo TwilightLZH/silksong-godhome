@@ -133,7 +133,7 @@ internal static class GodhomeSave
         SetLobbyCheckpoint(pd);
         int n = ApplyFields(pd);
         pd.health = pd.maxHealth;
-        pd.ShellShards = GodhomeResources.BenchShards;
+        pd.ShellShards = GodhomeResources.FullShards;
         justCreated = pd;
         GodhomePlugin.Log.LogInfo($"[Godhome] 新建神居存档 / new godhome save: respawn {pd.respawnScene} @ {pd.respawnMarkerName}, {n} 个满配字段 / kit fields set, masks {pd.maxHealthBase}, silk {pd.silkMax}");
     }
@@ -231,9 +231,9 @@ internal static class GodhomeSave
             changed++;
         }
         // 旧版的无限储备可能超过 800。读档只裁掉多出的碎片，已经花掉的不补回。
-        if (pd.ShellShards > GodhomeResources.BenchShards)
+        if (pd.ShellShards > GodhomeResources.FullShards)
         {
-            pd.ShellShards = GodhomeResources.BenchShards;
+            pd.ShellShards = GodhomeResources.FullShards;
             changed++;
         }
         changed += GodhomeResources.RefillRosaries(pd);
