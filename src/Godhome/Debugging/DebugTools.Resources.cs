@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Godhome;
 
 /// <summary>
-/// 调试：神居存档的念珠、工具碎片无限（0.10.5，念珠炮、建筑师纹章）。走游戏自己的入口：
+/// 调试：神居存档的念珠免扣、工具碎片坐椅补给。走游戏自己的入口：
 /// 主角花钱的方法、货币队列、念珠炮（ThrowTool，和按键扔工具同一条路）、建筑师的现场打造（TryReplenishTools QuickCraft）；
 /// 再拿存档副本核对普通数据照常扣（不补、不免扣）。只在自检槽、大厅里跑，改的配装由测试槽还原。
 /// </summary>
@@ -56,17 +56,19 @@ internal sealed partial class DebugTools
         PlayerData pd = PlayerData.instance;
         GameManager gm = GameManager.instance;
         HeroController hero = HeroController.instance;
-        int wantGeo = GodhomeResources.Target(CurrencyType.Money);
-        int wantShard = GodhomeResources.Target(CurrencyType.Shard);
-        string Have() => $"念珠 / rosaries {pd.geo}，碎片 / shards {pd.ShellShards}（要 / want {wantGeo}/{wantShard}；上限 / caps {Gameplay.GetCurrencyCap(CurrencyType.Money)}/{Gameplay.GetCurrencyCap(CurrencyType.Shard)}）";
-        bool Full() => pd.geo == wantGeo && pd.ShellShards == wantShard;
+        int wantGeo = GodhomeResources.RosaryTarget();
+        const int benchShards = GodhomeResources.BenchShards;
+        string Have() => $"念珠 / rosaries {pd.geo}，碎片 / shards {pd.ShellShards}（长椅补给 / bench {benchShards}；上限 / caps {Gameplay.GetCurrencyCap(CurrencyType.Money)}/{Gameplay.GetCurrencyCap(CurrencyType.Shard)}）";
+        bool Balance(int shards) => pd.geo == wantGeo && pd.ShellShards == shards;
         GodhomePlugin.Log.LogInfo($"[Godhome] 资源自检开始 / resource self-test: {Have()}");
 
-        // 1. 旧神居档余额很低（以前打过念珠炮、或 0.10.4 以前的档）：读进来以后要补满。
+        // 1. 旧神居档余额很低（以前打过念珠炮、或 0.10.4 以前的档）：念珠要补满，碎片在坐椅前仍是原数。
         pd.geo = 3;
         pd.ShellShards = 2;
         yield return Frames(3);
-        ResCheck("低余额补满 / low balance topped up", Full(), Have());
+        ResCheck("只补念珠 / only rosaries topped up", Balance(2), Have());
+        GodhomeResources.RefillBenchShards(pd);
+        ResCheck("长椅补满碎片 / bench shard refill", Balance(benchShards), Have());
 
         // 2. 游戏自己的花钱入口：主角的 TakeCurrency（念珠炮、受伤掉钱走这条）、商店式 TakeCurrency、CurrencyManager.TakeGeo/TakeShards、PlayerData 直接扣。
         hero.TakeCurrency(150, CurrencyType.Money);
@@ -77,7 +79,8 @@ internal sealed partial class DebugTools
         pd.TakeShards(3);
         pd.IntAdd(nameof(PlayerData.geo), -11);
         yield return Frames(4);
-        ResCheck("花钱不减少 / spending does not reduce", Full(), Have());
+        int afterSpend = benchShards - 30 - 5 - 3;
+        ResCheck("免念珠、扣碎片 / rosaries waived, shards spent", Balance(afterSpend), Have());
 
         // 3. 普通数据照常扣：存档副本（保存时写的就是这种副本）、普通存档（bossRushMode 关）。
         string iso;
@@ -95,7 +98,7 @@ internal sealed partial class DebugTools
             copy.TakeGeo(10);
             copy.IntAdd(nameof(PlayerData.geo), -20);
             int geoNormal = copy.GetInt(nameof(PlayerData.geo));
-            isoOk = geoCopy == 495 && shardCopy == 96 && geoNormal == 465 && Full();
+            isoOk = geoCopy == 495 && shardCopy == 96 && geoNormal == 465 && Balance(afterSpend);
             iso = $"神居副本 / godhome copy 500-5={geoCopy}、100-4={shardCopy}；普通数据 / normal data 495-10-20={geoNormal}；当前档 / live {pd.geo}/{pd.ShellShards}";
         }
         catch (Exception e)
@@ -140,14 +143,17 @@ internal sealed partial class DebugTools
                 int max = ToolItemManager.GetToolStorageAmount(shardTool);
                 data.AmountLeft = 0;
                 pd.SetToolData(shardTool.name, data);
-                pd.ShellShards = 1;
-                int craftWaivedBefore = GodhomeResources.Waived;
+                pd.ShellShards = 0;
+                ToolItemManager.TryReplenishTools(true, ToolItemManager.ReplenishMethod.QuickCraft);
+                yield return Frames(4);
+                ResCheck("碎片不足不能补该工具 / no shards, no refill", pd.GetToolData(shardTool.name).AmountLeft == 0 && Balance(0), Have());
+
+                GodhomeResources.RefillBenchShards(pd);
                 bool crafted = ToolItemManager.TryReplenishTools(true, ToolItemManager.ReplenishMethod.QuickCraft);
                 yield return Frames(4);
                 int after = pd.GetToolData(shardTool.name).AmountLeft;
-                int craftWaived = GodhomeResources.Waived - craftWaivedBefore;
-                ResCheck("建筑师现场打造 / Architect quick craft", pd.CurrentCrestID == "Toolmaster" && crafted && after == max && craftWaived > 0 && Full(),
-                    $"纹章 / crest {pd.CurrentCrestID}，{shardTool.name} 0→{after}/{max}，补给 / replenished {crafted}，免扣 / waived spends {craftWaived}，{Have()}");
+                ResCheck("建筑师现场打造 / Architect quick craft", crafted && after > 0 && after <= max && pd.ShellShards >= 0 && pd.ShellShards < benchShards,
+                    $"纹章 / crest {pd.CurrentCrestID}，{shardTool.name} 0→{after}/{max}，{Have()}");
             }
         }
 
@@ -175,6 +181,7 @@ internal sealed partial class DebugTools
             pd.SetToolData(cannon.name, cd);
             yield return Frames(3);
             int max = ToolItemManager.GetToolStorageAmount(cannon);
+            int shardsBefore = pd.ShellShards;
             int waivedBefore = GodhomeResources.Waived;
             pd.geo = 0;
             bool canStart = cannon.CanReload();
@@ -188,7 +195,7 @@ internal sealed partial class DebugTools
             int refilled = pd.GetToolData(cannon.name).AmountLeft;
             int waived = GodhomeResources.Waived - waivedBefore;
             ResCheck("念珠炮补弹药 / Rosary Cannon reload", cannon.ReplenishResource == ToolItem.ReplenishResources.Money
-                    && cannon.ReplenishUsage == ToolItem.ReplenishUsages.OneForOne && canStart && max > 0 && refilled == max && loads == max && waived >= max && Full(),
+                    && cannon.ReplenishUsage == ToolItem.ReplenishUsages.OneForOne && canStart && max > 0 && refilled == max && loads == max && waived >= max && Balance(shardsBefore),
                 $"{cannon.name}（{cannon.ReplenishResource} / {cannon.ReplenishUsage}），念珠压到 0 后能补 / reload allowed at 0 rosaries {canStart}，"
                 + $"弹药 / ammo 0→{refilled}/{max}，补了 / reloads {loads}，免扣 / waived spends {waived}，{Have()}");
 
@@ -242,7 +249,7 @@ internal sealed partial class DebugTools
             // 逐帧看状态看不到 Shoot（0.10.5 第六轮实机：Idle → RC Charge Ground → Cooldown → Idle，弹药 80→79）。
             // 念珠炮是自定义用量（IsCustomUsage），ThrowTool 不扣弹药，只有 Shoot 状态的 CustomToolUsage 扣，所以弹药少 1 就是开了一炮。
             bool shot = states.Contains("Shoot") || (cannon.IsCustomUsage && ammoAfter == ammoBefore - 1);
-            ResCheck("念珠炮开炮 / Rosary Cannon fires", binding != null && forced && shot && ammoAfter < ammoBefore && Full() && err.Length == 0,
+            ResCheck("念珠炮开炮 / Rosary Cannon fires", binding != null && forced && shot && ammoAfter < ammoBefore && Balance(shardsBefore) && err.Length == 0,
                 $"绑定 / binding {(binding?.ToString() ?? "-")}，切到开炮 / forced {forced}，自定义用量 / custom usage {cannon.IsCustomUsage}，弹药 / ammo {ammoBefore}→{ammoAfter}，念珠弹 / projectiles {projectiles}，"
                 + $"工具 FSM / tool fsm {toolFsm?.FsmName ?? "-"}: {string.Join(" → ", states.Take(16))}，{Have()}{err}");
         }

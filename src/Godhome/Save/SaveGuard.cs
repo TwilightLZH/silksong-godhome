@@ -12,7 +12,7 @@ namespace Godhome;
 /// <summary>
 /// [Godhome] 存档保护（第二版：每场战斗一份快照）。
 /// 开战前，用游戏自己的序列化器（SaveDataUtility）把大厅里的 PlayerData + SceneData 存成快照。
-/// 战斗期间游戏照常存档，但写进存档文件的是快照（见 SavePatches）；DataManager 照常保存模式进度。
+/// 战斗期间存档沿用快照，只带上当前的甲壳碎片余额（见 SavePatches）；DataManager 照常保存模式进度。
 /// 回大厅时把快照按游戏的 JSON 合约逐字段拷回内存里的同一个对象（HeroController 等缓存了引用，不能换对象），再丢掉快照。
 /// </summary>
 internal static class SaveGuard
@@ -202,6 +202,8 @@ internal static class SaveGuard
         {
             throw new InvalidOperationException("[Godhome] snapshot copy has no playerData/sceneData");
         }
+        // 玩家在挑战中花掉或坐椅补回的碎片，保存退出时也按实际余额写盘。
+        fresh.playerData.ShellShards = gm.playerData.ShellShards;
         livePd = gm.playerData;
         liveSd = gm.sceneData;
         installedPd = fresh.playerData;
@@ -288,11 +290,21 @@ internal static class SaveGuard
         RequireOwner(gm, "还原 / restore (" + when + ")");
         SaveGameData fresh = Fresh();
         JsonSerializer ser = Serializer();
-        int n1 = CopyContract(ser, fresh.playerData, gm.playerData);
-        int n2 = CopyContract(ser, fresh.sceneData, gm.sceneData);
-        if (!VerifyRestored(gm, when))
+        // 换 Boss、回大厅的两次还原都走这里。照常逐字核对原快照，核对结束后保留玩家实际剩下的碎片。
+        int shards = gm.playerData.ShellShards;
+        int n1, n2;
+        try
         {
-            throw new InvalidOperationException("[Godhome] restored data does not match the snapshot; keeping the snapshot");
+            n1 = CopyContract(ser, fresh.playerData, gm.playerData);
+            n2 = CopyContract(ser, fresh.sceneData, gm.sceneData);
+            if (!VerifyRestored(gm, when))
+            {
+                throw new InvalidOperationException("[Godhome] restored data does not match the snapshot; keeping the snapshot");
+            }
+        }
+        finally
+        {
+            gm.playerData.ShellShards = shards;
         }
         // 这几个运行时字段不进存档（NonSerialized），战斗里可能被改：恢复成拍快照时的值，不一律清空（Codex 复审）。
         entryRespawn?.Apply(gm.playerData);

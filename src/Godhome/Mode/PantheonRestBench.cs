@@ -1,3 +1,4 @@
+using System.Collections;
 using HutongGames.PlayMaker;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace Godhome;
 ///
 /// 休息点有两种：有前作时是温泉 GG_Spa 的前作长椅，没有时是本作的长椅房间（PantheonCatalog.RestScene）。两种都只是歇脚：
 /// - 不登记复活点、不存档（Set Respawn 关掉；本作长椅的 Save Game 状态里的 SaveGame 动作停用）。连战中的死亡、读档都回大厅。
-/// - 坐稳（Bench Control 进 Resting）时补一次工具（RunToolSupply.RefillAtRest），清掉蛆水状态。
+/// - 坐稳（Bench Control 进 Resting）时补一次工具和甲壳碎片，清掉蛆水状态。
 /// - 丝不在到场时回满（到 0.10.7 是到场回满）：带着上一场剩下的丝进来，坐着由风灵谣一格一格回。
 ///   本作长椅自己有 Eva Heal FSM；前作长椅没有，这里照它的节奏补（起效约 1.26 秒，之后每 0.26 秒一格，
 ///   要有 HasBoundCrestUpgrader；光效和音效见 SylphsongEffects；Eva Heal 的导出见 reference/fsm/Peak_07.txt）。
@@ -17,7 +18,7 @@ namespace Godhome;
 /// 前作神居三个房间里的长椅（0.12.2，玩家反馈“只有温泉的椅子会回复灵丝和工具，神居的不会”）：前作的 Bench Control 坐下时
 /// 只在 Rest Burst 里回血（HeroController.MaxHealth），没有本作长椅的回丝（MaxRegenSilk、Eva Heal）和补工具（TryReplenishTools）。
 /// 照温泉长椅补上：人在大厅（LoomState.Lobby）坐稳时补工具、清蛆水，再由风灵谣回丝。坐下、存档、起身都还是前作长椅自己的流程
-/// （存档见 Hk1SaveBench），这里不改 FSM。没有前作时大厅是本作的长椅（织忆圣所），原版就会回丝、补工具（碎片由 GodhomeResources 供应），不挂这个。
+/// （存档见 Hk1SaveBench），这里不改 FSM。没有前作时大厅是本作的长椅（织忆圣所），由原版回丝，这个组件负责补给。
 /// </summary>
 internal sealed class PantheonRestBench : MonoBehaviour
 {
@@ -162,6 +163,7 @@ internal sealed class PantheonRestBench : MonoBehaviour
                 hero.MaxHealth();
             }
             RunToolSupply.RefillAtRest(pd);
+            StartCoroutine(RefillShardsAfterRest(pd));
             if (hero != null && hero.cState.isMaggoted)
             {
                 hero.SetIsMaggoted(false);
@@ -184,6 +186,16 @@ internal sealed class PantheonRestBench : MonoBehaviour
             {
                 effects.End(true);
             }
+        }
+    }
+
+    private IEnumerator RefillShardsAfterRest(PlayerData pd)
+    {
+        // 本作长椅自动制作工具的扣款由 CurrencyManager 在 LateUpdate 结算。等本帧结算完再发满 800。
+        yield return new WaitForEndOfFrame();
+        if (seated && Serving(ModeController.Instance))
+        {
+            GodhomeResources.RefillBenchShards(pd);
         }
     }
 }

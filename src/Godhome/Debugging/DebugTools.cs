@@ -1040,12 +1040,14 @@ internal sealed partial class DebugTools : MonoBehaviour
 
         // 照玩家按上：FSM 里 ListenForUp 收到上键发的就是 UP PRESSED。
         int hpBefore = pd.health, blueBefore = pd.healthBlue;
+        pd.ShellShards = 17;
         bench.SendEvent("UP PRESSED");
         yield return WaitFor(() => bench.ActiveStateName == "Resting", 8f);
         yield return Wait(1f);
         Check("坐上长椅 / sat on the bench", bench.ActiveStateName == "Resting" && pd.atBench && !hc.acceptingInput && Mathf.Abs(hc.transform.position.x - bp.x) < 1f,
             $"{bench.ActiveStateName}，atBench {pd.atBench}，能动 / input {hc.acceptingInput}，动画 / clip {anim?.CurrentClip?.name ?? "-"}，人在 / hero at {hc.transform.position}，"
             + $"血 / hp {pd.health}/{pd.CurrentMaxHealth}，Set Respawn {(setRespawn.HasValue ? setRespawn.Value.ToString() : "-")}");
+        Check("休息点长椅补满甲壳碎片 / spa bench refills shards", pd.ShellShards == GodhomeResources.BenchShards, pd.ShellShards.ToString());
         // 温泉长椅照规矩回满血、清蓝血：前作 Bench Control 的 Rest Burst 调 HeroController.MaxHealth，坐下前满不满血都一样
         // （审查担心先泡满再坐能留着蓝血又补满药液）。连战测试在上一场赢了以后给过 2 格蓝血，带到这里。
         Check("温泉长椅回满血、清蓝血 / spa bench heals to full and clears blue", pd.health == pd.CurrentMaxHealth && pd.healthBlue == 0,
@@ -1093,6 +1095,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 && t is not ToolItemStatesLiquid && ToolItemManager.GetToolStorageAmount(t) > 0);
         int cap = tool != null ? ToolItemManager.GetToolStorageAmount(tool) : 0;
         int Left() => tool != null ? pd.GetToolData(tool.name).AmountLeft : -1;
+        pd.ShellShards = 17;
         hc.TakeSilk(pd.silk);
         if (tool != null)
         {
@@ -1125,6 +1128,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         yield return Shots.Capture(shot + "-sit.jpg", shots);
         Check("大厅长椅回满丝 / the lobby bench refills silk", pd.silk >= pd.CurrentSilkMax,
             $"丝 / silk {pd.silk}/{pd.CurrentSilkMax}，用时 / after {took:0.0} 秒 / s，{bench.ActiveStateName}");
+        Check("大厅长椅补满甲壳碎片 / lobby bench refills shards", pd.ShellShards == GodhomeResources.BenchShards, pd.ShellShards.ToString());
         Check("大厅长椅补满工具 / the lobby bench refills tools", tool != null && Left() >= cap,
             $"{tool?.name ?? "-"} {Left()}/{cap}，用时 / after {took:0.0} 秒 / s");
 
@@ -1560,7 +1564,7 @@ internal sealed partial class DebugTools : MonoBehaviour
             }
         }
 
-        // 0.10.5：念珠、工具碎片无限（念珠炮、建筑师），走游戏自己的花钱、开炮、现场打造入口。
+        // 念珠免扣、甲壳碎片限量，走游戏自己的花钱、开炮、现场打造入口。
         if (abort == null && mc.State == LoomState.Lobby && Allowed())
         {
             yield return Beating(ResourceSelfTest());

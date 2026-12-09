@@ -4,52 +4,50 @@ using HarmonyLib;
 namespace Godhome;
 
 /// <summary>
-/// 神居的念珠、工具碎片：保留足够的真实字段值供工具/FSM的“能不能用”检查，
-/// 消耗时将扣款改成 0，仍执行游戏原有流程。不是一次性发一笔钱，也不改普通工具弹药、灵丝或工具束缚。
+/// 神居的念珠供念珠炮免费使用；甲壳碎片是有限的制作材料，只在坐稳长椅时补给。
 /// </summary>
 internal static class GodhomeResources
 {
-    // 数值供直接读取 PlayerData 字段的条件使用；消费入口免扣，通用写入和实时兜底补给维持储备。
-    // 补到游戏自己的上限（Gameplay.GetCurrencyCap，随工具袋升级变大；HUD 显示的就是满的），最多 9999：
-    // 上限没配置时游戏返回 9999999，不能照抄（审查 PR #1：原来固定 9999，可能超过上限，捡钱时 AddGeo 又会压回上限）。
-    internal const int Reserve = 9999;
+    internal const int BenchShards = 800;
+    private const int Reserve = 9999;
 
-    /// <summary>神居存档里这种货币应保持的余额。</summary>
-    internal static int Target(CurrencyType type)
+    /// <summary>念珠储备不超过游戏上限；上限尚未加载时沿用默认值。</summary>
+    internal static int RosaryTarget()
     {
         int cap = Reserve;
         try
         {
-            cap = GlobalSettings.Gameplay.GetCurrencyCap(type);
+            cap = GlobalSettings.Gameplay.GetCurrencyCap(CurrencyType.Money);
         }
         catch (Exception)
         {
-            // 设置还没加载（极早期）：用 9999，下一次补给再按上限来。
+            // 设置还没加载（极早期）：下一次补给再按上限来。
         }
         return Math.Max(1, Math.Min(cap, Reserve));
     }
 
-    /// <summary>新建/读档补满配时调用，在开战快照之前补齐；较大的现有余额不减少。</summary>
-    internal static int Refill(PlayerData? pd)
+    internal static int RefillRosaries(PlayerData? pd)
     {
         if (!GodhomeSave.IsGodhome(pd))
         {
             return 0;
         }
-        int changed = 0;
-        int geo = Target(CurrencyType.Money);
-        int shards = Target(CurrencyType.Shard);
-        if (pd!.geo < geo)
+        int geo = RosaryTarget();
+        if (pd!.geo >= geo)
         {
-            pd.geo = geo;
-            changed++;
+            return 0;
         }
-        if (pd.ShellShards < shards)
+        pd.geo = geo;
+        return 1;
+    }
+
+    internal static void RefillBenchShards(PlayerData pd)
+    {
+        if (ReferenceEquals(pd, Current()))
         {
-            pd.ShellShards = shards;
-            changed++;
+            pd.ShellShards = BenchShards;
+            CurrencyCounter.ToValue(BenchShards, CurrencyType.Shard);
         }
-        return changed;
     }
 
     /// <summary>
@@ -67,17 +65,15 @@ internal static class GodhomeResources
         return ReferenceEquals(pd, gm.playerData) && GodhomeSave.IsGodhome(pd) ? pd : null;
     }
 
-    internal static bool IsSupplied(CurrencyType type) => type is CurrencyType.Money or CurrencyType.Shard;
-
-    /// <summary>PlayMaker 等也会用按名字访问整数的入口，只照顾这两个字段和当前实时神居对象。</summary>
+    /// <summary>PlayMaker 等也会用按名字访问整数的入口，只照顾念珠字段和当前实时神居对象。</summary>
     internal static void RefillField(PlayerData? pd, string intName)
     {
-        if (intName is not (nameof(PlayerData.geo) or nameof(PlayerData.ShellShards)) ||
+        if (intName != nameof(PlayerData.geo) ||
             pd == null || !ReferenceEquals(pd, Current()))
         {
             return;
         }
-        if (Refill(pd) > 0)
+        if (RefillRosaries(pd) > 0)
         {
             Restored++;
         }
@@ -86,7 +82,7 @@ internal static class GodhomeResources
     /// <summary>ModeController 每帧调：游戏直接改字段（不走任何入口）的扣款在下一帧补回。</summary>
     internal static void Tick()
     {
-        if (Refill(Current()) > 0)
+        if (RefillRosaries(Current()) > 0)
         {
             Restored++;
         }
@@ -99,33 +95,46 @@ internal static class GodhomeResources
     internal static int Waived { get; private set; }
 
     /// <summary>只修改正向扣款。0/负数的原始语义不变；不跳过原方法的通知、排队等工作。</summary>
-    internal static void ProtectSpend(PlayerData? pd, ref int amount)
+    internal static void ProtectRosarySpend(PlayerData? pd, ref int amount)
     {
         if (amount <= 0 || pd == null || !ReferenceEquals(pd, Current()))
         {
             return;
         }
-        Refill(pd);
+        RefillRosaries(pd);
         amount = 0;
         Waived++;
     }
 }
 
-/// <summary>念珠炮、建筑师等查询余额时也补齐，覆盖演出直接清零后首次使用的条件检查。</summary>
+/// <summary>退出原版记忆区域时，HeroItemsState.Apply 会还原进入时的碎片。神居挑战沿用当前余额。</summary>
+[HarmonyPatch(typeof(HeroItemsState), nameof(HeroItemsState.Apply))]
+internal static class GodhomeMemoryShardsPatch
+{
+    private static void Prefix(ref HeroItemsState __instance)
+    {
+        if (__instance.IsRecorded && GodhomeResources.Current() is { } pd)
+        {
+            __instance.ShellShards = pd.ShellShards;
+        }
+    }
+}
+
+/// <summary>念珠炮查询念珠余额时也补齐，覆盖演出直接清零后首次使用的条件检查。</summary>
 [HarmonyPatch(typeof(CurrencyManager), nameof(CurrencyManager.GetCurrencyAmount), new[] { typeof(CurrencyType) })]
 internal static class GodhomeResourceQueryPatch
 {
     private static void Prefix(CurrencyType type)
     {
-        if (GodhomeResources.IsSupplied(type))
+        if (type == CurrencyType.Money)
         {
-            GodhomeResources.Refill(GodhomeResources.Current());
+            GodhomeResources.RefillRosaries(GodhomeResources.Current());
         }
     }
 }
 
 /// <summary>
-/// 货币队列的总入口：CurrencyManager.TakeCurrency/TakeGeo/TakeShards、HeroController.TakeCurrency/TakeGeo/TakeShards
+/// 货币队列的总入口：CurrencyManager.TakeCurrency/TakeGeo、HeroController.TakeCurrency/TakeGeo
 /// 都调 ChangeCurrency(-amount)（反编译 CurrencyManager.cs、HeroController.cs）。在这里把扣款改成 0，
 /// HUD 计数器也就不会播“-N”再跳回去（审查 PR #1：原来只拦 CurrencyManager.TakeCurrency，主角那条路的计数器照样减）。
 /// 加钱（正数）不动；原方法照常执行。
@@ -136,10 +145,10 @@ internal static class GodhomeResourceSpendPatch
 {
     private static void Prefix(CurrencyType type, ref int amount)
     {
-        if (amount < 0 && GodhomeResources.IsSupplied(type))
+        if (amount < 0 && type == CurrencyType.Money)
         {
             int spend = -amount;
-            GodhomeResources.ProtectSpend(GodhomeResources.Current(), ref spend);
+            GodhomeResources.ProtectRosarySpend(GodhomeResources.Current(), ref spend);
             amount = -spend;
         }
     }
@@ -149,13 +158,7 @@ internal static class GodhomeResourceSpendPatch
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.TakeGeo), new[] { typeof(int) })]
 internal static class GodhomeGeoSpendPatch
 {
-    private static void Prefix(PlayerData __instance, ref int amount) => GodhomeResources.ProtectSpend(__instance, ref amount);
-}
-
-[HarmonyPatch(typeof(PlayerData), nameof(PlayerData.TakeShards), new[] { typeof(int) })]
-internal static class GodhomeShardSpendPatch
-{
-    private static void Prefix(PlayerData __instance, ref int amount) => GodhomeResources.ProtectSpend(__instance, ref amount);
+    private static void Prefix(PlayerData __instance, ref int amount) => GodhomeResources.ProtectRosarySpend(__instance, ref amount);
 }
 
 /// <summary>通用字段读取先补齐，使 FSM 的余额门槛看到真实储备；其余 PlayerData 整数完全不动。</summary>
