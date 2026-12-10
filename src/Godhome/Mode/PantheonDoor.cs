@@ -167,11 +167,10 @@ internal static class AtriumLayout
         {
             d.Emblem = PutH(t, "achievement_icons_hornet", d.Def.Emblem, x, ey, 0.9f, 2.3f * s, Color.white);
         }
-        // 束缚标记：徽记两侧各两个（织针、面具 | 纹章、灵丝）。
-        float[] mx = { -2.75f, -1.85f, 1.85f, 2.75f };
+        // 束缚标记：徽记两侧各两个（织针、面具 | 工具或纹章、灵丝）。
         for (int i = 0; i < 4; i++)
         {
-            d.Marks[i] = PutH(t, PantheonMenu.Icons[i].Atlas, PantheonMenu.Icons[i].Sprite, x + mx[i] * s, ey, 0.9f, 0.85f * s, Dark);
+            d.Marks[i] = PutMark(t, d, i);
         }
         // 纹章（完成过才显示）
         d.CoreGlow = PutH(t, "crest", "Crest__0014_hunter_lvl4_equip_glow", x, ey + 2.3f * s, 0.92f, 1.9f * s, SanctumLayout.Gold(0.6f));
@@ -184,8 +183,38 @@ internal static class AtriumLayout
         }
     }
 
+    /// <summary>束缚标记在徽记两侧的横向位置（乘门的大小）。</summary>
+    private static readonly float[] MarkX = { -2.75f, -1.85f, 1.85f, 2.75f };
+
+    private static SpriteRenderer? PutMark(Transform t, PantheonDoor d, int i)
+    {
+        float s = d.Size;
+        var (atlas, name) = PantheonMenu.Icons[i];
+        return PutH(t, atlas, name, d.X + MarkX[i] * s, d.Floor + 10.4f * s, 0.9f, 0.85f * s, Dark);
+    }
+
+    /// <summary>第三种束缚的图标跟着设置（工具包 / 纹章，0.14.0）：和现在的不一样就照原来的大小、位置重放一个。</summary>
+    private static void UpdateMarkSprite(PantheonDoor d, int i)
+    {
+        SpriteRenderer? old = d.Marks[i];
+        if (old == null || old.sprite == null || old.sprite.name == PantheonMenu.Icons[i].Sprite)
+        {
+            return;
+        }
+        SpriteRenderer? now = PutMark(old.transform.parent, d, i);
+        if (now != null)
+        {
+            UnityEngine.Object.Destroy(old.gameObject);
+            d.Marks[i] = now;
+        }
+    }
+
     internal static void RefreshDoor(PantheonDoor d)
     {
+        for (int i = 0; i < 4; i++)
+        {
+            UpdateMarkSprite(d, i);
+        }
         GodhomeSaveData rec = GodhomePlugin.Instance.Records;
         PantheonRecord? pr = rec.Pantheons.TryGetValue(d.Def.Id, out PantheonRecord? x) ? x : null;
         bool done = pr != null && pr.Completed;

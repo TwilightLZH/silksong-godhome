@@ -2,6 +2,24 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.14.0 (2026-12-10)
+
+A third choice for the Godhome battle music, and TwilightLZH's crest binding (PR #11) as an option next to the tools binding. Both are rows in the game's own settings menus. Saves need no changes; pantheon records carry over.
+
+- **Godhome battle music: All.** "Godhome Battle Music" in the game's Sound settings now has three choices. Godhome is the default and works as before: Pinstress, Shakra, Garmond & Zaza and Lost Garmond fight to the Godhome battle track. All gives the track to every boss without a theme of its own; bosses that have one, such as Lace, the Last Judge or Grand Mother Silk, keep it. Original turns it off. If you had turned the old switch off, it becomes Original.
+- **Third binding: tools or crest.** "Third Binding" in the game's Game settings picks what the third pantheon binding seals. Tools is the default and works as before: every tool falls silent, silk skills still work. Crest is TwilightLZH's crest binding: blue and yellow slots are sealed; the Shaman crest keeps its neutral and up silk skills, the Architect crest its neutral and up red tools, and the other crests one silk skill and one red tool. Empty slots are not refilled. The choice is fixed when a challenge begins. The door panel, the door marks, the binding stand and the results screen show the matching icon, and clear records count both as the same binding.
+- **Also from PR #11.** Shell shards are no longer endless: the Godhome save starts with 800, and beginning a challenge or resting at a bench tops them back up to 800, so crafting tools costs shards as usual. Rosaries stay free for the Rosary Cannon. Sister Splinter has 560 health instead of 750. In the Skull Tyrant fight in Bone Bottom you no longer slow to a walk in part of the arena.
+- **A tool could be equipped twice while a binding was on.** With the tools binding (since 0.10) and with the crest binding, the inventory treated your equipped tools as unequipped, so the same tool could go into a second slot. The inventory now sees your real loadout; the binding still applies in fights and on the HUD.
+- **The Godhome track no longer restarts** when a fight moves from one replaced track to the next.
+
+神居战斗音乐多了第三个选项；TwilightLZH 的纹章束缚（PR #11）成了可选项，和工具束缚二选一。两项都是游戏自己设置菜单里的一行。存档不用动，万神殿纪录照常保留。
+
+- **神居战斗音乐：全部。** 游戏“声音”设置里的“神居战斗音乐”现在有三个选项。“神居”是默认，和以前一样：针姬、沙克拉、加蒙德与扎扎、失心加蒙德放神居战斗曲。“全部”让所有没有专属战斗曲的 Boss 都放神居战斗曲；有专属曲的（比如蕾丝、末代裁决者、崇高圣母灵丝）照放自己的。“原版”就是不换。以前关掉了旧开关的，会变成“原版”。
+- **第三种束缚：工具或纹章。** 游戏“游戏”设置里的“第三种束缚”决定万神殿第三种束缚封的是什么。“工具”是默认，和以前一样：所有工具失去作用，丝技照常。“纹章”是 TwilightLZH 做的纹章束缚：黄、蓝槽封住；萨满纹章留无方向和向上的两个丝技，建筑师纹章留这两个方向的红工具，其他纹章各留一个丝技和一件红工具。空槽不递补。挑战开始时定下用哪种。门前面板、门上的记号、束缚台和结算画面都显示对应的图标，完成记录里两种算同一种束缚。
+- **PR #11 的其他改动。** 甲壳碎片不再无限：神居存档一开始有 800，开始挑战或坐长椅时补回 800，打造工具照常扣碎片。念珠照旧免费，给念珠炮用。碎裂者长姊的血量从 750 降到 560。骸底镇的颅骨暴君战里，场地的一部分不再把你变成走路。
+- **开着束缚时，同一件工具能装进两个槽。** 开工具束缚（0.10 起）或纹章束缚时，物品栏把已经装上的工具当成没装，同一件工具能再装进一个槽。现在物品栏照你真实的配装判断；战斗里和 HUD 上照样受束缚。
+- **神居战斗曲不再从头放。** 一场里从一首被换的曲子换到下一首时，神居战斗曲接着放。
+
 ## 0.13.2 (2026-12-10)
 
 Three fixes from player feedback. Saves need no changes; pantheon records carry over.

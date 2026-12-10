@@ -74,6 +74,9 @@ internal sealed class PantheonResult
     internal float Seconds;
     internal bool Assisted;
 
+    /// <summary>这一次的第三种束缚是工具还是纹章（套上时定的；结算时束缚已解开，不能再看 Bindings.ThirdMode）。</summary>
+    internal ThirdBindingMode ThirdMode;
+
     /// <summary>这次之前这扇门已经有的完成情况（结算里已经有的图标直接亮，新的逐个闪出来，照前作）。</summary>
     internal bool WasCompleted;
     internal bool WasAllBindings;

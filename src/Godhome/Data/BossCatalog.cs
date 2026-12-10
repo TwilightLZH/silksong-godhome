@@ -57,9 +57,15 @@ internal sealed class BossDef
 
     /// <summary>
     /// 神居战斗音乐（music.replace）：这一场里放到这些原版 MusicCue（按名字）时换成神居的战斗曲（见 GodhomeMusic）。
-    /// 设置 Audio.GodhomeBossMusic 关掉就不换。
+    /// 设置 Audio.BossMusic 是“原版”时不换。
     /// </summary>
     public string[] MusicReplace = Array.Empty<string>();
+
+    /// <summary>
+    /// 这个 Boss 有自己专属的战斗曲（music.own）。设置 Audio.BossMusic 是“全部”时，没有专属曲的 Boss 战斗里放的曲子都换成神居战斗曲，
+    /// 有专属曲的照放原版（0.14.0）。
+    /// </summary>
+    public bool MusicOwn;
 
     /// <summary>只在调试自检里用：对没有血量组件的 Boss 执行“击杀”。</summary>
     public List<FsmStep> DebugKill = new();
@@ -432,6 +438,7 @@ internal static class BossCatalog
             {
                 Unknown(mo, MusicKeys, id, "music.");
                 b.MusicReplace = Strings(mo["replace"]);
+                b.MusicOwn = mo["own"]?.Type == JTokenType.Boolean && (bool)mo["own"]!;
             }
             else
             {
@@ -459,7 +466,7 @@ internal static class BossCatalog
         "entry", "bossObjects", "hp", "flags", "prerequisites", "allowScenes", "journal", "statueArt", "arena", "debug", "notes", "music",
     };
     private static readonly HashSet<string> EntryKeys = new() { "scene" };
-    private static readonly HashSet<string> MusicKeys = new() { "$comment", "replace" };
+    private static readonly HashSet<string> MusicKeys = new() { "$comment", "replace", "own" };
     private static readonly HashSet<string> ArenaKeys = new() { "$comment", "door", "face", "wake", "encountered", "patch", "skipWaves", "end", "enter", "keep", "challenge", "noAdditive", "hudGrace", "playerBounds", "health", "clearPersistent" };
     private static readonly HashSet<string> DebugKeys = new() { "$comment", "kill", "timeout", "killInterval", "killAdds", "react", "holdKill" };
 

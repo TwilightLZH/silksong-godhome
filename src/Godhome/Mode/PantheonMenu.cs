@@ -13,17 +13,55 @@ namespace Godhome;
 /// 束缚按钮照前作 BossDoorChallengeUIBindingButton：确认键套上 / 解开（按钮不失去焦点），镜头小震一下；
 /// 四个都套上时照前作 UpdateAllButtons：镜头中震、四个一起变金。
 /// 图标用丝之歌的物品栏图：织针（_0007_nail_upgrade_icon）、面具（Inv_0030_inv_health_backboard_mask_1）、
-/// 猎者纹章（Crest__0014_hunter_lvl4）、丝轴（Inv_Hornet_Spool_0001_1_full）；套上时盖一层工具栏上锁时的丝（UI_tool_slot_lock_weave0000）。
+/// 第三种束缚是工具包（Inv_0015_tool_pouch_original）或猎者纹章（Crest__0014_hunter_lvl4，PR #11）、丝轴（Inv_Hornet_Spool_0001_1_full）；
+/// 套上时盖一层工具栏上锁时的丝（UI_tool_slot_lock_weave0000）。
 /// </summary>
 internal static class PantheonMenu
 {
-    internal static readonly Binding[] Order = { Binding.Needle, Binding.Mask, Binding.Crest, Binding.Silk };
+    internal static readonly Binding[] Order = { Binding.Needle, Binding.Mask, Binding.Charm, Binding.Silk };
 
     /// <summary>
     /// 四个束缚的图标（图集, 精灵）：物品栏里的织针、完整的面具（ui 图集；inventory 里的 mask_1 只是一块碎片）、
-    /// 纹章、丝轴。_0007_nail_upgrade_icon 带左右箭头，第一次实机截图里像碎掉的图，换掉了。
+    /// 第三种束缚、丝轴。_0007_nail_upgrade_icon 带左右箭头，第一次实机截图里像碎掉的图，换掉了。
+    /// 第三种按设置（Bindings.ThirdMode）：工具束缚是工具包，纹章束缚是猎者纹章。“crest” 图集照旧一直加载（结算界面的纹章也用它）。
     /// </summary>
-    internal static readonly (string Atlas, string Sprite)[] Icons =
+    internal static (string Atlas, string Sprite)[] Icons => IconsFor(Bindings.ThirdMode);
+
+    /// <summary>
+    /// 设置里换了第三种束缚（GodhomeConfig 里订的 SettingChanged）：大厅里已经摆好的图标当场换——本作前厅的门、前作大厅的门顶
+    /// （手办屋的束缚台自己订了）。挑战面板每次打开都重新取图标，不用管。Codex 审查 0.14.0。
+    /// </summary>
+    internal static void ThirdBindingChanged()
+    {
+        try
+        {
+            foreach (PantheonDoor d in Sanctum.Doors)
+            {
+                if (d != null)
+                {
+                    d.Refresh();
+                }
+            }
+            Hk1Doors.RedressBindingCaps();
+        }
+        catch (System.Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 第三种束缚换了，门上的图标没换过来 / door icons not refreshed after the third binding changed: {e.Message}");
+        }
+    }
+
+    /// <summary>按指定的第三种束缚取图标（结算用这一次挑战套上时的那种）。</summary>
+    internal static (string Atlas, string Sprite)[] IconsFor(ThirdBindingMode third) => third == ThirdBindingMode.Crest ? CrestIcons : ToolIcons;
+
+    private static readonly (string Atlas, string Sprite)[] ToolIcons =
+    {
+        ("inventory", "Hornet_Inv_pane_icons_0003_needle_sharpened"),
+        ("ui", "Inv_0030_inv_health_backboard_mask_full"),
+        ("inventory", "Inv_0015_tool_pouch_original"),
+        ("inventory", "Inv_Hornet_Spool_0001_1_full"),
+    };
+
+    private static readonly (string Atlas, string Sprite)[] CrestIcons =
     {
         ("inventory", "Hornet_Inv_pane_icons_0003_needle_sharpened"),
         ("ui", "Inv_0030_inv_health_backboard_mask_full"),
@@ -131,7 +169,7 @@ internal static class PantheonMenu
             {
                 if (names[i] != null)
                 {
-                    names[i]!.text = L.Get("BIND_" + Order[i].ToString().ToUpperInvariant());
+                    names[i]!.text = Bindings.Label(Order[i]);
                     names[i]!.color = rec != null && rec.Bound(Order[i]) ? NameDone : Color.white;
                 }
                 SetSprite(icons[i], Icons[i].Atlas, Icons[i].Sprite);
@@ -216,7 +254,7 @@ internal static class PantheonMenu
         {
             Binding.Needle => L.F("BIND_DESC_NEEDLE", bp.NeedleMaxLevel),
             Binding.Mask => L.F("BIND_DESC_MASK", bp.MaxMasks),
-            Binding.Crest => L.Get("BIND_DESC_CREST"),
+            Binding.Charm => L.Get(Bindings.ThirdMode == ThirdBindingMode.Crest ? "BIND_DESC_CREST" : "BIND_DESC_TOOLS"),
             _ => L.F("BIND_DESC_SILK", bp.MaxSilk),
         };
     }

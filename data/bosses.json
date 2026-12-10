@@ -182,6 +182,10 @@
       "entry": {
         "scene": "Bone_05"
       },
+      "music": {
+        "$comment": "专属战斗曲 BellBattle（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "health": {
           "Bone Beast": 540
@@ -240,6 +244,10 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Bone_East_12"
+      },
+      "music": {
+        "$comment": "专属战斗曲 LaceBattle（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "$comment": "落点：原来的门 (95.8, 8.6) 离蕾丝 (102.9, 7.1) 只有 7 格，0.10.1 玩家反馈进场撞 Boss；自检的进场检查进场 1.0 秒就被她冲过来打到（Charge Hit）。门往左挪到 88.8，还在开战的触发区里。",
@@ -326,6 +334,10 @@
       },
       "entry": {
         "scene": "Bone_East_08"
+      },
+      "music": {
+        "$comment": "专属战斗曲 SongGolem（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "health": {
@@ -613,6 +625,10 @@
       "entry": {
         "scene": "Belltown_Shrine"
       },
+      "music": {
+        "$comment": "专属战斗曲 Spinner（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "血量打空后 Spinner Boss::Control 走 Death Stagger → Hornet Dash → Hornet Connect → Can Bind，原版在 Can Bind / Rebind Ready 等玩家连按几次缚丝键（ListenForCast BIND，每次 Binds 减一），缚完（Bind Burst 的 SHIFT）进 Final Bind Burst 收尾。玩家反馈想跳过：Hornet Connect 的 FINISHED 直接到 Final Bind Burst（只有这一条路进 Hornet Connect），收尾动画照放，到 Final Bind Burst 判胜。",
         "health": {
@@ -843,6 +859,10 @@
       "entry": {
         "scene": "Organ_01"
       },
+      "music": {
+        "$comment": "专属战斗曲 Phantom（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "开战的是场景总控 Boss Scene::Control：[Init] 用 SendTrigger2DEvent 等玩家进 Boss Scene 自己的触发区，进了才走 Enter → 风琴 → 雾柱 → Start Battle，给 Phantom 发 PHANTOM START（Phantom::Control 一直停在 Dormant 等这个事件）。入场门放在这个触发区里。Rage? 的原版比较是严格小于，750 血时用 376 对应剩余 375 血及以下。神居在 ZERO HP 时通过原生 Send 通知本体播放死亡特效，并在 Death Explode 判胜，跳过最后的弹反教学、技能奖励和回血。来历：到 0.10.7 判胜在 UI Msg（打完最后的弹反演出，自检用 debug.react 在 Parry Ready 替玩家发 PARRY）；那里的 AutoEquipTool 会把十字缝装到玩家身上（0.10.6 修过带到下一场的问题）。0.10.8（PR #2）改成血量归零直接到 Death Explode 判胜，用户决定保留。",
         "health": {
@@ -947,6 +967,10 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Coral_Judge_Arena"
+      },
+      "music": {
+        "$comment": "专属战斗曲 FinalJudge（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "health": {
@@ -1891,6 +1915,10 @@
       "entry": {
         "scene": "Library_13"
       },
+      "music": {
+        "$comment": "专属战斗曲 Trobbio（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "health": {
           "Trobbio": 800
@@ -2138,6 +2166,10 @@
       "entry": {
         "scene": "Song_Tower_01"
       },
+      "music": {
+        "$comment": "专属战斗曲 LaceBattle（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "落点：原来的门 (59.2, 102.8) 和蕾丝 (58.5, 100.0) 重叠，进场 0.2 秒碰到（0.10.1 玩家反馈进场撞 Boss）。门往左挪到 50.2，离她 8 格多，还在开战的范围里。",
         "health": {
@@ -2197,6 +2229,10 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Cradle_03"
+      },
+      "music": {
+        "$comment": "专属战斗曲 Silk Boss A / Silk Boss B（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "$comment": "在神居关闭手动挑战区。角色就位后，给 First Challenge 原本的接收状态依次发 CHALLENGE START 和 CHALLENGE，原版照常关门、切镜头、唤醒 Boss。开场保留 45 秒 HUD 宽限，死亡在 Death Hit 判胜。来历：到 0.10.7 不跳过挑战，入场门在原版的挑战区（Challenge Region，提示“挑战”）里，玩家按交互键挑战后才开打（用户当时要求的）；0.10.8（PR #2）改成就位后自动开打，开场演出期间用 holdInput 锁住输入，用户决定保留。hudGrace 45：开场演出（First Challenge 的 Challenge Cam、Silk Boss 的 Intro Up）收着 HUD，原版到 Silk Boss 的 Begin 才发 IN，挑战以后约 20 秒（0.10.3 实测 20.5 秒），默认的 2 秒会提前把 HUD 叫回来。崇高圣母灵丝是特殊死亡：Phase Control 打到 Death Hit 进死亡动画和结局，在 Death Hit 插结束（terminal，0.10.5）。",
@@ -2708,6 +2744,10 @@
       "entry": {
         "scene": "Clover_10"
       },
+      "music": {
+        "$comment": "专属战斗曲 CloverDancers（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "门放进 Enter Detector（x 83.8–92.7，y 36–50）；Dancer Control 在 Dormant 等 BATTLE START。两段：一段血量归零（ZERO HP → Stun Stagger）只是硬直，Dancer Control 的 Dancers Stunned 看 Phase，第一段走 Phase Check → Set Phase 2 回满血接着打；第二段发 DEATH → Dancer Death 给被打倒的那只发 DIE → Death Stagger → 翠庭版走 Green Prince Death（另一只 FADE AWAY、自己 InstaDeath）。以前按 Stun Stagger 判胜，一段打完就算赢（0.10.5 玩家报“第一阶段打完就下一个了”），改按 Green Prince Death。",
         "patch": [
@@ -2860,6 +2900,10 @@
       "entry": {
         "scene": "Shellwood_11b_Memory"
       },
+      "music": {
+        "$comment": "专属战斗曲 FlowerBattle（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "门放进 Boss Scene 的 Enter Range（x 6.7–23，y 106.8–120.6）；Terrain Intro 的碰撞体在 (18.5, 107.5)，人站在它上面。 补丁：Boss Scene 的 Enter 1 做完（FINISHED）直接进 Scream，不在 Enter 2 等玩家弹奏或往回走。",
         "health": {
@@ -2993,6 +3037,10 @@
       "entry": {
         "scene": "Memory_Ant_Queen"
       },
+      "music": {
+        "$comment": "专属战斗曲 Hunter Queen Carmelita（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "$comment": "在神居关闭手动挑战区。落地后给背景跳舞中的卡梅莉塔发送原生 CHALLENGE。保留 Battle Roar End → Launch In Antic，跳过猎手小怪的四波前置战。来历：原版卡梅莉塔吼完进 Battle Dance，调 Boss Scene/Battle Scene 的 StartBattle 让 4 波猎手小怪先打（最后一波是两只 Bone Hunter Fly Chief），自己在背景跳舞，收到 BATTLE END 才下场（Launch In Antic）；Battle Dance 里只有开战和换音乐，Launch In Antic 自己会换 Boss 战音乐，所以直接接过去。到 0.10.7 不跳过挑战（和崇高圣母灵丝一样：保留挑战区，入场门在挑战区上方，玩家按交互键才开打，自检用 debug.react 替玩家按）；0.10.8（PR #2）改成落地后自动发 CHALLENGE，用户决定保留。0.9.0 冒烟测试时挑战区被当成交互物体关掉过，她一直停在 BG Dance：现在是特意关掉、由进场步骤发 CHALLENGE。",
         "health": {
@@ -3072,6 +3120,10 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Shellwood_22"
+      },
+      "music": {
+        "$comment": "专属战斗曲 Seth Battle（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "$comment": "落点：原来的门 (104.8, 10.5) 就在赛斯 (104.7, 6.6) 身上，进场 2.2 秒碰到（0.10.1 玩家反馈进场撞 Boss）。重打时 Control 的 Dormant（encounteredSeth 为真）走 Set Refight：把 Battle Range 的本地 x 设成 4（世界 x 约 103.4–112.5，原来在 89.4–98.5），再进 Rest Idle 等人进这个触发区（Trigger2dEvent，进入）发 WAKE。门放在赛斯右边、还在这个范围里的 (111.0, 10.5)，朝左；放到左边 95.5 时人不在范围里，20 秒没开战。",
@@ -3570,6 +3622,10 @@
       "entry": {
         "scene": "Library_13"
       },
+      "music": {
+        "$comment": "专属战斗曲 TormentedTrobbio（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
+      },
       "arena": {
         "door": [
           69.5,
@@ -4062,6 +4118,10 @@
       "additiveLoader": null,
       "entry": {
         "scene": "Abyss_Cocoon"
+      },
+      "music": {
+        "$comment": "专属战斗曲 LostLace / LostLace2（0.14.0 普查）：音乐设成“全部”也不换。",
+        "own": true
       },
       "arena": {
         "$comment": "重打出场的蕾丝在 x 38.0，背景的 Silk_body 在 x 45.15。门放两者中间，在原生开场触发范围内。来历：到 0.10.7 门在 46.0（Intro Control 的 Start Range：x 38.7–59.8，y 3.6–32.7）；开战看 Intro Control 离开 Idle，之后的开场演出约 19 秒。0.10.8（PR #2）门挪到 41.6，演出期间用 holdInput 锁住输入。",

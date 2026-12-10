@@ -114,7 +114,7 @@ public sealed class PantheonRecord
     {
         Binding.Needle => BoundNeedle,
         Binding.Mask => BoundMask,
-        Binding.Crest => BoundTools,
+        Binding.Charm => BoundTools,
         Binding.Silk => BoundSilk,
         _ => false,
     };
@@ -126,7 +126,7 @@ public sealed class PantheonRecord
         Completed = true;
         BoundNeedle |= (bindings & Binding.Needle) != 0;
         BoundMask |= (bindings & Binding.Mask) != 0;
-        BoundTools |= (bindings & Binding.Crest) != 0;
+        BoundTools |= (bindings & Binding.Charm) != 0;
         BoundSilk |= (bindings & Binding.Silk) != 0;
         AllBindings |= bindings == Binding.All;
         NoHits |= !damaged;

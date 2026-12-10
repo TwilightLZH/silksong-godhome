@@ -74,36 +74,68 @@ internal sealed class Hk1BindingStand : InteractableBase
             yield break;
         }
         Sprite? seal = SanctumArt.Get(PantheonMenu.IconAtlas, PantheonMenu.SealSprite);
-        int layer = stone != null ? stone.sortingLayerID : 0;
-        int order = stone != null ? stone.sortingOrder : 0;
+        markTop = top;
+        markZ = plinthZ;
+        markLayer = stone != null ? stone.sortingLayerID : 0;
+        markOrder = stone != null ? stone.sortingOrder : 0;
         for (int i = 0; i < marks.Length; i++)
         {
-            float x = (i - 1.5f) * 1.05f;
-            var (atlas, name) = PantheonMenu.Icons[i];
-            Sprite? sprite = SanctumArt.Get(atlas, name);
-            if (sprite != null)
-            {
-                SpriteRenderer mark = Put(sprite, name, x, top + 0.15f, 0.95f, 1f, z: plinthZ - 0.01f);
-                mark.sortingLayerID = layer;
-                mark.sortingOrder = order;
-                marks[i] = mark;
-            }
+            PutMark(i);
             if (seal != null)
             {
-                SpriteRenderer lockMark = Put(seal, "Seal", x, top + 0.1f, 1f, 1.1f, z: plinthZ - 0.02f);
-                lockMark.sortingLayerID = layer;
-                lockMark.sortingOrder = order;
+                SpriteRenderer lockMark = Put(seal, "Seal", MarkX(i), top + 0.1f, 1f, 1.1f, z: plinthZ - 0.02f);
+                lockMark.sortingLayerID = markLayer;
+                lockMark.sortingOrder = markOrder;
                 seals[i] = lockMark;
             }
         }
+        GodhomeConfig.ThirdBinding.SettingChanged += OnThirdBindingChanged;
         Refresh(ModeController.Instance?.WorkshopBindings ?? Binding.None);
     }
+
+    private float markTop;
+    private float markZ;
+    private int markLayer;
+    private int markOrder;
+
+    private static float MarkX(int i) => (i - 1.5f) * 1.05f;
+
+    /// <summary>按现在的 PantheonMenu.Icons 放第 i 个图标（已有的换掉；图集这个台子在就一直借着）。</summary>
+    private void PutMark(int i)
+    {
+        var (atlas, name) = PantheonMenu.Icons[i];
+        Sprite? sprite = SanctumArt.Get(atlas, name);
+        if (sprite == null || (marks[i] != null && marks[i]!.sprite == sprite))
+        {
+            return;
+        }
+        if (marks[i] != null)
+        {
+            Destroy(marks[i]!.gameObject);
+        }
+        SpriteRenderer mark = Put(sprite, name, MarkX(i), markTop + 0.15f, 0.95f, 1f, z: markZ - 0.01f);
+        mark.sortingLayerID = markLayer;
+        mark.sortingOrder = markOrder;
+        marks[i] = mark;
+    }
+
+    /// <summary>第三种束缚的图标跟着设置（工具包 / 纹章，0.14.0）：在大厅里从暂停菜单改了设置，台子上的图标当场换过来。</summary>
+    private void OnThirdBindingChanged(object sender, System.EventArgs e)
+    {
+        if (this != null)
+        {
+            Refresh(ModeController.Instance?.WorkshopBindings ?? Binding.None);
+        }
+    }
+
+    private void OnDestroy() => GodhomeConfig.ThirdBinding.SettingChanged -= OnThirdBindingChanged;
 
     internal void Refresh(Binding bindings)
     {
         for (int i = 0; i < marks.Length; i++)
         {
             bool on = (bindings & PantheonMenu.Order[i]) != 0;
+            PutMark(i);
             if (marks[i] != null)
             {
                 marks[i]!.color = on ? new Color(1f, 0.84f, 0.5f) : Color.gray;

@@ -132,8 +132,25 @@ internal static class Hk1Doors
         ModeController? host = ModeController.Instance;
         if (host != null && byDoor.Count > 0)
         {
+            dressedScene = scene;
             host.StartCoroutine(SanctumArt.Load(new[] { "inventory", "ui", "achievement_icons_hornet", "crest", "core_glows" }, () => Hk1Lobby.InHub));
             host.StartCoroutine(DressBindingCaps(scene));
+        }
+    }
+
+    /// <summary>最近一次换过门顶图标的场景（设置里换了第三种束缚时照它重换）。</summary>
+    private static string? dressedScene;
+
+    /// <summary>门顶图标第一次换之前前作原图的大小、位置、缩放：重换时照原图算，来回换不会越换越小。</summary>
+    private static readonly Dictionary<SpriteRenderer, (Bounds Bounds, Vector3 Pos, Vector3 Scale)> capOriginal = new();
+
+    /// <summary>设置里换了第三种束缚（工具包 / 纹章），还在前作大厅里就当场重换门顶的图标（PantheonMenu.ThirdBindingChanged）。</summary>
+    internal static void RedressBindingCaps()
+    {
+        ModeController? host = ModeController.Instance;
+        if (host != null && Hk1Lobby.InHub && dressedScene != null)
+        {
+            host.StartCoroutine(DressBindingCaps(dressedScene));
         }
     }
 
@@ -158,6 +175,10 @@ internal static class Hk1Doors
             yield break;
         }
         int n = 0, missing = 0;
+        foreach (SpriteRenderer gone in capOriginal.Keys.Where(k => k == null).ToList())
+        {
+            capOriginal.Remove(gone);
+        }
         foreach (BossSequenceDoor door in s.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<BossSequenceDoor>(true)))
         {
             Transform? caps = door.transform.Find("Binding Caps");
@@ -178,13 +199,18 @@ internal static class Hk1Doors
                     missing++;
                     continue;
                 }
-                Bounds was = sr.sprite.bounds, now = icon.bounds;
-                float f = Mathf.Min(was.size.x / now.size.x, was.size.y / now.size.y);
                 Transform t = sr.transform;
-                Vector3 oldScale = t.localScale;
+                if (!capOriginal.TryGetValue(sr, out var orig))
+                {
+                    orig = (sr.sprite.bounds, t.localPosition, t.localScale);
+                    capOriginal[sr] = orig;
+                }
+                Bounds was = orig.Bounds, now = icon.bounds;
+                float f = Mathf.Min(was.size.x / now.size.x, was.size.y / now.size.y);
+                Vector3 oldScale = orig.Scale;
                 Vector3 newScale = new Vector3(oldScale.x * f, oldScale.y * f, oldScale.z);
                 // 两张图的轴心不一样：让图的中心留在原处（父物体空间里，图的中心 = 位置 + 缩放 × 精灵里的中心）。
-                t.localPosition += Vector3.Scale(oldScale, was.center) - Vector3.Scale(newScale, now.center);
+                t.localPosition = orig.Pos + Vector3.Scale(oldScale, was.center) - Vector3.Scale(newScale, now.center);
                 t.localScale = newScale;
                 sr.sprite = icon;
                 n++;
@@ -327,7 +353,7 @@ internal static class Hk1Doors
             }
             foreach (Text t in buttons[i].GetComponentsInChildren<Text>(true))
             {
-                Hk1Text.Set(t, L.Get("BIND_" + PantheonMenu.Order[i].ToString().ToUpperInvariant()));
+                Hk1Text.Set(t, Bindings.Label(PantheonMenu.Order[i]));
             }
         }
         Hk1Text.FixMissing(ui);

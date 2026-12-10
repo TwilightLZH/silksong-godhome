@@ -1735,7 +1735,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 case "tools":
                 case "tool":
                 case "charms":
-                    b |= Binding.Crest;
+                    b |= Binding.Charm;
                     break;
                 case "silk":
                 case "soul":
@@ -1986,7 +1986,7 @@ internal sealed partial class DebugTools : MonoBehaviour
                 {
                     yield return Wait(2f);
                     BossDoorChallengeUIBindingButton[] buttons = { ui.boundNailButton, ui.boundHeartButton, ui.boundCharmsButton, ui.boundSoulButton };
-                    Binding[] order = { Binding.Needle, Binding.Mask, Binding.Crest, Binding.Silk };
+                    Binding[] order = { Binding.Needle, Binding.Mask, Binding.Charm, Binding.Silk };
                     for (int i = 0; i < 4; i++)
                     {
                         if ((bindings & order[i]) != 0 && buttons[i] != null && !buttons[i].Selected)
@@ -2228,9 +2228,22 @@ internal sealed partial class DebugTools : MonoBehaviour
                 bool silkOk = (bindings & Binding.Silk) == 0 || pd.CurrentSilkMax <= PantheonCatalog.Bindings.MaxSilk;
                 bool toolsOk = true;
                 string toolsNote = "";
-                if ((bindings & Binding.Crest) != 0)
+                // 第三种束缚有两种（设置 Gameplay.ThirdBinding，0.14.0）：工具（所有工具扔不出去，丝技照常）、纹章（PR #11，只留主动槽）。
+                if ((bindings & Binding.Charm) != 0 && Bindings.ThirdMode == ThirdBindingMode.Crest)
                 {
                     toolsOk = CheckCrestSlots(pd, out toolsNote);
+                    toolsNote = "，纹章束缚 / crest binding" + toolsNote;
+                }
+                else if ((bindings & Binding.Charm) != 0)
+                {
+                    // 0.10.5：念珠、碎片无限以后，工具束缚照样要让所有攻击工具扔不出去（三个方向都没有绑定的工具，主角也拿不到要扔的工具）。
+                    // 0.10.6：丝技（白色）不归工具束缚管，只数红、蓝、黄。
+                    HeroController hc = HeroController.instance;
+                    int bound = new[] { AttackToolBinding.Neutral, AttackToolBinding.Up, AttackToolBinding.Down }
+                        .Count(d => ToolItemManager.GetBoundAttackTool(d, ToolEquippedReadSource.Active, out _) is ToolItem t && !Bindings.IsSkill(t));
+                    bool willThrow = hc != null && hc.GetWillThrowTool(false) && !Bindings.IsSkill(Traverse.Create(hc).Field("willThrowTool").GetValue<ToolItem>());
+                    toolsOk = bound == 0 && !willThrow;
+                    toolsNote = $"，工具束缚 / tool binding：能扔的方向 / throwable bindings {bound}，主角要扔 / hero will throw {willThrow}，念珠 / rosaries {pd.geo}，碎片 / shards {pd.ShellShards}";
                 }
                 // 0.10.6 实测清单第 8 条：开着灵丝束缚放不了法术。丝给到上限（束缚下 9），每个方向绑着的丝技都要能放（CanThrowTool，和按键放时同一个判断）。
                 string skillNote = SkillCheck(pd, out bool skillsOk);

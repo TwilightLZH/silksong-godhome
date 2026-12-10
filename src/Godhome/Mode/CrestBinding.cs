@@ -1,8 +1,13 @@
+using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 
 namespace Godhome;
 
-/// <summary>纹章束缚只在读取装备、操作物品栏时生效。休息点可以换纹章或换开放槽里的装备。</summary>
+/// <summary>
+/// 纹章束缚（PR #11；第三种束缚选“纹章”时生效，Bindings.CrestBound）只在读取装备、操作物品栏时生效。
+/// 休息点可以换纹章或换开放槽里的装备。
+/// </summary>
 internal static class CrestBinding
 {
     /// <summary>混合纹章各留一格丝技和红工具，同色按无方向、上、下的顺序选槽。纯色纹章保留无方向和上。</summary>
@@ -56,7 +61,7 @@ internal static class CrestBinding
 
     internal static bool IsSealed(InventoryToolCrestSlot slot)
     {
-        if (!Bindings.Has(Binding.Crest))
+        if (!Bindings.CrestBound)
         {
             return false;
         }
@@ -76,7 +81,7 @@ internal static class BindCrestEquippedPatch
 {
     private static void Postfix(ToolItem tool, ref bool __result)
     {
-        if (__result && Bindings.Has(Binding.Crest))
+        if (__result && Bindings.CrestBound)
         {
             __result = CrestBinding.AllowsTool(tool);
         }
@@ -88,7 +93,7 @@ internal static class BindCrestEquippedByNamePatch
 {
     private static void Postfix(string name, ref bool __result)
     {
-        if (__result && Bindings.Has(Binding.Crest))
+        if (__result && Bindings.CrestBound)
         {
             __result = CrestBinding.AllowsTool(ToolItemManager.GetToolByName(name));
         }
@@ -101,9 +106,10 @@ internal static class BindCrestEquippedByNamePatch
     new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
 internal static class BindCrestAttackPatch
 {
-    private static void Postfix(AttackToolBinding binding, AttackToolBinding usedBinding, ref ToolItem __result)
+    private static void Postfix(AttackToolBinding binding, ref AttackToolBinding usedBinding, ref ToolItem __result)
     {
-        if (__result != null && Bindings.Has(Binding.Crest) && (binding != usedBinding || !CrestBinding.AllowsTool(__result, usedBinding)))
+        // usedBinding 是原方法的 out 参数：用 ref 读原方法写进去的值。
+        if (__result != null && Bindings.CrestBound && (binding != usedBinding || !CrestBinding.AllowsTool(__result, usedBinding)))
         {
             __result = null!;
         }
@@ -142,4 +148,51 @@ internal static class BindCrestSlotSubmitPatch
 internal static class BindCrestSlotPlacePatch
 {
     private static bool Prefix(InventoryToolCrestSlot __instance) => !CrestBinding.IsSealed(__instance);
+}
+
+/// <summary>
+/// 拿起工具时游戏自己找空槽（InventoryItemToolManager.TryPickupOrPlaceTool → GetAvailableSlot / GetAvailableSlotCount），
+/// 只看原生的 IsLocked，会把工具直接放进封住的槽（走 PlaceTool → SetEquipped，不经过上面的 Submit / DoPlace；合并 PR #11 时审查发现）。
+/// 纹章束缚时封住的槽不算可用。
+/// </summary>
+[HarmonyPatch(typeof(InventoryItemToolManager), nameof(InventoryItemToolManager.GetAvailableSlot))]
+internal static class BindCrestAvailableSlotPatch
+{
+    private static void Postfix(IEnumerable<InventoryToolCrestSlot> slots, ToolItemType toolType, ref InventoryToolCrestSlot __result)
+    {
+        if (__result == null || !CrestBinding.IsSealed(__result))
+        {
+            return;
+        }
+        InventoryToolCrestSlot? first = null;
+        foreach (InventoryToolCrestSlot slot in slots)
+        {
+            if (slot.IsLocked || slot.Type != toolType || CrestBinding.IsSealed(slot))
+            {
+                continue;
+            }
+            first ??= slot;
+            if (!slot.EquippedItem)
+            {
+                __result = slot;
+                return;
+            }
+        }
+        __result = first!;
+    }
+}
+
+[HarmonyPatch(typeof(InventoryItemToolManager), "GetAvailableSlotCount")]
+internal static class BindCrestAvailableSlotCountPatch
+{
+    private static void Postfix(IEnumerable<InventoryToolCrestSlot> slots, ToolItemType? toolType, bool checkEmpty, ref int __result)
+    {
+        if (__result <= 0 || slots == null || !Bindings.CrestBound)
+        {
+            return;
+        }
+        ToolItemType? type = toolType;
+        bool empty = checkEmpty;
+        __result = slots.Count(s => !s.IsLocked && !CrestBinding.IsSealed(s) && (!type.HasValue || s.Type == type) && (!empty || s.EquippedItem == null));
+    }
 }

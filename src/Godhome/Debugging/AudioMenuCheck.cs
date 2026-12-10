@@ -10,8 +10,8 @@ using UnityEngine.UI;
 namespace Godhome;
 
 /// <summary>
-/// [Godhome] 调试（Debug.Enabled 且 Debug.AudioMenuCheck）：标题画面上自动打开“选项 → 音频”，看“神居战斗音乐”那一行
-/// 搭得对不对：截图（连界面）、选中它、左右各切一次（最后回到原来的值）、记下上下导航。只在标题画面跑一次，不读档。
+/// [Godhome] 调试（Debug.Enabled 且 Debug.AudioMenuCheck）：标题画面上自动打开“选项 → 音频”和“选项 → 游戏”，看我们加的两行
+/// （神居战斗音乐、第三种束缚）搭得对不对：截图（连界面）、选中它、往右切一圈（最后回到原来的值）、记下上下导航。只在标题画面跑一次，不读档。
 /// 截图在 BepInEx\Godhome\shots\audiomenu-时间\；Debug.QuitAfterSelfTest 开着就之后退出游戏。
 /// </summary>
 internal sealed class AudioMenuCheck : MonoBehaviour
@@ -63,45 +63,61 @@ internal sealed class AudioMenuCheck : MonoBehaviour
             yield return null;
         }
         UIManager ui = GameManager.instance.ui;
-        Log($"开始 / start（设置 / setting = {GodhomeConfig.GodhomeBossMusic.Value}）");
+        Log($"开始 / start（Audio.BossMusic = {GodhomeConfig.BossMusic.Value}，Gameplay.ThirdBinding = {GodhomeConfig.ThirdBinding.Value}）");
         ui.UIGoToOptionsMenu();
         yield return new WaitForSecondsRealtime(2f);
         yield return Shot("1-options");
         ui.UIGoToAudioMenu();
         yield return new WaitForSecondsRealtime(2.5f);
         yield return Shot("2-audio");
-        MenuOptionHorizontal? row = MusicOption.Row;
+        yield return CheckRow(NativeOptionRow.Music, "audio");
+        ui.UIGoToOptionsMenu();
+        yield return new WaitForSecondsRealtime(2f);
+        ui.UIGoToGameOptionsMenu();
+        yield return new WaitForSecondsRealtime(2.5f);
+        yield return Shot("3-game");
+        yield return CheckRow(NativeOptionRow.ThirdBinding, "game");
+        yield return Finish(ui);
+    }
+
+    /// <summary>选中这一行，往右一项一项切一圈（每一项截图、记下设置和文字），再往左切回原来的值；最后选中下面一行，看导航和说明文字有没有跟着换。</summary>
+    private IEnumerator CheckRow(NativeOptionRow def, string tag)
+    {
+        MenuOptionHorizontal? row = def.Row;
         if (row == null)
         {
-            Log("没有“神居战斗音乐”那一行 / the row is missing");
-            yield return Finish(ui);
+            Log($"{tag}：没有我们加的那一行 / the row is missing");
             yield break;
         }
-        Log($"行 / row: active {row.gameObject.activeInHierarchy} interactable {row.interactable} 文字 / text '{(row.optionText != null ? row.optionText.text : "-")}'，"
-            + $"上 / up {Name(row.navigation.selectOnUp)} 下 / down {Name(row.navigation.selectOnDown)}；"
-            + $"玩家语音 / player voice 下 / down {Name(ui.playerVoiceSetting != null && ui.playerVoiceSetting.optionList != null ? ui.playerVoiceSetting.optionList.navigation.selectOnDown : null)}");
+        Log($"{tag} 行 / row: active {row.gameObject.activeInHierarchy} interactable {row.interactable} 文字 / text '{OptText(row)}'，"
+            + $"上 / up {Name(row.navigation.selectOnUp)} 下 / down {Name(row.navigation.selectOnDown)}");
         UIManager.HighlightSelectableNoSound(row);
         yield return new WaitForSecondsRealtime(1f);
-        yield return Shot("3-selected");
-        bool before = GodhomeConfig.GodhomeBossMusic.Value;
-        Move(row, MoveDirection.Right);
-        yield return new WaitForSecondsRealtime(1f);
-        Log($"右切一次 / right once: 设置 / setting {before} → {GodhomeConfig.GodhomeBossMusic.Value}，文字 / text '{(row.optionText != null ? row.optionText.text : "-")}'");
-        yield return Shot("4-switched");
-        Move(row, MoveDirection.Left);
-        yield return new WaitForSecondsRealtime(1f);
-        Log($"左切一次 / left once: 设置 / setting {GodhomeConfig.GodhomeBossMusic.Value}（应回到 / should be back to {before}），文字 / text '{(row.optionText != null ? row.optionText.text : "-")}'");
-        yield return Shot("5-back");
-        // 选中下面一行，看导航和说明文字有没有跟着换。
+        yield return Shot($"{tag}-1-selected");
+        int before = def.Value;
+        for (int i = 1; i <= def.ValueCount; i++)
+        {
+            Move(row, MoveDirection.Right);
+            yield return new WaitForSecondsRealtime(1f);
+            Log($"{tag} 右切第 {i} 次 / right #{i}: 设置 / setting {def.Value}，文字 / text '{OptText(row)}'");
+            yield return Shot($"{tag}-2-right{i}");
+        }
+        for (int i = 1; i <= def.ValueCount && def.Value != before; i++)
+        {
+            Move(row, MoveDirection.Left);
+            yield return new WaitForSecondsRealtime(0.6f);
+        }
+        Log($"{tag} 切回 / back: 设置 / setting {def.Value}（应回到 / should be back to {before}），文字 / text '{OptText(row)}'");
         Selectable? down = row.navigation.selectOnDown;
         if (down != null)
         {
             UIManager.HighlightSelectableNoSound(down);
             yield return new WaitForSecondsRealtime(1f);
-            yield return Shot("6-below");
+            yield return Shot($"{tag}-3-below");
         }
-        yield return Finish(ui);
     }
+
+    private static string OptText(MenuOptionHorizontal row) => row.optionText != null ? row.optionText.text : "-";
 
     private IEnumerator Finish(UIManager ui)
     {

@@ -13,11 +13,17 @@ namespace Godhome;
 /// <summary>
 /// [Godhome] 神居战斗音乐：像前作神居里奥罗与马托、画师希欧、大师斯莱那样，几个“从 NPC 变成对手、本来没有自己战斗曲”的 Boss
 /// 在神居里改放神居的战斗曲（插件目录 music/godhome.mp3）。哪些 Boss、换掉哪首原曲写在 bosses.json 的 music.replace
-/// （原版 MusicCue 的名字）。只在神居的战斗里（ModeController 的 ToFight / Fight / Won）、这一场的场景里换；
-/// 设置 Audio.GodhomeBossMusic 关掉就放原版，战斗中（暂停菜单里）改设置，正在放的曲子马上换过去。
+/// （原版 MusicCue 的名字）。只在神居的战斗里（ModeController 的 ToFight / Fight / Won）、这一场的场景里换。
+/// 设置 Audio.BossMusic（游戏“声音”设置里的一行）：
+/// - 神居（Godhome）：只换 music.replace 里的；
+/// - 全部（AllBosses，0.14.0）：另外，没有专属战斗曲（music.own）的 Boss，开打前、打的时候放的有声音的曲子也都换（赢了以后不换，
+///   Boss 在结尾换回场景音乐照原版）；
+/// - 原版（Original）：都不换。
+/// 战斗中（暂停菜单里）改设置，正在放的曲子马上换过去。
 ///
-/// 做法：AudioManager.ApplyMusicCue 的前缀把要放的 MusicCue 换成我们做的一份（同样的快照，主声道放这首曲子）。
-/// 游戏判断“是不是同一首”是比 MusicCue 本身，所以每首原曲对应一份固定的替身，重复放不会从头开始。
+/// 做法：AudioManager.ApplyMusicCue 的前缀把要放的 MusicCue 换成我们做的一份（主声道放这首曲子）。
+/// 游戏判断“是不是同一首”是比 MusicCue 本身，所以所有要换的原曲都换成同一份替身：重复放、或者从场景的背景乐换到 Boss 的战斗曲，
+/// 都接着放，不会从头开始（0.14.0 以前每首原曲一份替身，“全部”下进场的背景乐换到开打的战斗曲会重头放）。
 ///
 /// 另外修一个模组自己带来的问题（蕾丝第一战没有音乐）：神居把人直接放在开战范围里，有的 Boss 进场零点几秒就开打、放了战斗曲
 /// 或换了混音快照；场景管理器自己的背景乐和混音快照（CustomSceneManager 等镜头对准主角以后才放）晚一步到，把 Boss 的顶掉了。
@@ -43,8 +49,11 @@ internal static class GodhomeMusic
     private static AudioClip? clip;
     private static string loadNote = "";
 
-    /// <summary>原曲 → 替身（同一首原曲永远是同一份替身）。</summary>
-    private static readonly Dictionary<MusicCue, MusicCue> Swaps = new();
+    /// <summary>替身（所有要换的原曲共用这一份）和最近一次换掉的原曲（设置改回原版时放回它）。</summary>
+    private static MusicCue? swap;
+    private static MusicCue? swappedFrom;
+
+    private static bool IsSwap(MusicCue? cue) => cue != null && swap != null && ReferenceEquals(cue, swap);
 
     // 这一场（FightSerial）里 Boss 一方（不是场景管理器进场时）最近一次放的曲子（AudioManager 实际记下的那首：解析过替代曲、换过替身）
     // 和换的音乐快照，以及当时的场景。换一场就清空。
@@ -77,18 +86,20 @@ internal static class GodhomeMusic
 
     internal static bool Ready => state == LoadState.Ready && clip != null;
 
-    /// <summary>插件启动时调：设置开着就先把曲子读进来；设置改成开时再读（关着不占内存）。战斗中改设置，正在放的马上换。</summary>
+    private static BossMusicMode Mode => GodhomeConfig.BossMusic.Value;
+
+    /// <summary>插件启动时调：设置不是原版就先把曲子读进来；改成不是原版时再读（原版不占内存）。战斗中改设置，正在放的马上换。</summary>
     internal static void Install(MonoBehaviour host)
     {
-        GodhomeConfig.GodhomeBossMusic.SettingChanged += (_, _) =>
+        GodhomeConfig.BossMusic.SettingChanged += (_, _) =>
         {
-            if (GodhomeConfig.GodhomeBossMusic.Value)
+            if (Mode != BossMusicMode.Original)
             {
                 EnsureLoaded(host);
             }
             Reapply();
         };
-        if (GodhomeConfig.GodhomeBossMusic.Value)
+        if (Mode != BossMusicMode.Original)
         {
             EnsureLoaded(host);
         }
@@ -254,71 +265,61 @@ internal static class GodhomeMusic
 
     private static bool reapplying;
 
-    /// <summary>离场或模式重置时释放动态创建的替身 MusicCue，避免跨场钉住原场景的 MusicCue/AudioClip 或在卸载后泄漏 DontUnloadUnusedAsset 实例。</summary>
+    /// <summary>
+    /// 离场或模式重置时：替身没在放就销毁，也不再记着换掉的原曲（避免跨场钉住原场景的 MusicCue/AudioClip，
+    /// 或在卸载后泄漏 DontUnloadUnusedAsset 实例）。正在放的留着（设置改回原版时还要放回原曲）。
+    /// </summary>
     internal static void ReleaseSwaps()
     {
-        if (Swaps.Count == 0)
+        if (swap == null)
+        {
+            swap = null;
+            swappedFrom = null;
+            return;
+        }
+        if (IsSwap(GameManager.UnsafeInstance?.AudioManager?.CurrentMusicCue))
         {
             return;
         }
-        MusicCue? current = GameManager.UnsafeInstance?.AudioManager?.CurrentMusicCue;
-        var keep = new List<KeyValuePair<MusicCue, MusicCue>>();
-        foreach (KeyValuePair<MusicCue, MusicCue> kv in Swaps)
-        {
-            if (kv.Key != null && kv.Value != null && ReferenceEquals(kv.Value, current))
-            {
-                keep.Add(kv);
-                continue;
-            }
-            if (kv.Value != null)
-            {
-                UnityEngine.Object.Destroy(kv.Value);
-            }
-        }
-        Swaps.Clear();
-        foreach (KeyValuePair<MusicCue, MusicCue> kv in keep)
-        {
-            Swaps[kv.Key] = kv.Value;
-        }
+        UnityEngine.Object.Destroy(swap);
+        swap = null;
+        swappedFrom = null;
     }
 
-    /// <summary>原曲的替身：同样的快照，主声道放神居战斗曲。</summary>
+    /// <summary>原曲的替身：主声道放神居战斗曲，快照跟着最近换掉的原曲（AudioManager.ApplyMusicCue 不换快照，换快照的是 FSM 自己）。</summary>
     private static MusicCue SwapFor(MusicCue original)
     {
-        // 先剔除已卸载销毁的原曲条目，避免死键积累。
-        if (Swaps.Count > 8)
+        if (swap == null)
         {
-            var dead = Swaps.Where(kv => kv.Key == null || kv.Value == null).ToList();
-            foreach (KeyValuePair<MusicCue, MusicCue> kv in dead)
-            {
-                if (kv.Value != null)
-                {
-                    UnityEngine.Object.Destroy(kv.Value);
-                }
-                Swaps.Remove(kv.Key);
-            }
+            swap = ScriptableObject.CreateInstance<MusicCue>();
+            swap.name = "Godhome Battle";
+            swap.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            var main = new MusicCue.MusicChannelInfo();
+            InfoClip(main) = clip!;
+            ChannelInfos(swap) = new[] { main };
+            CueEventName(swap) = "Godhome";
         }
-        if (Swaps.TryGetValue(original, out MusicCue? ours) && ours != null)
-        {
-            return ours;
-        }
-        ours = ScriptableObject.CreateInstance<MusicCue>();
-        ours.name = $"Godhome Battle ({original.name})";
-        ours.hideFlags = HideFlags.DontUnloadUnusedAsset;
-        var main = new MusicCue.MusicChannelInfo();
-        InfoClip(main) = clip!;
-        ChannelInfos(ours) = new[] { main };
-        CueSnapshot(ours) = original.Snapshot;
-        CueEventName(ours) = "Godhome";
-        Swaps[original] = ours;
-        return ours;
+        CueSnapshot(swap) = original.Snapshot;
+        swappedFrom = original;
+        return swap;
     }
 
-    /// <summary>这一场要不要换（设置开着、表里写了这首原曲）。</summary>
-    private static bool WantsSwap(BossDef boss, MusicCue resolved)
+    /// <summary>
+    /// 这一场要不要换这首原曲。神居：表里写了它。全部：另外，没有专属曲的 Boss 还没赢的时候，有声音的曲子都换
+    /// （没声音的是 Boss 故意停乐，照放）。原版：不换。
+    /// </summary>
+    private static bool WantsSwap(BossDef boss, MusicCue resolved, bool won)
     {
-        return GodhomeConfig.GodhomeBossMusic.Value && boss.MusicReplace.Length > 0
-            && boss.MusicReplace.Contains(resolved.name, StringComparer.Ordinal);
+        BossMusicMode mode = Mode;
+        if (mode == BossMusicMode.Original || IsSwap(resolved))
+        {
+            return false;
+        }
+        if (boss.MusicReplace.Length > 0 && boss.MusicReplace.Contains(resolved.name, StringComparer.Ordinal))
+        {
+            return true;
+        }
+        return mode == BossMusicMode.AllBosses && !boss.MusicOwn && !won && HasSound(resolved);
     }
 
     /// <summary>AudioManager.ApplyMusicCue 的前缀（见 GodhomeMusicPatch）。返回 false = 不放。</summary>
@@ -354,13 +355,14 @@ internal static class GodhomeMusic
                 return true;
             }
             MusicCue applied = resolved;
-            if (WantsSwap(boss, resolved))
+            if (WantsSwap(boss, resolved, won))
             {
                 if (Ready)
                 {
+                    bool playing = IsSwap(am.CurrentMusicCue);
                     applied = SwapFor(resolved);
                     musicCue = applied;
-                    GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: {what} 换成神居战斗曲 / swapped for the Godhome battle music ({boss.Id}){(fromScene ? "（场景 / scene）" : "")}");
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: {what} 换成神居战斗曲 / swapped for the Godhome battle music ({boss.Id}，{Mode}{(playing ? "，接着放 / keeps playing" : "")}){(fromScene ? "（场景 / scene）" : "")}");
                 }
                 else
                 {
@@ -444,51 +446,47 @@ internal static class GodhomeMusic
             {
                 return;
             }
-            if (GodhomeConfig.GodhomeBossMusic.Value)
+            if (IsSwap(cur))
             {
-                if (!Swaps.ContainsValue(cur) && WantsSwap(boss, cur))
+                // 正在放替身：新的设置下这首原曲不该换了（改成原版，或从全部改成神居而这首不在表里），放回原曲。
+                MusicCue? from = swappedFrom;
+                if (from != null && !WantsSwap(boss, from, won))
                 {
-                    if (Ready)
-                    {
-                        GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成神居，{cur.name} 马上换 / setting switched to Godhome, swapping {cur.name} now");
-                        reapplying = true;
-                        try
-                        {
-                            am.ApplyMusicCue(cur, 0f, 0f, applySnapshot: false);
-                        }
-                        finally
-                        {
-                            reapplying = false;
-                        }
-                    }
-                    else
-                    {
-                        pendingReapply = true;
-                    }
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成 {Mode}，换回 {from.name} / setting switched to {Mode}, back to {from.name}");
+                    Play(am, from);
                 }
                 return;
             }
-            foreach (KeyValuePair<MusicCue, MusicCue> kv in Swaps)
+            if (WantsSwap(boss, cur, won))
             {
-                if (kv.Value == cur && kv.Key != null)
+                if (Ready)
                 {
-                    GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成原版，换回 {kv.Key.name} / setting switched to original, back to {kv.Key.name}");
-                    reapplying = true;
-                    try
-                    {
-                        am.ApplyMusicCue(kv.Key, 0f, 0f, applySnapshot: false);
-                    }
-                    finally
-                    {
-                        reapplying = false;
-                    }
-                    return;
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 音乐 / music: 设置改成 {Mode}，{cur.name} 马上换 / setting switched to {Mode}, swapping {cur.name} now");
+                    Play(am, cur);
+                }
+                else
+                {
+                    pendingReapply = true;
                 }
             }
         }
         catch (Exception e)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 改设置后换曲出错 / switching the music after the setting change failed: {e.Message}");
+        }
+    }
+
+    /// <summary>改设置后马上换曲（从头放；不记成 Boss 放的曲子）。</summary>
+    private static void Play(AudioManager am, MusicCue cue)
+    {
+        reapplying = true;
+        try
+        {
+            am.ApplyMusicCue(cue, 0f, 0f, applySnapshot: false);
+        }
+        finally
+        {
+            reapplying = false;
         }
     }
 }

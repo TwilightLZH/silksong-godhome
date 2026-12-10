@@ -81,7 +81,8 @@ internal static class PantheonResultScreen
             bool wasAll = r.WasAllBindings;
             for (int i = 0; i < 4; i++)
             {
-                SetSprite(caps[i], PantheonMenu.Icons[i].Atlas, PantheonMenu.Icons[i].Sprite);
+                var (atlas, sprite) = PantheonMenu.IconsFor(r.ThirdMode)[i];
+                SetSprite(caps[i], atlas, sprite);
                 SetSprite(capFlash[i], FlashAtlas, FlashSprite);
                 bool already = (r.WasBound & PantheonMenu.Order[i]) != 0;
                 Show(caps[i], already);

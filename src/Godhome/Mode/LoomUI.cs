@@ -669,7 +669,7 @@ internal sealed class LoomUI : MonoBehaviour
             {
                 Binding b = PantheonMenu.Order[r];
                 bool on = (bindSel & b) != 0;
-                label = $"{(on ? "<color=#f0c75a>■</color>" : "□")}　<size=32>{L.Get("BIND_" + b.ToString().ToUpperInvariant())}</size>";
+                label = $"{(on ? "<color=#f0c75a>■</color>" : "□")}　<size=32>{Bindings.Label(b)}</size>";
             }
             else
             {
@@ -899,7 +899,7 @@ internal sealed class LoomUI : MonoBehaviour
         foreach (Binding b in PantheonMenu.Order)
         {
             bool on = (r.Bindings & b) != 0;
-            marks += (on ? "<color=#f0c75a>" : "<color=#555560>") + L.Get("BIND_" + b.ToString().ToUpperInvariant()) + "</color>　";
+            marks += (on ? "<color=#f0c75a>" : "<color=#555560>") + Bindings.Label(b, r.ThirdMode) + "</color>　";
         }
         GUI.Label(new Rect(panel.x, panel.y + 150, pw, 60), "<size=34>" + marks + "</size>", titleStyle);
         int s = Mathf.RoundToInt(r.Seconds);
