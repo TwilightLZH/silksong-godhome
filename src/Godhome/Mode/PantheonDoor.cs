@@ -167,7 +167,7 @@ internal static class AtriumLayout
         {
             d.Emblem = PutH(t, "achievement_icons_hornet", d.Def.Emblem, x, ey, 0.9f, 2.3f * s, Color.white);
         }
-        // 束缚标记：徽记两侧各两个（织针、面具 | 工具、灵丝）。
+        // 束缚标记：徽记两侧各两个（织针、面具 | 纹章、灵丝）。
         float[] mx = { -2.75f, -1.85f, 1.85f, 2.75f };
         for (int i = 0; i < 4; i++)
         {

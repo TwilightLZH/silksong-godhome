@@ -95,6 +95,7 @@ public sealed class PantheonRecord
 
     public bool BoundMask { get; set; }
 
+    /// <summary>纹章束缚的通关记录。保留旧存档的字段名。</summary>
     public bool BoundTools { get; set; }
 
     public bool BoundSilk { get; set; }
@@ -113,7 +114,7 @@ public sealed class PantheonRecord
     {
         Binding.Needle => BoundNeedle,
         Binding.Mask => BoundMask,
-        Binding.Tools => BoundTools,
+        Binding.Crest => BoundTools,
         Binding.Silk => BoundSilk,
         _ => false,
     };
@@ -125,7 +126,7 @@ public sealed class PantheonRecord
         Completed = true;
         BoundNeedle |= (bindings & Binding.Needle) != 0;
         BoundMask |= (bindings & Binding.Mask) != 0;
-        BoundTools |= (bindings & Binding.Tools) != 0;
+        BoundTools |= (bindings & Binding.Crest) != 0;
         BoundSilk |= (bindings & Binding.Silk) != 0;
         AllBindings |= bindings == Binding.All;
         NoHits |= !damaged;

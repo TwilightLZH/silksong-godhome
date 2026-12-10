@@ -133,6 +133,7 @@ internal static class GodhomeSave
         SetLobbyCheckpoint(pd);
         int n = ApplyFields(pd);
         pd.health = pd.maxHealth;
+        pd.ShellShards = GodhomeResources.FullShards;
         justCreated = pd;
         GodhomePlugin.Log.LogInfo($"[Godhome] 新建神居存档 / new godhome save: respawn {pd.respawnScene} @ {pd.respawnMarkerName}, {n} 个满配字段 / kit fields set, masks {pd.maxHealthBase}, silk {pd.silkMax}");
     }
@@ -229,9 +230,13 @@ internal static class GodhomeSave
             pd.AddToMaxHealth(kitMaxHealthBase - pd.maxHealthBase);
             changed++;
         }
-        // 神居里没有正常的货币掉落，但念珠炮和建筑师仍用念珠/工具碎片作为资源。
-        // 在开战快照之前补足真实余额；运行时消费由 GodhomeResources 免扣，普通档不改。
-        changed += GodhomeResources.Refill(pd);
+        // 旧版的无限储备可能超过 800。读档只裁掉多出的碎片，已经花掉的不补回。
+        if (pd.ShellShards > GodhomeResources.FullShards)
+        {
+            pd.ShellShards = GodhomeResources.FullShards;
+            changed++;
+        }
+        changed += GodhomeResources.RefillRosaries(pd);
         return changed;
     }
 

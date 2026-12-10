@@ -1310,7 +1310,7 @@ internal sealed class ModeController : MonoBehaviour
             Bindings.Apply(WorkshopBindings, GameManager.instance.playerData, "workshop " + b.Id);
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 开始重温 / reliving {b.Id}（{L.Get("TIER_" + CurrentTier)}{(statue != null ? "，雕像 / statue " + statue : "")}）");
-        BeginBoss(b, heal: true, null);
+        BeginBoss(b, firstFight: true, null);
     }
 
     /// <summary>
@@ -1318,7 +1318,7 @@ internal sealed class ModeController : MonoBehaviour
     /// 然后以场地的 door_dreamEnter 为入口切到战场（场景加载时 Arena.Prepare 建门、建控制器）。
     /// redirect 不为空时是在游戏自己的转场里（FilterTransition）：改它的目的地，不另起转场。
     /// </summary>
-    private void BeginBoss(BossDef b, bool heal, GameManager.SceneLoadInfo? redirect)
+    private void BeginBoss(BossDef b, bool firstFight, GameManager.SceneLoadInfo? redirect)
     {
         CurrentBoss = b;
         fightSerial++;
@@ -1332,8 +1332,9 @@ internal sealed class ModeController : MonoBehaviour
         Arena.Begin(b, CurrentTier, fightSerial, OnArenaBossesDead, OnArenaComplete);
         ApplyBossState(b);
         ClearPersistent(b);
-        if (heal)
+        if (firstFight)
         {
+            GodhomeResources.RefillShards(GameManager.instance.playerData);
             Heal();
         }
         SetDeathRespawnToLobby();
@@ -1449,7 +1450,7 @@ internal sealed class ModeController : MonoBehaviour
             // 前作门的转场是梦境式的淡出（前作的视觉效果），改回普通的。
             redirect.Visualization = GameManager.SceneLoadVisualizations.Default;
         }
-        BeginBoss(p.Bosses[0], heal: true, redirect);
+        BeginBoss(p.Bosses[0], firstFight: true, redirect);
         HookDamage();
     }
 
@@ -1493,7 +1494,7 @@ internal sealed class ModeController : MonoBehaviour
         restUnloadingHook = hook;
         gm.UnloadingLevel += hook;
         GodhomePlugin.Log.LogInfo($"[Godhome] 离开休息点 / leaving the rest stop → {Run.Current.Id}");
-        BeginBoss(Run.Current, heal: false, redirect);
+        BeginBoss(Run.Current, firstFight: false, redirect);
     }
 
     /// <summary>万神殿的门在 returnStatue 里的写法（和雕像共用回程门那条路，见 Sanctum.ReturnGateName）。</summary>
@@ -1579,7 +1580,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         else
         {
-            BeginBoss(run.Current, heal: false, redirect);
+            BeginBoss(run.Current, firstFight: false, redirect);
         }
     }
 
@@ -1784,7 +1785,7 @@ internal sealed class ModeController : MonoBehaviour
             WasCompleted = rec.Completed,
             WasAllBindings = rec.AllBindings,
             WasNoHits = rec.NoHits,
-            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Tools : 0) | (rec.BoundSilk ? Binding.Silk : 0),
+            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Crest : 0) | (rec.BoundSilk ? Binding.Silk : 0),
         };
         if (!run.Assisted)
         {

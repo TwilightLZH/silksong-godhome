@@ -652,7 +652,7 @@ internal static class Sanctum
         "bshrine_window", "f_weaver", "hud_final_halo", "cradle", "memory_cradle",
         // 雕像旁的拉杆：游戏里最常见的那种骨柄拉杆（ant_lever_animated，骸底东边、猎者小径的 Lever 都用它）。
         "ant",
-        // 万神殿：束缚图标（物品栏的织针、面具、工具包、丝轴，工具栏上锁的丝）、门上的徽记（成就图标）、
+        // 万神殿：束缚图标（物品栏的织针、面具、纹章、丝轴，工具栏上锁的丝）、门上的徽记（成就图标）、
         // 结算和门上的纹章（猎者纹章）、第五扇门的骨笼（骸底教堂的笼子）。
         "inventory", "achievement_icons_hornet", "crest", "cage",
         // 面具束缚的图标：物品栏里完整的面具（Inv_0030_inv_health_backboard_mask_full）只在 ui 图集里。

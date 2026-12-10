@@ -727,7 +727,7 @@ internal static class DoorBeginPatch
         }
         if (__instance.boundCharmsButton != null && __instance.boundCharmsButton.Selected)
         {
-            b |= Binding.Tools;
+            b |= Binding.Crest;
         }
         if (__instance.boundSoulButton != null && __instance.boundSoulButton.Selected)
         {

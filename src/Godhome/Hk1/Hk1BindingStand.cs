@@ -68,7 +68,7 @@ internal sealed class Hk1BindingStand : InteractableBase
             yield break;
         }
         Hk1WorkshopMenu.BeginLoad();
-        yield return SanctumArt.Load(new[] { "inventory", "ui" }, () => this != null);
+        yield return SanctumArt.Load(new[] { "inventory", "ui", "crest" }, () => this != null);
         if (this == null)
         {
             yield break;
