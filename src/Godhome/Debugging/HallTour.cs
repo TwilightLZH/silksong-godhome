@@ -172,7 +172,7 @@ internal static class HallTour
             File.WriteAllText(Path.Combine(dir, "journal.tsv"), journal.ToString(), new UTF8Encoding(false));
             if (cc != null)
             {
-                Check(cc.xLimit >= Sanctum.WantXLimit - 0.1f && cc.yLimit >= Sanctum.WantYLimit - 0.1f, $"镜头边界 / camera limits x={cc.xLimit:0.0}（要 / want {Sanctum.WantXLimit:0.0}）y={cc.yLimit:0.0}（要 / want {Sanctum.WantYLimit:0.0}）");
+                Check(cc.xLimit.End >= Sanctum.WantXLimit - 0.1f && cc.yLimit.End >= Sanctum.WantYLimit - 0.1f, $"镜头边界 / camera limits x≤{cc.xLimit.End:0.0}（要 / want {Sanctum.WantXLimit:0.0}）y≤{cc.yLimit.End:0.0}（要 / want {Sanctum.WantYLimit:0.0}）");
             }
             float f = Sanctum.FloorY;
             float u = Sanctum.UpperY;

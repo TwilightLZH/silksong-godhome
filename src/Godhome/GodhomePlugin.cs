@@ -211,6 +211,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
     {
         nameof(PuppetPatch), nameof(PromoAspectPatch), nameof(FadeSceneInTrace), nameof(ArrivalDamagePatch), nameof(TopGateTrace),
         nameof(ScreenFaderTrace), nameof(ScreenFaderActionTrace),
+        nameof(HazardRespawnTrace), nameof(TakeDamageTrace), nameof(SceneTransitionTrace),
     };
 
     /// <summary>

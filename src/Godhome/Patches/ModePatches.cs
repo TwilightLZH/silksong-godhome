@@ -8,8 +8,9 @@ namespace Godhome;
 /// [Godhome] 模式里死亡走游戏自带的“非致命死亡”分支（忆境场景就是这么处理的）：
 /// 不留茧、不掉念珠、丝轴不碎，在大厅醒来。见 HeroController.Die。
 /// Die 是迭代器方法，前缀在状态机创建之前运行，改参数有效。
+/// 1.1（Sea of Sorrow）起第二个参数从“冰冻死”的 bool 改成了 DeathTypes（普通/冰冻/盐），nonLethal 照旧。
 /// </summary>
-[HarmonyPatch(typeof(HeroController), "Die", new[] { typeof(bool), typeof(bool) })]
+[HarmonyPatch(typeof(HeroController), "Die", new[] { typeof(bool), typeof(HeroController.DeathTypes) })]
 internal static class HeroDiePatch
 {
     private static void Prefix(HeroController __instance, ref bool nonLethal)

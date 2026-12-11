@@ -666,7 +666,7 @@ internal static class Hk1Probe
         CustomSceneManager? sm = gm.sm;
         log($"{name}: 到了没有 / arrived: scene={gm.GetSceneNameString()} state={gm.GameState} 用时 / took {sw.Elapsed.TotalSeconds:0.0}s；" +
             $"大黄蜂 / hero ({hero.transform.position.x:0.0}, {hero.transform.position.y:0.0}) 能操作 / input={hero.acceptingInput} 入口 / entry={hero.GetEntryGateName()}；" +
-            $"场景大小 / scene size {gm.sceneWidth}×{gm.sceneHeight}；镜头边界 / cam limits {(cc != null ? $"{cc.xLimit:0.0}×{cc.yLimit:0.0}" : "-")}；" +
+            $"场景大小 / scene size {gm.sceneWidth}×{gm.sceneHeight}；镜头边界 / cam limits {(cc != null ? $"x {cc.xLimit.Start:0.0}~{cc.xLimit.End:0.0} y {cc.yLimit.Start:0.0}~{cc.yLimit.End:0.0}" : "-")}；" +
             $"场景管理器 / scene manager {(sm != null ? $"{sm.name} in {sm.gameObject.scene.name}" : "没有 / none")}");
         if (gm.GetSceneNameString() != name || !sc.IsValid())
         {
@@ -998,8 +998,8 @@ internal static class Hk1Probe
         CameraController? cc = GameCameras.SilentInstance != null ? GameCameras.SilentInstance.cameraController : null;
         if (cc != null)
         {
-            cc.xLimit = Mathf.Max(cc.xLimit, w - 14.6f);
-            cc.yLimit = Mathf.Max(cc.yLimit, h - 8.3f);
+            cc.xLimit.End = Mathf.Max(cc.xLimit.End, w - 14.6f);
+            cc.yLimit.End = Mathf.Max(cc.yLimit.End, h - 8.3f);
         }
         float? Ground(float x, float fromY, float depth)
         {

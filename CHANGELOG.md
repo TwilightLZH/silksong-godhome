@@ -2,6 +2,22 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.14.1 (2026-12-12)
+
+Works with the Sea of Sorrow update (game version 1.1.33339). On 1.1.33339, 0.14.0 and earlier do not load at all, so update the mod together with the game; if you stay on the old game version 1.0.30000, keep 0.14.0. Saves need no changes; pantheon records carry over.
+
+- **Updated for game 1.1.33339.** The update changed how Hornet dies, how water surfaces work and how the camera limits are stored. One of the mod's changes no longer found its target, so the game left the whole mod out. The mod now follows the new game code. Statues, pantheons, bindings, the Hollow Knight Godhome and the settings rows work as before.
+- **Hollow Knight hot springs.** Hornet still floats in the springs of the Hollow Knight Godhome. The update's fishing does not work in those springs.
+- **Sea of Sorrow is not in the Godhome yet.** Its new bosses have no statues or pantheon places so far.
+- **Building from source.** There is no Silksong.GameLibs package for 1.1.33339 yet. `scripts/make-reflibs.ps1` generates the game references from your own game; see the README.
+
+适配“悲恸之海”更新（游戏版本 1.1.33339）。在 1.1.33339 上，0.14.0 和更早的版本整个加载不上，游戏更新了 mod 也要一起更新；还在玩旧版 1.0.30000 的，继续用 0.14.0。存档不用动，万神殿纪录照常保留。
+
+- **适配游戏 1.1.33339。** 这次更新改了大黄蜂的死亡、水面和镜头边界的写法。mod 的一处改动找不到目标，游戏就把整个 mod 撇下了。现在跟上了新版的游戏代码。雕像、万神殿、束缚、前作神居和设置菜单里的选项都和以前一样。
+- **前作温泉。** 大黄蜂在前作神居的温泉里照样浮在水面上。这次更新加的钓鱼在这些温泉里不能用。
+- **悲恸之海还没加进神居。** 新 Boss 暂时没有雕像，也不在万神殿里。
+- **从源码构建。** Silksong.GameLibs 还没有 1.1.33339 的版本，`scripts/make-reflibs.ps1` 从你自己的游戏生成引用程序集，见 README。
+
 ## 0.14.0 (2026-12-10)
 
 A third choice for the Godhome battle music, and TwilightLZH's crest binding (PR #11) as an option next to the tools binding. Both are rows in the game's own settings menus. Saves need no changes; pantheon records carry over.

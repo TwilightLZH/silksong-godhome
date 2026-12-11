@@ -2518,7 +2518,7 @@ PR 里那些要你定的设计改动（配装加白花、神居存档不弹教�
     说明见 `<工作目录>\tmp\notes-0.13.2.md`，脚本 `<工作目录>\tmp\release132.ps1`，输出 `release132.out`、`verify0132*.out`。
 - Thunderstore 没碰，私有仓库没有推送。你 G: 那份游戏没动。
 
-### 第三十轮：0.14.0（神居战斗音乐“全部”、第三种束缚可选工具或纹章、PR #11）（2026-12-10，Claude，未发布）
+### 第三十轮：神居战斗音乐“全部”、第三种束缚可选工具或纹章、PR #11，0.14.0（2026-12-10，Claude）
 
 你的话：“……下一版本需要增加一个音乐选项……再多一个选项就是所有的bgm除了有专属bgm的boss都用我们的bgm……然后审查新的pr 把新pr那个关于纹章的改动也变成可选项 这些选项都要是游戏内的本来的选项的样式 那个pr其余的改动都可以审查没问题后就可以合并要是有问题你自己修了后合并”。
 
@@ -2552,6 +2552,70 @@ PR 里那些要你定的设计改动（配装加白花、神居存档不弹教�
     颅骨暴君 Boneforest（场景）、原初罪者 Spinner 都换成神居战斗曲；钟道兽 BellBattle、蕾丝 LaceBattle 照放；Boss 停乐（None）照停。
   - 前作大厅巡视，纹章（`1-tour#crest`）：127/0，全部通过。
   - 每项各自备份、放回槽 3，整个存档目录和备份都是 0 处不同。进场 8 秒内挨打的警告（4 场，都在恢复操作以后）和 0.13.2 那次一样。
+
+#### 0.14.0 发布（12-10，你的话：“发”）
+
+- 发布包从干净的 df086017 打：6623752 字节，SHA-256 `CF237A91300CCBE82DD8E289E0228428D15103709DF047C71F7A1873536C2A64`，
+  留底 `builds\release-v0.14.0\`。DLL 是 0.14.0+df086017，编译 0 错误。插件目录里只有这一份 Godhome。
+- 正式包进游戏实测（`chain-r31.ps1`，一项一次 SSH，结果 `<工作目录>\tmp\r31\chain\`）：
+  - 第二万神殿 12/12，70/70；日志里只加载了一份 Godhome 0.14.0。
+  - 巡视全部通过。中途 SSH 断了，链式脚本这次没停，和补跑的收尾脚本同时放回槽 3（日志里有“正由另一进程使用”）。
+    事后整个存档目录和备份 `backups\2026-12-10_101144` 逐个重对：账户文件夹 69 个文件 0 处不同，根上只有游戏日志 Player.log、
+    Player-prev.log 变了，没有残留进程。以后断线先看链式脚本进程还在不在，在就等它自己收尾。
+  - 调试关着启动到标题 2.5 分钟：插件正常加载（debug = False），6 条报错和 0.13.2 那次一样，都是游戏本来就有的。
+- 公开仓库（在 <开发账户> 上做，`<工作目录>\tmp\r31\pub140\`）：
+  - 导出 `<工作目录>\tmp\export-0.14.0`（来自 df086017，183 个文件，扫描干净）。
+  - PR #11 的头还是审查过的 bbeffa2；本地 `merge --no-ff`（9769773，父提交 856322c + bbeffa2，没有冲突）。
+  - 同步导出：改 29 个、新增 `Patches/OptionRows.cs`，删 `Audio/MusicOption.cs`；提交 8ba5fb6（noreply，没有 Co-Authored-By）。
+    公开仓库 182 个文件和导出逐个对 0 处不同（导出多的是照旧不放的 thunderstore.yml）。
+  - 在你的桌面会话里跑 `release140.ps1`：快进推送 `856322c..8ba5fb6`，建 Release v0.14.0。
+  - 核对（`verify0140.ps1`）：Release v0.14.0 是 Latest，tag 和 main 都在 8ba5fb6；附件下载回来 SHA 一致，GitHub 记的 digest 也一致；
+    说明和稿子一字不差（`<工作目录>\tmp\notes-0.14.0.md`）；PR #11 显示已合并。
+- Thunderstore 没碰，私有仓库没有推送。你 G: 那份游戏没动。
+
+### 第三十一轮：适配游戏 1.1.33339（悲恸之海），0.14.1（2026-12-11～12，Claude）
+
+你的话：“dlc已经更新了 你详细检查一下mod兼容情况并看看官方有没有出神居 然后先把mod更新到兼容新版推送github然后详细检查dlc更新了什么”；
+后来“等子代理结果出来之后先把现有版本的能玩的推送到github然后给出dlc更新后mod怎么更新的几种方案 boss放在哪里怎么安装”。
+
+- 游戏 12-11 23:06 被 Steam 更新到 1.1.33339（buildid 27278562，免费 DLC“悲恸之海 / Sea of Sorrow”），Unity 6000.0.50 → 6000.0.61。
+  你 G: 那份已经是新版（只读，没动）。测试游戏：旧的改名留作对比（`Hollow Knight Silksong 1.0.30000 b22479045`），新版从 G: 只读复制过来
+  （2433 个游戏文件 0 处不同，`<工作目录>\tmp\r32\update-testgame.ps1`），BepInEx 整个原样搬过去（和玩家升级一样）。
+- **0.14.0 在新版上整个加载不上**：实测“补丁打不上，已撤掉全部补丁，插件不加载”，第一个失败的是温泉溅水补丁。
+- 静态检查（`<工作目录>\tmp\r32\check-compat.ps1`，Mono.Cecil）：插件引用的游戏类型/成员、[HarmonyPatch] 目标（含参数类型、重载歧义）、补丁参数名和
+  ___字段注入、AccessTools 按字符串取的成员，新旧两版对照。0.14.0 对新版 6 处真问题；DataManager、I18N、UnitySceneRepacker 0 问题。
+  新旧程序集的 API 差异在 `<工作目录>\tmp\r32\compat\api-*.txt`。
+- 新版的接口变化和改法（7f4c759a）：
+  - `HeroController.Die(bool, bool)` → `Die(bool nonLethal, DeathTypes)`（普通/冰冻/盐），非致命那条路没变，死亡补丁只换参数类型。
+  - `SurfaceWaterRegion` 改成继承 `ReelbugSource`（钓鱼点）：`DoSplashIn/DoSplashOut` 多了 playSound，`heroSurfaceY` 字段变成 `HeroSurfaceY` 属性。
+    前作温泉的水面设成不接鱼钩（`rejectReelbugLure`：前作场景不在丝之歌的地图区，按地图区挑鱼群会出问题）。
+  - `CameraController.xLimit/yLimit` 从 float 变成 `MinMaxFloat`（多了下限，场景边缘可以不夹）：圣所只抬上限。
+  - 编译：Silksong.GameLibs 还没有 1.1.33339（NuGet 上停在 1.0.30000 并标了停止维护，新版本改发在 silksong-modding 的 Forgejo 源，那边也还没有）。
+    新写 `scripts/make-reflibs.ps1`：照 GameLibs 的文件清单和公开化规则，从本机游戏生成引用程序集；`SilksongPath.props` 里设 `SilksongRefDir`。
+- Codex 审查（gpt-6.2-astra xhigh）9 条，修了影响正确性的（effab97）：默认构建还指着旧 GameLibs（去掉，没设 SilksongRefDir 时报错说明怎么做）；
+  危险复活途中 EnteredWater 直接返回时不收脚；关水面时清掉 heroColliderInside（主角就位前的入水回调）；兜底出水时还原墨染的消退速度；
+  make-reflibs 认 macOS 目录、转绝对路径、先生成到临时目录、公开化规则照 AssemblyPublicizer。没改：圣所镜头在 GetTilemapInfo 后晚一帧放宽（旧版就有）。
+- 巡视第一次在新版上 1 项失败：“离开温泉后能动”。追踪（新加调试补丁 `Debugging/HazardTrace.cs`：危险复活、挨打、游戏发起的转场和调用栈）看到：
+  把泡在前厅温泉里的大黄蜂放到岸上 (120.03, 13.00) 后她掉到 (117.47, 6.53)，前作前厅接住掉出地图的 FSM 把她送回入口。
+  原因：1.1 的 `HeroWaterController.FixedUpdate` 游泳时每个物理帧把 body.position.y 设成水面高度（旧版没有），瞬移后被拉回水面高度、卡进岸里被挤出去。
+  `Sanctum.StandAt` 瞬移前先用 1.1 新加的 `ExitWaterRegionIfInside` 出水（2d7fc51）。正常游泳、跳出水碰不到；mod 自己的瞬移也走这里。
+- DLC 内容调查（Opus 子代理，只读）：报告在本机 scratchpad 的 `dlc\dlc-report.md`。官方没有神居、万神殿、Boss 重打或车轮战，
+  丝之歌里的前作神居代码两版一样；新增 72 个 `Bay_*` 场景、5 个 Boss（蓝血船长、贪食者阿伯沙姆、生质拉克斯、生质迪娅、恐怖之爪）、
+  远航者纹章、5 件工具、钓鱼、盐蚀等；旧 Boss 的血量全部没变。
+- 实测（槽 3，测试那份 Z:，直接启动；结果 `<工作目录>\tmp\r32\chain\`，`chain-r32.ps1`）：
+  - 0.14.0 关调试启动：加载失败（上面）。
+  - 修好后关调试启动：正常加载，报错和以前一样都是游戏本来就有的。
+  - 前作大厅巡视：修 StandAt 前 126/1，修后 127/0（`1-tour`）。前作场景过 Unity 升级没问题。
+  - 菜单（`1-menu`，0.14.1 包）：两行都在、左右切换和切回都对；截图的文字重影是截图方式造成的，旧版截图也一样。
+  - 第二万神殿，纹章束缚（`1-p2#crest`）：12/12，70/70。
+  - 第五万神殿（`1-p5`，45 场）：44/45，233/233。没过的是被放逐的格尔的“自己开战”：1.1 的 Boss Scene/Control 遇见过以后走
+    Encountered → Idle 2（1.0 是 → Idle），配了新的 Reencounter Start Range（x 158.0–185.6，进场门在里面，落地就开打）。
+    战斗本身正常（战斗曲 RipAndShred、Boss 进攻），只是开战标记插在不再经过的 Idle 上。`bosses.json` 的开战标记改成 `Idle|Idle 2`（916f37d）。
+    新旧两版的场景状态机用 `tools/dump_fsm.py` 导出对比（`<工作目录>\tmp\r32\gurr\`，新版要把 FALLBACK_UNITY_VERSION 换成 6000.0.61f1）。
+  - 按 Boss 自检，格尔和不在第五万神殿里的 5 个（苔藓之母、颅骨暴君、残暴的兽蝇、悬峭兽、巨蚤）（`1-bosses`）：6/6，格尔认出
+    'Idle 2' -ENTER→ 'Enter Pause'。到这里 50 个 Boss 在新版上都打过。
+  - 进场 8 秒内挨打的警告：第五万神殿 13 场、第二万神殿纹章 1 场，都在恢复操作以后（和以前一样是自检开着无敌时的接触伤害）。
+  - 每项各自备份、放回槽 3，整个存档目录和备份都是 0 处不同。
 
 ## 万神殿（2026-11-23，插件 0.8.0）
 

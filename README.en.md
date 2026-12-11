@@ -26,14 +26,17 @@ The installer finds the game in your Steam libraries, installs BepInEx and the d
 
 You need (the installer sets these up):
 
-- *Hollow Knight: Silksong* (tested on game version 1.0.30000)
+- *Hollow Knight: Silksong* 1.1.33339 (the Sea of Sorrow update) or later; for the old game version 1.0.30000, use 0.14.0
 - BepInEx 5 (`silksong_modding-BepInExPack_Silksong` 1.0.3)
 - Dependency plugins (on Thunderstore): `silksong_modding-DataManager` 1.2.2 and `silksong_modding-I18N` 1.1.1
 - For the optional Hollow Knight Godhome: `jakobhellermann-UnitySceneRepacker` 0.3.0 and *Hollow Knight* itself. Steam installs are found automatically; otherwise set `Experimental.Hk1GameDir` in `BepInEx\config\local.silksong.godhome.cfg` to the game folder.
 
 ## Build from source
 
-- You need the .NET SDK (developed and tested with 10.0; the project uses the latest C# language version, so older SDKs may fail). Game references come from the `Silksong.GameLibs` NuGet package, so the game folder is not needed to build.
+- You need the .NET SDK (developed and tested with 10.0; the project uses the latest C# language version, so older SDKs may fail).
+- Game references: there is no `Silksong.GameLibs` for game 1.1.33339 (Sea of Sorrow) yet, so generate them from a game with BepInEx installed:
+  `powershell -File scripts/make-reflibs.ps1 -Game <game folder> -Out <output folder>` (`pwsh` on macOS/Linux),
+  then set `<SilksongRefDir>output folder</SilksongRefDir>` in `src/Godhome/SilksongPath.props` (not tracked by git), or pass `-p:SilksongRefDir=<output folder>`.
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
 - To install into the game right after building, add `-p:SilksongPluginsFolder=<game folder>\BepInEx\plugins`, or put a `SilksongPath.props` (not tracked by git) in `src/Godhome/`.
 - To build the release archive: `powershell -File scripts/package.ps1` (or `pwsh -File scripts/package.ps1` on macOS/Linux). The script's paths are in `scripts/env.ps1`; put anything that differs on your machine in `scripts/env.local.ps1` (not tracked by git).

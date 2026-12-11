@@ -47,7 +47,6 @@ internal static class SpringFloatCheck
         }
     }
 
-    private static readonly AccessTools.FieldRef<SurfaceWaterRegion, float> HeroSurfaceY = AccessTools.FieldRefAccess<SurfaceWaterRegion, float>("heroSurfaceY");
     private static readonly AccessTools.FieldRef<DamageEnemies, string> ContactEvent = AccessTools.FieldRefAccess<DamageEnemies, string>("contactFSMEvent");
 
     private static string Path(Transform t) => FsmDump.PathOf(t);
@@ -57,7 +56,7 @@ internal static class SpringFloatCheck
     {
         var parts = new System.Collections.Generic.List<string>();
         parts.Add("水面 / surfaces: " + string.Join("；", Object.FindObjectsByType<SurfaceWaterRegion>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-            .Select(r => $"{r.gameObject.scene.name}/{Path(r.transform)} y {r.transform.position.y:0.00} heroY {HeroSurfaceY(r):0.00} spa {r.UseSpaAnims} on {r.isActiveAndEnabled} box {B(r.Bounds)}")));
+            .Select(r => $"{r.gameObject.scene.name}/{Path(r.transform)} y {r.transform.position.y:0.00} heroY {r.HeroSurfaceY:0.00} spa {r.UseSpaAnims} on {r.isActiveAndEnabled} box {B(r.Bounds)}")));
         DamageEnemies[] nullEvents = Object.FindObjectsByType<DamageEnemies>(FindObjectsInactive.Include, FindObjectsSortMode.None)
             .Where(d => d.gameObject.scene == scene && ContactEvent(d) == null).ToArray();
         parts.Add($"事件名为空的伤害组件 / damagers with a null contact event: {nullEvents.Length}：" + string.Join("；", nullEvents.Take(12)

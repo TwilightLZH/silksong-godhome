@@ -27,7 +27,7 @@ macOS / Linux（含 SteamOS，Linux 为实验性支持，尚未实机测试）�
 用 r2modman / Gale 等模组管理器的：不要用 install.bat / install.sh，见下面“手动安装”。
 
 【需要】
-- 正版《空洞骑士：丝之歌》（测试用的游戏版本 1.0.30000）
+- 正版《空洞骑士：丝之歌》1.1.33339（“悲恸之海”更新）或更新的版本；还在玩旧版 1.0.30000 的，请用 0.14.0
 - BepInEx 5（BepInExPack_Silksong 1.0.3；测试用 BepInEx 5.4.23）
 - 两个前置插件（silksong_modding 出的，Thunderstore 上有）：DataManager 1.2.2、I18N 1.1.1
 一键安装会自动装上面这些。
@@ -94,7 +94,7 @@ On macOS / Linux (including SteamOS; Linux support is experimental and untested)
 Using r2modman / Gale or another mod manager: don't use install.bat / install.sh, see "Manual install" below.
 
 Requirements
-- Hollow Knight: Silksong (tested on game version 1.0.30000)
+- Hollow Knight: Silksong 1.1.33339 (the Sea of Sorrow update) or later; for the old game version 1.0.30000, use 0.14.0
 - BepInEx 5 (BepInExPack_Silksong 1.0.3; tested with BepInEx 5.4.23)
 - Two dependency plugins by silksong_modding (on Thunderstore): DataManager 1.2.2, I18N 1.1.1
 The one-click installer installs all of these.

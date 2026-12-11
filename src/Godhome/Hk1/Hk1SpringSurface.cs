@@ -22,6 +22,16 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     private static readonly AccessTools.FieldRef<SurfaceWaterRegion, bool> SpaAnims =
         AccessTools.FieldRefAccess<SurfaceWaterRegion, bool>("useSpaAnims");
 
+    /// <summary>
+    /// 1.1 起水面是钓鱼点（基类 ReelbugSource）：鱼钩抛进来按当前地图区挑鱼群。前作的场景不在丝之歌的地图区里，
+    /// 前作温泉不让钓（游戏自己的“不接鱼钩”开关）。
+    /// </summary>
+    private static readonly AccessTools.FieldRef<ReelbugSource, bool> RejectLure =
+        AccessTools.FieldRefAccess<ReelbugSource, bool>("rejectReelbugLure");
+
+    private static readonly AccessTools.FieldRef<SurfaceWaterRegion, Collider2D?> HeroColliderInside =
+        AccessTools.FieldRefAccess<SurfaceWaterRegion, Collider2D?>("heroColliderInside");
+
     internal BoxCollider2D Box { get; private set; } = null!;
 
     internal SurfaceWaterRegion Region { get; private set; } = null!;
@@ -55,6 +65,12 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     // 前作温泉的区域在场景里被关掉、大黄蜂正泡在这块水里时，补上出水：不然她在岸上也一直游着、碰撞体收着（审查）。
     private void OnDisable()
     {
+        // 1.1 起主角还没就位时碰到水面，入水挂在 heroInPosition 回调上，回调只看 heroColliderInside：
+        // 水面关掉时清掉，免得就位后进了这块已经关掉的水（Codex 审查 1.1 适配）。
+        if (Region != null)
+        {
+            HeroColliderInside(Region) = null;
+        }
         var gm = GameManager.UnsafeInstance;
         var hero = HeroController.SilentInstance;
         if (Region == null || enteredRegion != Region || gm == null || gm.IsInSceneTransition || hero == null || !hero.isActiveAndEnabled)
@@ -65,6 +81,8 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
         if (water != null && water.IsInWater)
         {
             water.ExitWaterRegion(false);
+            // 1.1 起入水时把墨染（Inked）的消退加快到 10 倍，正常出水（SurfaceWaterRegion.DoHeroExit）才还原；这条兜底也还原（Codex 审查）。
+            StatusVignette.SetTempStatusSpeedModifier(StatusVignette.TempStatusTypes.Inked, 1f);
         }
     }
 
@@ -137,6 +155,7 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
         var region = go.AddComponent<SurfaceWaterRegion>();
         region.Color = Color.white;
         SpaAnims(region) = true;
+        RejectLure(region) = true;
         marker.Box = box;
         marker.Region = region;
         go.SetActive(true);
@@ -146,7 +165,11 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     }
 }
 
-/// <summary>前作温泉的水面没有预制体：丝之歌水面自己的对象池和水花跳过，水花由前作温泉的 FSM 放。</summary>
+/// <summary>
+/// 前作温泉的水面没有预制体：丝之歌水面自己的对象池和水花跳过，水花由前作温泉的 FSM 放。
+/// 1.1 起 Awake 是 ReelbugSource.Awake 的重写（先跑基类：挂存档项、找“Corpse Splash”FSM，这块水面两样都没有），整段跳过不影响；
+/// 溅水的两个方法多了“放不放声音”的参数。
+/// </summary>
 [HarmonyPatch(typeof(SurfaceWaterRegion))]
 internal static class Hk1SpringSurfacePatch
 {
@@ -155,7 +178,7 @@ internal static class Hk1SpringSurfacePatch
     private static bool Awake(SurfaceWaterRegion __instance) => !Hk1SpringSurface.Owns(__instance);
 
     [HarmonyPrefix]
-    [HarmonyPatch(nameof(SurfaceWaterRegion.DoSplashIn), typeof(Transform), typeof(Vector3), typeof(bool))]
+    [HarmonyPatch(nameof(SurfaceWaterRegion.DoSplashIn), typeof(Transform), typeof(Vector3), typeof(bool), typeof(bool))]
     private static bool SplashIn(SurfaceWaterRegion __instance) => !Hk1SpringSurface.Owns(__instance);
 
     [HarmonyPrefix]
@@ -163,7 +186,7 @@ internal static class Hk1SpringSurfacePatch
     private static bool SplashInSmall(SurfaceWaterRegion __instance) => !Hk1SpringSurface.Owns(__instance);
 
     [HarmonyPrefix]
-    [HarmonyPatch(nameof(SurfaceWaterRegion.DoSplashOut))]
+    [HarmonyPatch(nameof(SurfaceWaterRegion.DoSplashOut), typeof(Transform), typeof(Vector2), typeof(bool))]
     private static bool SplashOut(SurfaceWaterRegion __instance) => !Hk1SpringSurface.Owns(__instance);
 }
 
@@ -176,9 +199,17 @@ internal static class Hk1SpringSwimPatch
     [HarmonyPatch(nameof(HeroWaterController.EnterWaterRegion))]
     private static void BeforeEnter(SurfaceWaterRegion surfaceWater) => Hk1SpringSurface.NoteEnter(surfaceWater);
 
+    // EnteredWater 在危险复活途中直接返回（状态还是 Inactive，之后的出水也不会走 ExitedWater）：这时不收脚，
+    // 不然上岸后碰撞体一直短一截（Codex 审查 1.1 适配）。
     [HarmonyPostfix]
     [HarmonyPatch("EnteredWater")]
-    private static void AfterEntered(HeroWaterController __instance) => Hk1SpringSurface.LiftFeet(__instance);
+    private static void AfterEntered(HeroWaterController __instance)
+    {
+        if (__instance.CurrentState != HeroWaterController.States.Inactive)
+        {
+            Hk1SpringSurface.LiftFeet(__instance);
+        }
+    }
 
     [HarmonyPostfix]
     [HarmonyPatch("ExitedWater")]

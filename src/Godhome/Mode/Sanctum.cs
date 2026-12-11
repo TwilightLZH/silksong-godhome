@@ -620,7 +620,10 @@ internal static class Sanctum
         return la;
     }
 
-    /// <summary>镜头边界放宽到长廊（游戏按地块图大小限制镜头：CameraController.GetTilemapInfo，Weave_07 只有 60×128）。</summary>
+    /// <summary>
+    /// 镜头边界放宽到长廊（游戏按地块图大小限制镜头：CameraController.GetTilemapInfo，Weave_07 只有 60×128）。
+    /// 1.1 起 xLimit/yLimit 是 MinMaxFloat（Start 下限、End 上限，场景边缘不夹时是 ±float.MaxValue），这里只抬上限。
+    /// </summary>
     internal static bool ExtendCamera()
     {
         GameCameras cams = GameCameras.SilentInstance;
@@ -630,14 +633,14 @@ internal static class Sanctum
         }
         CameraController cc = cams.cameraController;
         bool changed = false;
-        if (cc.xLimit < WantXLimit - 0.01f)
+        if (cc.xLimit.End < WantXLimit - 0.01f)
         {
-            cc.xLimit = WantXLimit;
+            cc.xLimit.End = WantXLimit;
             changed = true;
         }
-        if (cc.yLimit < WantYLimit - 0.01f)
+        if (cc.yLimit.End < WantYLimit - 0.01f)
         {
-            cc.yLimit = WantYLimit;
+            cc.yLimit.End = WantYLimit;
             changed = true;
         }
         return changed;
@@ -1347,6 +1350,13 @@ internal static class Sanctum
 
     internal static void StandAt(HeroController hero, float x, float floor)
     {
+        // 1.1 起游泳时每个物理帧都把主角钉在水面高度（HeroWaterController.FixedUpdate）：瞬移前先按“走出水”的方式出水，
+        // 不然落点被拉回水面高度、卡进岸里，被挤出去掉出地图（前作前厅的温泉，巡视实测）。出水时碰撞体还原，下面再量脚。
+        HeroWaterController? water = hero.GetComponent<HeroWaterController>();
+        if (water != null && water.IsInWater)
+        {
+            water.ExitWaterRegionIfInside();
+        }
         Collider2D? col = hero.GetComponent<Collider2D>();
         float feet = col != null ? hero.transform.position.y - col.bounds.min.y : 1f;
         Transform t = hero.transform;

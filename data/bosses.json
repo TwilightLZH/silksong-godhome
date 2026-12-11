@@ -1120,6 +1120,7 @@
         "scene": "Bone_East_18b"
       },
       "arena": {
+        "$comment": "开战判定：遇见过（模式里总是遇见过）以后等主角进开战触发区的状态。1.0 是 Encountered → Idle；1.1（悲恸之海）改成 Encountered → Idle 2，配一个新的 Reencounter Start Range（x 158.0–185.6，门在里面，落地就开打），Idle 只剩没遇见过、长椅被砸以后那条路。两个都标上。",
         "door": [
           170.2,
           7.4
@@ -1128,7 +1129,7 @@
         "wake": {
           "path": "Boss Scene",
           "fsm": "Control",
-          "state": "Idle"
+          "state": "Idle|Idle 2"
         }
       },
       "bossObjects": [

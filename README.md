@@ -26,14 +26,17 @@
 
 需要（一键安装会自动装）：
 
-- 正版《空洞骑士：丝之歌》（测试用的版本 1.0.30000）
+- 正版《空洞骑士：丝之歌》1.1.33339（“悲恸之海”更新）或更新的版本；旧版 1.0.30000 请用 0.14.0
 - BepInEx 5（`silksong_modding-BepInExPack_Silksong` 1.0.3）
 - 前置插件（Thunderstore 上有）：`silksong_modding-DataManager` 1.2.2、`silksong_modding-I18N` 1.1.1
 - 想用前作神居的，再装：`jakobhellermann-UnitySceneRepacker` 0.3.0，以及《空洞骑士》本体。Steam 版会自动找到；装在别处的，在 `BepInEx\config\local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 里填游戏目录。
 
 ## 从源码构建
 
-- 需要 .NET SDK（开发和测试用的是 10.0；项目用最新的 C# 语言版本，旧的 SDK 可能编不过）。游戏的引用来自 NuGet 包 `Silksong.GameLibs`，构建不需要游戏目录。
+- 需要 .NET SDK（开发和测试用的是 10.0；项目用最新的 C# 语言版本，旧的 SDK 可能编不过）。
+- 游戏的引用程序集：游戏 1.1.33339（Sea of Sorrow）还没有对应的 `Silksong.GameLibs`，先从装了 BepInEx 的游戏生成一份：
+  `powershell -File scripts/make-reflibs.ps1 -Game <游戏目录> -Out <输出目录>`（macOS / Linux 用 `pwsh`），
+  再在 `src/Godhome/SilksongPath.props`（不进 git）里设 `<SilksongRefDir>输出目录</SilksongRefDir>`，或者构建时加 `-p:SilksongRefDir=<输出目录>`。
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
 - 想构建完直接装进游戏：构建时加 `-p:SilksongPluginsFolder=<游戏目录>\BepInEx\plugins`，或者在 `src/Godhome/` 放一个 `SilksongPath.props`（不进 git）。
 - 打安装包：`powershell -File scripts/package.ps1`（macOS / Linux 用 PowerShell 7：`pwsh -File scripts/package.ps1`）。脚本的路径在 `scripts/env.ps1`，和默认值不一样的，写进 `scripts/env.local.ps1`（不进 git）。

@@ -29,7 +29,8 @@
     <PackageReference Include="Hamunii.BepInEx.AutoPlugin" Version="2.0.1" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.25.0" PrivateAssets="all" />
     <PackageReference Include="UnityEngine.Modules" Version="6000.0.50" IncludeAssets="compile" />
-    <PackageReference Include="Silksong.GameLibs" Version="1.2.0-silksong1.0.30000" PrivateAssets="all" />
+    <!-- [Godhome] 游戏的引用程序集：游戏 1.1.33339（Sea of Sorrow）还没有对应的 Silksong.GameLibs（NuGet 上停在 1.0.30000，
+         新版本改发在 silksong-modding 的 Forgejo 源）。先用 scripts\make-reflibs.ps1 从本机游戏生成，见下面的 SilksongRefDir。 -->
     <!-- [Godhome] 按存档槽保存模式进度。运行时需要把 DataManager 单独装进 BepInEx\plugins（见 scripts\install-deps.ps1）。 -->
     <PackageReference Include="Silksong.DataManager" Version="1.2.2" PrivateAssets="all" />
   </ItemGroup>
@@ -40,6 +41,18 @@
     <!-- [Godhome] 试验：把前作（空洞骑士）的场景重新打包后在丝之歌里加载。只编译时引用；运行时要单独装 UnitySceneRepacker 插件。 -->
     <PackageReference Include="Silksong.UnitySceneRepacker" Version="0.3.0" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- [Godhome] SilksongRefDir：scripts\make-reflibs.ps1 生成的引用程序集目录。在 SilksongPath.props 里设，或者构建时加 -p:SilksongRefDir=... -->
+  <ItemGroup Condition="'$(SilksongRefDir)' != ''">
+    <Reference Include="$(SilksongRefDir)/*.dll" Private="false" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- GameLibs 的 build\Silksong.GameLibs.props 也是这么设的 -->
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <Target Name="GodhomeRequireRefDir" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(SilksongRefDir)' == '' Or !Exists('$(SilksongRefDir)/Assembly-CSharp.dll')">
+    <Error Text="没有游戏 1.1.33339 的引用程序集：先运行 scripts/make-reflibs.ps1 -Game &lt;游戏目录&gt; -Out &lt;输出目录&gt;，再在 src/Godhome/SilksongPath.props 里设 SilksongRefDir（或构建时加 -p:SilksongRefDir=&lt;输出目录&gt;）。/ No reference assemblies for game 1.1.33339: run scripts/make-reflibs.ps1, then set SilksongRefDir (current: '$(SilksongRefDir)')." />
+  </Target>
 
   <ItemGroup>
     <Folder Remove="thunderstore/temp;thunderstore/dist" />
