@@ -2,6 +2,24 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.20.0 (2026-12-12)
+
+Sea of Sorrow comes to the Godhome: its six boss fights get statues and join the pantheons. The version jumps from 0.14 to 0.20 for the new content. Needs game version 1.1.33339 or later. Saves need no changes; pantheon records carry over (best times on the longer pantheons are kept as they were).
+
+- **Six new boss fights.** Captain Blueblood (the assault on Pharloom Bay, and the final battle on Hatchery Rock), Dreadclaw, Abersham the Insatiable, Plasmalax and Plasmidia. Plasmidia comes out without the fishing rod. Blueblood's two fights share one statue with a lever.
+- **Statues.** The Hall of Gods now has 24 statues on each floor (48 in all), slightly closer together; the Sea of Sorrow statues stand at the end of the upper floor, before Huge Flea and Grand Mother Silk. In the Loom sanctum they are the last statues in the gallery.
+- **Pantheons.** The new fights join the pantheons by difficulty: the Performer gains Blueblood's assault and Dreadclaw (14 fights), the Singer gains Abersham and Plasmalax (13), the Watcher gains Plasmidia and Blueblood's final battle just before Lost Lace (12), and the Pantheon of Pharloom now has 51 fights. Rest stops moved with them.
+- **Leaving a fight while swimming.** Since 1.1, Hornet could arrive in the lobby unable to move if a fight ended while she was swimming (Plasmalax is fought in deep water). She now leaves the water first.
+- **No-hit record.** Some attacks take health without a normal hit, such as Plasmidia's grab. They now count as being hit, so a pantheon run where one of them landed no longer earns the no-hit record.
+
+“悲恸之海”进神居：6 场新 Boss 战有了雕像，也进了万神殿。版本号从 0.14 直接跳到 0.20。需要游戏 1.1.33339 或更新。存档不用动，万神殿纪录照常保留（变长的几个万神殿，最快时间也照旧保留）。
+
+- **6 场新 Boss 战。** 蓝血船长（纺络湾袭击、孵育崖决战两场）、恐怖之爪、贪食者阿伯沙姆、生质拉克斯、生质迪娅。生质迪娅不用钓竿就会出来。蓝血船长两场共用一尊带拉杆的雕像。
+- **雕像。** 手办屋上下两层各 24 尊（共 48 尊），间距稍微收窄；悲恸之海的雕像排在上层末尾、巨蚤和崇高圣母灵丝前面。织忆圣所里排在长廊最后。
+- **万神殿。** 新 Boss 按难度插进去：伶人万神殿加蓝血船长（纺络湾袭击）和恐怖之爪（14 场），歌者万神殿加阿伯沙姆和生质拉克斯（13 场），守望万神殿加生质迪娅和蓝血船长决战（在失心蕾丝前面，12 场），纺络万神殿变成 51 场。休息点跟着挪。
+- **游着泳离开战斗。** 1.1 起，战斗结束时大黄蜂正在游泳的话，回到大厅会动不了（生质拉克斯就在深水里打）。现在离场前先出水。
+- **无伤纪录。** 有些招式不走普通的挨打就直接扣血，比如生质迪娅的抓取。现在也算受伤，被这类招式打中的万神殿连战不再记成无伤。
+
 ## 0.14.1 (2026-12-12)
 
 Works with the Sea of Sorrow update (game version 1.1.33339). On 1.1.33339, 0.14.0 and earlier do not load at all, so update the mod together with the game; if you stay on the old game version 1.0.30000, keep 0.14.0. Saves need no changes; pantheon records carry over.

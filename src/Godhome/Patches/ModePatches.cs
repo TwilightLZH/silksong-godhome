@@ -37,6 +37,36 @@ internal static class HeroDiePatch
     }
 }
 
+/// <summary>
+/// 1.1（悲恸之海）：离开场景时还在游泳，游戏记成“游着离开”（exitedSwimming），新场景的 FinishedEnteringScene 收走操作、
+/// 等水中控制器接手（原版给两边水面连着的门用）。模式里的落点都不在水里（雕像前、门前、长椅、复活点、Boss 的入场门），
+/// 记了就一直不能动：在水里死掉复活（激流、盐死都不经过离场出水 HeroRecovery.LeaveWater）、离场前刚被拉回水里（审查）。
+/// 模式期间清掉这个标记。
+/// </summary>
+[HarmonyPatch(typeof(HeroController), nameof(HeroController.RecordLeaveSceneCState))]
+internal static class SwimLeavePatch
+{
+    /// <summary>清过几次（巡视核对“在水里盐死”这条路真的经过这里）。</summary>
+    internal static int Cleared;
+
+    private static void Postfix(HeroController __instance)
+    {
+        if (ModeController.Instance is not { InMode: true })
+        {
+            return;
+        }
+        // 入水时墨染（Inked）的消退加快到 10 倍，要等水面收到“离开”才还原；在水里挨打、死掉时离场，旧水面直接卸载，
+        // 倍率就留在 10 倍（Codex 审查）。模式里的落点都不在水里，离场一律还原。
+        StatusVignette.SetTempStatusSpeedModifier(StatusVignette.TempStatusTypes.Inked, 1f);
+        if (__instance.exitedSwimming)
+        {
+            __instance.exitedSwimming = false;
+            Cleared++;
+            GodhomePlugin.Log.LogInfo("[Godhome] 离场时还在游泳，不记“游着离开” / left a scene while swimming: exitedSwimming cleared");
+        }
+    }
+}
+
 /// <summary>模式期间所有场景切换都过一遍：大厅出口送回大厅（圣所没有出口）；战斗中的其他切换 = 回大厅。</summary>
 [HarmonyPatch(typeof(GameManager), nameof(GameManager.BeginSceneTransition))]
 internal static class BeginSceneTransitionPatch

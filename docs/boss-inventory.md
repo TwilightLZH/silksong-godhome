@@ -47,7 +47,7 @@
 
 ## 总数
 
-- Boss：44 场（其中同名多战：苔藓之母 ×2、蕾丝 ×2（另有失心蕾丝）、残暴的兽蝇 ×2、颅骨暴君 ×2）
+- Boss：44 场（其中同名多战：苔藓之母 ×2、蕾丝 ×2（另有失心蕾丝）、残暴的兽蝇 ×2、颅骨暴君 ×2）；0.20.0 另加悲恸之海 6 场（蓝血船长 ×2），共 56 场
 - 小 Boss：3（悬峭兽、机枢击钹者、巨蚤）
 - 切磋：3（加蒙德 & 扎扎、沙克拉；另外加蒙德 & 扎扎的标记语义特殊）
 
@@ -119,6 +119,21 @@
 | `moss_mother_duo` | 苔藓之母（织巢双生） | Moss Mother (Weavenest Pair) | Boss | 阿特拉织巢 | `Weave_03` | `Weave_03 @ (4.3, 21.6)` | 350 / 350 | `待查` |
 | `huge_flea` | 巨蚤 | Huge Flea | 小 Boss | 圣堡 | `Arborium_08` | `Arborium_08 @ (33.7, 34.5)` | 200 | `tamedGiantFlea` |
 | `lost_lace` | 失心蕾丝 | Lost Lace | Boss | 深渊 | `Abyss_Cocoon` | `Abyss_Cocoon @ (41.6, 8.0)` | 1800 | `待查` |
+
+### 悲恸之海（DLC，游戏 1.1.33339，0.20.0 加入）
+
+表里记第 4 幕（`act: 4`，只用来让雕像排在最后一组；DLC 实际第二幕中段起可进）。勘察：三个子代理读场景导出、FSM 和反编译（报告在当时的 scratchpad `dlcboss\`），门、开战、判胜都实测过。
+
+| id | 名称 | 英文名 | 类型 | 地区 | 场景 | 入场门 door_dreamEnter | 血量 | 击败标记 |
+|---|---|---|---|---|---|---|---|---|
+| `captain_blueblood` | 蓝血船长（纺络湾袭击） | Captain Blueblood | Boss | 纺络湾 | `Bay_01_boss`（`Bay_01` 的附加场景） | `Bay_01 @ (116.5, 10.6)` | 400 | `defeatedBayTownAssault` |
+| `captain_blueblood_2` | 蓝血船长（孵育崖决战） | Captain Blueblood | Boss | 地下海 | `Bay_Treasure_Island` | `Bay_Treasure_Island @ (285.0, 57.5)` | 1600（Final Idle 里 SetHP） | `upgradedSeafarerCrest` |
+| `dreadclaw` | 恐怖之爪 | Dreadclaw | Boss | 溺亡海渊 | `Bay_Cave_11` | `Bay_Cave_11 @ (172.5, 53.0)` | 1100 | `defeatedKelpPirateCrew` |
+| `abersham` | 贪食者阿伯沙姆 | Abersham the Insatiable | Boss | 地下海 | `Bay_Island_Pillars` | `Bay_Island_Pillars @ (103.0, 175.5)` | 1000 | `defeatedBayGull` |
+| `plasmalax` | 生质拉克斯 | Plasmalax | Boss | 地下海 | `Bay_Island_Basement_boss`（`Bay_Island_Basement` 的附加场景） | `Bay_Island_Basement @ (288.0, 8.0)`（深水池，落水游着打） | 950 | 无（`BaySubmersibleDidFirstTravel`） |
+| `plasmidia` | 生质迪娅 | Plasmidia | Boss | 溺亡海渊 | `Bay_Cave_10` | `Bay_Cave_10 @ (43.5, 12.0)` | 1750 | `defeatedBlueAngel` |
+
+不收录：咸壳酒馆的阿伯沙姆（驱赶战，打掉 300 血或打晕一次就飞走，不是击杀）、劫掠者堡垒里抢磁石的蓝血船长（过场，没有血量）、蓝血舰队海战和无畏号（不是 Boss 战）。
 
 ## 难点
 

@@ -80,7 +80,7 @@
 
 ### 战场：原场景的神居版（2026-11-23 改成前作神居的做法）
 
-和前作神居一样：不建新场景，读原来的 Boss 场景，在加载时（画面还黑着、Boss 还没开始跑）改成神居版：从门型入口 `door_dreamEnter` 进场、封住出口、关掉交互物体、Boss 的 FSM 走神居分支、`BossSceneController` 判胜；打完从 `door_dreamReturn` 回到雕像前。50 个 Boss 都有。设计见 [`arena.md`](arena.md)。
+和前作神居一样：不建新场景，读原来的 Boss 场景，在加载时（画面还黑着、Boss 还没开始跑）改成神居版：从门型入口 `door_dreamEnter` 进场、封住出口、关掉交互物体、Boss 的 FSM 走神居分支、`BossSceneController` 判胜；打完从 `door_dreamReturn` 回到雕像前。56 个 Boss 都有（0.20.0 加了悲恸之海的 6 场）。设计见 [`arena.md`](arena.md)。
 
 ### 场景与素材（阶段 4 实现参考）
 

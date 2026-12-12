@@ -1,8 +1,8 @@
 {
   "$comment": "[Godhome] Boss 数据表。代码里不硬编码任何 Boss，新增 Boss（例如 DLC）只需补一条。字段说明见 docs/boss-inventory.md。",
   "schemaVersion": 2,
-  "gameBuild": "Steam buildid 22479045 / Unity 6000.0.50f1",
-  "$statues": "忆像长廊的雕像分组（第二版·3）：同一个 Boss 的几个版本放在同一尊雕像上，用拉杆切换；variants 第一个是默认版本，black 里的标成黑线版。没列出的 Boss 各自一尊。",
+  "gameBuild": "Steam buildid 27278562 / Unity 6000.0.61f1（1.1.33339，悲恸之海；本体 Boss 的数据 1.0.30000 起核对过，1.1 的变化见各行）",
+  "$statues": "忆像长廊的雕像分组（第二版·3）：同一个 Boss 的几个版本放在同一尊雕像上，用拉杆切换；variants 第一个是默认版本，black 里的标成黑线版。没列出的 Boss 各自一尊。悲恸之海（DLC，0.20.0）的 Boss 记第 4 幕（act 4，幕只用来给雕像排序），雕像排在最后一组：织忆圣所长廊的最右边，手办屋上层巨蚤和崇高圣母灵丝前面。",
   "statues": [
     {
       "id": "moss_mother",
@@ -60,6 +60,13 @@
       ],
       "black": [
         "plasmified_zango"
+      ]
+    },
+    {
+      "id": "blueblood",
+      "variants": [
+        "captain_blueblood",
+        "captain_blueblood_2"
       ]
     }
   ],
@@ -4177,6 +4184,521 @@
         "Lost Lace"
       ],
       "notes": "第三幕最终 Boss。场景出口只有自指的 door_entry / door_test，打完进结局。必须完整接管进出流程。"
+    },
+    {
+      "id": "captain_blueblood",
+      "name": {
+        "zh": "蓝血船长",
+        "en": "Captain Blueblood"
+      },
+      "variant": {
+        "zh": "纺络湾袭击",
+        "en": "Pharloom Bay Assault"
+      },
+      "titleKey": "BAY_PIRATE_BOSS",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "PHARLOOM_BAY",
+        "zh": "纺络湾",
+        "en": "Pharloom Bay"
+      },
+      "scene": "Bay_01_boss",
+      "additive": true,
+      "hostScene": "Bay_01",
+      "additiveLoader": {
+        "object": "invasion loader",
+        "tests": {
+          "TestGroups": [
+            {
+              "Tests": [
+                {
+                  "Type": 0,
+                  "FieldName": "defeatedBayTownAssault",
+                  "BoolValue": 0,
+                  "NumType": 0,
+                  "IntValue": 0,
+                  "FloatValue": 0,
+                  "StringType": 0
+                },
+                {
+                  "Type": 0,
+                  "FieldName": "UnlockedBaySubmersible",
+                  "BoolValue": 1,
+                  "NumType": 0,
+                  "IntValue": 0,
+                  "FloatValue": 0,
+                  "StringType": 0
+                },
+                {
+                  "Type": 0,
+                  "FieldName": "completedMemory_seafarer",
+                  "BoolValue": 1,
+                  "NumType": 0,
+                  "IntValue": 0,
+                  "FloatValue": 0,
+                  "StringType": 0
+                }
+              ]
+            }
+          ]
+        },
+        "quests": []
+      },
+      "entry": {
+        "scene": "Bay_01"
+      },
+      "arena": {
+        "$comment": "草稿（静态勘察，未实测）。Bay_01_boss 是 Bay_01 的附加场景（invasion loader）。Boss 在 Battle Scene 的第 4 波，前 3 波是劫掠者小怪（钩索/桅蝇、两只火炮、火炮+桅蝇），skipWaves 去掉。开战：人进 Battle Scene 触发区（x 112.0–132.1）→ 第 4 波（startDelay 2.5）发 BATTLE START → Control 从 Leap In Ready 进 Leap In Range，人在 Leap In Range（x 92.3–157.5，y 8.2–18.9）里就 JUMP，船长跳到人前方 10 格处落地、吼叫、标题卡。门放在 Battle Scene 触发区左段地面（地面约 y 9.1），船长会落在门右边约 10 格。特殊死亡（hasSpecialDeath）：ZERO HP → Death Check（At Bay Town 为真直接 DIE）→ 全局 DIE → Drop Cannon? 2 → Death Type（发 BOSS DEFEATED、无敌），这是两场共用的唯一死亡入口，在这里判胜。之后 Bay Death 落地跪下、1 秒后打开 Bay Defeat NPC，要玩家对话才设 defeatedBayTownAssault 并存档，1.5 秒内碰不到，所以不用 terminal。",
+        "door": [
+          116.5,
+          10.6
+        ],
+        "face": "right",
+        "wake": {
+          "path": "Battle Scene/Wave 4/Bay Pirate Boss",
+          "fsm": "Control",
+          "state": "Leap In Ready|Leap In Range"
+        },
+        "skipWaves": [
+          "Battle Scene/Wave 1",
+          "Battle Scene/Wave 2",
+          "Battle Scene/Wave 3"
+        ],
+        "end": [
+          {
+            "path": "Battle Scene/Wave 4/Bay Pirate Boss",
+            "fsm": "Control",
+            "state": "Death Type"
+          }
+        ]
+      },
+      "bossObjects": [
+        "Bay Pirate Boss"
+      ],
+      "hp": {
+        "Bay Pirate Boss": 400
+      },
+      "flags": {
+        "defeated": [
+          "defeatedBayTownAssault"
+        ],
+        "encountered": []
+      },
+      "prerequisites": {
+        "playerData": {
+          "UnlockedBaySubmersible": true,
+          "completedMemory_seafarer": true
+        }
+      },
+      "journal": [
+        "Pirate Boss"
+      ],
+      "debug": {
+        "$comment": "Leap In 段船长藏在背景（z -20、碰撞体关），自检别在这时打。",
+        "timeout": 120,
+        "holdKill": [
+          {
+            "path": "Battle Scene/Wave 4/Bay Pirate Boss",
+            "fsm": "Control",
+            "when": "Init|Leap In Ready|Leap In Range|Leap In Pos|Avoid Edge|Jump In|Jump In End|Jump In Fall"
+          }
+        ]
+      },
+      "notes": "悲恸之海 DLC。第一次和船长交手：劫掠者袭击纺络湾小镇。附加场景 Bay_01_boss，由 Bay_01 的 invasion loader 在 defeatedBayTownAssault=false、UnlockedBaySubmersible=true、completedMemory_seafarer=true 时加载；Bay_01 的 pirate states 按同样条件切到袭击状态（发 PIRATE ASSAULT、放 Bay During Assault 区域曲）。这一场只有 400 血、单阶段（Phase Check 在小镇直接走 Attack Choice Bay：下劈、三连斩、上挑、空斩），没有召唤、没有专属战斗曲（放的是 Bay_01 的区域曲 Bay During Assault，不标 music.own）。图鉴不在这一场记。"
+    },
+    {
+      "id": "captain_blueblood_2",
+      "name": {
+        "zh": "蓝血船长",
+        "en": "Captain Blueblood"
+      },
+      "variant": {
+        "zh": "孵育崖决战",
+        "en": "Hatchery Rock"
+      },
+      "titleKey": "BAY_PIRATE_BOSS",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "UNDERSEA",
+        "zh": "地下海",
+        "en": "Undersea"
+      },
+      "scene": "Bay_Treasure_Island",
+      "additive": false,
+      "hostScene": null,
+      "additiveLoader": null,
+      "entry": {
+        "scene": "Bay_Treasure_Island"
+      },
+      "music": {
+        "$comment": "专属战斗曲 Boss Pirate（Control 的 Final Roar End 换上，静态解析 MusicCue 名）：音乐设成“全部”也不换。",
+        "own": true
+      },
+      "arena": {
+        "$comment": "草稿（静态勘察，未实测）。孵育崖终战，DLC 主线最终 Boss。Boss Scene Control 的 TestGameObjectActivator 在 upgradedSeafarerCrest=false 时打开 Boss Scene（否则是赢了以后的 Return Scene），Scene States 同条件打开 Storm（风暴、涨潮）。开战：Control 开局按默认动画走 FINAL → Final Idle（SetHP 1600、P2/P3 线 80%/50%），打开 Final Intro NPC；它等人就位后在 Idle 用 Trigger2dEvent 等人进 Start Range → Catch Hero（发 PIRATE BOSS APPROACHED、开 CamLocks）→ 遇见过（bayPirateBossFinalEncountered）走 Encountered/Encountered 2 短开场 → Battle Start 给船长发 BATTLE START → Final Roar（吼叫、标题卡）→ Final Roar End（换 Boss Pirate 战斗曲）。遇见过时 Init 把 Start Range 横向放大 2 倍（约 x 281.5–307.7），并在 x 291 立 Refight Intro Blocker 挡到 Battle Start，门放在挡板左边、范围里的 (285.0, 57.5)，岛顶地面约 y 55。判胜同小镇：Death Type 是唯一死亡入口（Death Check 只在船长 x 在 277.29–305.61 里才 DIE，否则 +5 血；ConstrainPosition 同一范围）。之后的结局都要玩家交互才开始（Final Defeat NPC 对话 → Crest Get Shrine 交互、缚丝 → 设 upgradedSeafarerCrest、AutoEquipCrest 进化远航者纹章、BeginSceneTransition 重载本场景到 door_memoryEnd、存档），1.5 秒内碰不到，所以不用 terminal。涨潮：PIRATE BOSS APPROACHED 打开 Ocean Parent Hazard（咸水、深渊水，掉进去是危险复活）。原版是爬岛途中先开始涨、到岛顶进 CameraLockArea 时 END FREE CAM 让水快涨到顶（Top Y 48.61，水面约 y 52，在岛顶下方）、停在 End，镜头退出自由模式；神居直接进岛顶，END FREE CAM 在水还没打开时就发过了。两条补丁让水一打开就快涨到顶并停住（Init → Rise Fast → Rise End → End），并关掉 Cam Controller，免得镜头一直停在 StartFreeMode。",
+        "door": [
+          285,
+          57.5
+        ],
+        "face": "right",
+        "wake": {
+          "path": "Boss Scene Control/Boss Scene/Bay Pirate Boss/Final Intro NPC",
+          "fsm": "Control",
+          "state": "Idle"
+        },
+        "patch": [
+          {
+            "type": "goto",
+            "path": "Scene States/Storm/Ocean Rise Control/Ocean Parent Hazard",
+            "fsm": "Control",
+            "from": "Init",
+            "event": "FINISHED",
+            "to": "Rise Fast"
+          },
+          {
+            "type": "deactivate",
+            "path": "Scene States/Storm/Ocean Rise Control/Ocean Parent Hazard/Cam Controller"
+          }
+        ],
+        "end": [
+          {
+            "path": "Boss Scene Control/Boss Scene/Bay Pirate Boss",
+            "fsm": "Control",
+            "state": "Death Type"
+          }
+        ]
+      },
+      "bossObjects": [
+        "Bay Pirate Boss"
+      ],
+      "hp": {
+        "Bay Pirate Boss": 1600
+      },
+      "flags": {
+        "defeated": [
+          "upgradedSeafarerCrest"
+        ],
+        "encountered": [
+          "bayPirateBossFinalEncountered"
+        ]
+      },
+      "prerequisites": {
+        "playerData": {
+          "upgradedSeafarerCrest": false
+        }
+      },
+      "journal": [
+        "Pirate Boss"
+      ],
+      "statueArt": [
+        "tk2d:patch-areabay/Bay Pirate Boss Cln/PB_roar0002"
+      ],
+      "debug": {
+        "$comment": "Final Idle 进状态时 SetHP 1600，开打前打掉会被覆盖或直接走死亡；等 Final Roar 之后再打。",
+        "timeout": 240,
+        "holdKill": [
+          {
+            "path": "Boss Scene Control/Boss Scene/Bay Pirate Boss",
+            "fsm": "Control",
+            "when": "Init|Final Idle|Final Roar"
+          }
+        ]
+      },
+      "notes": "悲恸之海 DLC 最终战（孵育崖 Hatchery Rock，地图区 UNDERSEA）。和小镇是同一个预制体（Control 开局 GetDefaultTk2dClipName：Leap In = 小镇，Final Intro Idle = 终战）。HealthManager 写的是 400，Final Idle 用 SetHP 改成 1600，P2 < 1280、P3 < 800 换阶段（吼叫），P2/P3 会召唤两只火炮劫掠者（Summon Pirates，Boss 自己的招式）、扔照明弹（Flare Dropper）、抬炮。arena.health 会被 Final Idle 的 SetHP 盖掉。PlayerData 里没有单独的“打败船长”标记，upgradedSeafarerCrest（进化远航者纹章）就是终战的完成标记，也控制 Boss Scene / Return Scene 和风暴 / 退潮两套场景；图鉴 Pirate Boss 在 Return Scene 的 Award Boss Journal Entry 收到 CREST GET END 时才记。结局台词按 blackThreadWorld 分第二幕 / 第三幕两版，只影响赢了以后的对话。"
+    },
+    {
+      "id": "dreadclaw",
+      "name": {
+        "zh": "恐怖之爪",
+        "en": "Dreadclaw"
+      },
+      "variant": null,
+      "titleKey": "BAY_PIRATE_KELP",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "KELP_FOREST",
+        "zh": "溺亡海渊",
+        "en": "Drowned Depths"
+      },
+      "scene": "Bay_Cave_11",
+      "additive": false,
+      "hostScene": null,
+      "additiveLoader": null,
+      "entry": {
+        "scene": "Bay_Cave_11"
+      },
+      "arena": {
+        "$comment": "【草稿，未实测】Boss 战是 Battle Scene（BattleScene，自己没有触发碰撞体，只能靠 FSM 调 StartBattle）的 4 波：Wave 1（钳爪劫掠者：Cannon / Hook Fly / Hookshot Kelp）、Wave 2（Crab / Hook Fly Kelp）、Wave 2a（Cannon Kelp）都是 Boss 前的小怪，跳过；Wave Final 只有 Boss（startDelay 2.75）。重打分支：encounteredKelpPirateCrew 为真时，Boss 身上的 Inspect Region::Control 走 Init → Encountered（关掉“调查”交互，Trigger2dEvent 停留型盯着 Refight Range：x 171.4–190.3，y 50.0–67.5），人在里面就 REFIGHT → Restart Battle：调 BattleScene.StartBattle、淡出磁石闪光。StartBattle 关左边的 Battle Gate Kelp（x 148.3）、锁镜头，battleStartPause 1 秒后开第一波；跳过以后第一波就是 Wave Final，BattleWave.WaveStarted 给它的子物体发 BATTLE START（反编译 BattleWave.cs），Boss 从 Kelp Rest（碰撞体、接触伤害都关着）→ Wake Antic → Wake → Wake Roar（标题卡 BAY_PIRATE_KELP，发 DREADCLAW WAKE 换顶部碰撞体）→ 开打，落地到动手约 7 秒。门：地面 y 51.0–51.1（terrain collider (36) 和 TileMap Chunk 1 5，x 150–187 连成一片，离线射线核对），门放在 Refight Range 左缘内 (172.5, 53.0)，在 Boss (177.8, 54.7) 左边 5.3 格，朝右。判胜：Boss 不是特殊死亡（HealthManager 没有 hasSpecialDeath），OnDeath 够用，不写 end；全局 ZERO HP → Death Cleanup 只是收拾盐弹。",
+        "door": [
+          172.5,
+          53
+        ],
+        "face": "right",
+        "wake": {
+          "path": "Battle Scene/Wave Final/Bay Pirate Hulk Kelp Variant/Inspect Region",
+          "fsm": "Control",
+          "state": "Encountered"
+        },
+        "skipWaves": [
+          "Battle Scene/Wave 1",
+          "Battle Scene/Wave 2",
+          "Battle Scene/Wave 2a"
+        ]
+      },
+      "bossObjects": [
+        "Bay Pirate Hulk Kelp Variant"
+      ],
+      "hp": {
+        "Bay Pirate Hulk Kelp Variant": 1100
+      },
+      "flags": {
+        "defeated": [
+          "defeatedKelpPirateCrew"
+        ],
+        "encountered": [
+          "encounteredKelpPirateCrew"
+        ]
+      },
+      "prerequisites": {
+        "playerData": {}
+      },
+      "journal": [
+        "Pirate Boss Kelp"
+      ],
+      "debug": {
+        "$comment": "Boss 在 Kelp Rest 里碰撞体关着、玩家打不到，但自检的伤害不看碰撞体；等它醒了再打，顺便验证跳过波次以后 BATTLE START 真的到了 Wave Final。Control 用 FSM 模板（fsmtemplatespatch_assets_areabay），状态名取自场景导出，实测确认。",
+        "holdKill": [
+          {
+            "path": "Battle Scene/Wave Final/Bay Pirate Hulk Kelp Variant",
+            "fsm": "Control",
+            "when": "Kelp Rest|Wake Antic|Wake|Wake Roar"
+          }
+        ]
+      },
+      "notes": "DLC Boss（悲恸之海）。溺亡海渊 Bay_Cave_11 最右端的死胡同战场，前代海盗船长的空壳（Is Kelp=1 的 Bay Pirate Hulk 变种），打完掉磁石（主线）。Battle Scene 挂 DeactivateIfPlayerdataTrue defeatedKelpPirateCrew，Battle Return Scene（磁石、劳拉残余）在击败后才出现。击败标记有两处设：尸体预制体 Corpse Bay Pirate Hulk Kelp 的 Blow（死后约 3.7 秒，同时放出磁石拾取物）和 BattleScene 打完后的 setPDBoolOnEnd（battleEndPause 6 秒后）。战斗中的劳拉蛋（Egg Summoner，JELLY EGG SUMMON）、跳劈后的水母爆炸（Bay Kelp Jelly Downstab）、盐弹都是 Boss 的招式。盐弹打中会涨盐（满了盐死）；场景黑暗（darknessLevel 1）。音乐 BayPirateFight 和劫掠者堡垒、舰队、无畏号的战斗共用，不算专属。"
+    },
+    {
+      "id": "abersham",
+      "name": {
+        "zh": "贪食者阿伯沙姆",
+        "en": "Abersham the Insatiable"
+      },
+      "variant": null,
+      "titleKey": "BAY_GULL_BOSS",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "UNDERSEA",
+        "zh": "地下海",
+        "en": "Undersea"
+      },
+      "scene": "Bay_Island_Pillars",
+      "additive": false,
+      "hostScene": null,
+      "additiveLoader": null,
+      "entry": {
+        "scene": "Bay_Island_Pillars"
+      },
+      "arena": {
+        "$comment": "【草稿，未实测】正式的击杀战在大石柱群顶上的鸟巢（Boss Scene/Bay Gull Huge，hp 1000，不是特殊死亡，靠 bosses 的 OnDeath 判胜，不写 end）。酒馆那场是驱赶战（血量掉到 700 以下或第一次被打晕就飞走，hasSpecialDeath），不在这一条里。开战：默认动画是 Rest，Control 的 Init 走 REST 进 Rest，每帧看 Wake Range（x 101.9–116.4，y 174.1–186.2），人进来或挨打就 Wake Antic → Wake → Roar Antic → Constrain Hero? → Roar（标题卡 BAY_GULL_BOSS，人被夹在 x 99–117.5 两秒）→ Battle Start（RipAndShred）。没有重打分支（每次都是同一段 3 秒左右的醒来吼叫）。门：鸟巢平台的地形 Boss Scene/nest/terrain collider 是 x 98.8–118.1、顶面 y 174.0（离线射线核对），门放在平台左侧 (103.0, 175.5)、在 Wake Range 里、离鸟 (109.8, 175.1) 约 6.8 格，朝右。playerBounds 是建议：平台两侧外面一直掉到海面（x 97 / 119 往下没有地形，海面 y≈5.4，咸水），人低于 y 143 时鸟会飞回巢等人，等于要从海里重新爬 170 格；左右墙正好卡在平台边。实测觉得不需要就删掉。",
+        "door": [
+          103,
+          175.5
+        ],
+        "face": "right",
+        "wake": {
+          "path": "Boss Scene/Bay Gull Huge",
+          "fsm": "Control",
+          "state": "Rest"
+        },
+        "playerBounds": [
+          98.8,
+          160,
+          118.1,
+          200
+        ]
+      },
+      "bossObjects": [
+        "Bay Gull Huge"
+      ],
+      "hp": {
+        "Bay Gull Huge": 1000
+      },
+      "flags": {
+        "defeated": [
+          "defeatedBayGull"
+        ],
+        "encountered": []
+      },
+      "prerequisites": {
+        "playerData": {}
+      },
+      "journal": [
+        "Gull Boss"
+      ],
+      "notes": "DLC Boss（悲恸之海）。大石柱群 Bay_Island_Pillars 顶上的鸟巢战，支线“贪食者阿伯沙姆”的猎杀目标。Boss 物体、巢边 5 只 Bay Gull Small FlyAway 都挂 DeactivateIfPlayerdataTrue defeatedBayGull；击败标记不是 Boss 自己设的，是尸体预制体 Corpse Bay Gull Huge New 的 Death FSM 在 Blow 状态（死后约 3.7 秒）设 defeatedBayGull 并放出格罗尔翎羽。巢边小鸥在 Boss 醒来（Wake Antic 发 FLY AWAY）时飞走，P2 的 SUMMON 招来的小鸥是 Boss 的招式。阶段线按开场 HP 算：80% / 55% / 30%。音乐 RipAndShred 是多个区域共用的通用 Boss 曲，不算专属。"
+    },
+    {
+      "id": "plasmalax",
+      "name": {
+        "zh": "生质拉克斯",
+        "en": "Plasmalax"
+      },
+      "variant": null,
+      "titleKey": "BAY_BLUE_WHALE",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "UNDERSEA",
+        "zh": "地下海",
+        "en": "Undersea"
+      },
+      "scene": "Bay_Island_Basement_boss",
+      "additive": true,
+      "hostScene": "Bay_Island_Basement",
+      "additiveLoader": {
+        "object": "Boss Scene Loader",
+        "tests": {
+          "TestGroups": [
+            {
+              "Tests": [
+                {
+                  "Type": 0,
+                  "FieldName": "BaySubmersibleDidFirstTravel",
+                  "BoolValue": 0,
+                  "NumType": 0,
+                  "IntValue": 0,
+                  "FloatValue": 0,
+                  "StringType": 0
+                }
+              ]
+            }
+          ]
+        },
+        "quests": []
+      },
+      "entry": {
+        "scene": "Bay_Island_Basement"
+      },
+      "music": {
+        "$comment": "开战（Head::Control 的 Battle Start）放 Lifeblood Boss（audiocuesdynamicpatch_assets_areabay，DLC 新曲）。只有生质拉克斯和生质迪娅用它，算这两只生质 Boss 的专属曲；要不要算 own 由主会话定。",
+        "own": true
+      },
+      "arena": {
+        "$comment": "附加场景：宿主 Bay_Island_Basement 的 Boss Scene Loader 在 BaySubmersibleDidFirstTravel=false 时加载 Bay_Island_Basement_boss（神居按 additive 强制加载）。战场是一个深水池：x 约 274（Blue Whale Gate，Init 就关着）到 348（右墙），水面 y≈5.4（Surface Water Region (3)），池底没有地形（Chunk 0 9 没有碰撞体），主角在水面游。原版主角从上方实验室的塌陷地板（Boss Intro Collapser Scene）掉进池里。开战：Boss Scene::Control 在 Idle 用 Trigger2dEvent（Stay）等主角进 Start Range（x 272.1–354.0，y 3.3–15.2）→ Setup（等 2 秒，见过时）→ Battle Start 给 Head 发 BOSS START；Head::Control 在 Dormant 等它，然后 Intro Type → First Emerge…→ Roar（标题卡、写 blueWhale_encountered）→ Battle Start（放曲）→ Idle。门放在水面上方、Start Range 里、Boss 冒头范围（Emerge X 夹在 305–315）的左边：门下 10 格内没有地形（水面的 Hard Water Surface 在第 23 层，FindGroundPoint 只认 8/13 层），会报 FindGroundPoint 错并从门的位置落进水里，要实测。判胜：Head 是特殊死亡（hasSpecialDeath=1），血量归零全局 ZERO HP → Death Hit → Death Steam（3.5 秒）→ Death Explode（记图鉴、发 START ESCAPE）→ Dead（6 秒后给 Boss Scene 发 BATTLE END 开门）。整个流程没有击败标记，在 Death Explode 判胜。实测（0.20.0）：门下没有地面，人从门的位置落进水里游着开打，开战、判胜都对；场景里的伤害全是敌人类（hazardType 1），没有会触发危险复活的东西。见过以后池子上方的竖井（x≈302–317，y 35 以上）通到实验室，playerBounds 在 y 34 封顶、左右卡在门和右墙外。打完时人还在水里：离场先出水（HeroRecovery.LeaveWater），不然 1.1 会记成游着离开，到大厅拿不回操作。",
+        "door": [
+          288,
+          8
+        ],
+        "face": "right",
+        "wake": {
+          "path": "Boss Scene",
+          "fsm": "Control",
+          "state": "Idle"
+        },
+        "playerBounds": [
+          273,
+          -20,
+          349,
+          34
+        ],
+        "end": [
+          {
+            "path": "Boss Scene/Blue Whale Boss/Sorting Group/Head",
+            "fsm": "Control",
+            "state": "Death Explode"
+          }
+        ]
+      },
+      "bossObjects": [
+        "Head"
+      ],
+      "hp": {
+        "Head": 950
+      },
+      "flags": {
+        "defeated": [],
+        "encountered": [
+          "blueWhale_encountered"
+        ]
+      },
+      "prerequisites": {
+        "playerData": {
+          "BaySubmersibleDidFirstTravel": false
+        }
+      },
+      "journal": [
+        "Blueblood Whale"
+      ],
+      "notes": "加莫加地下实验室底部的水池 Boss（Head / Blue Whale Boss），众筹支持者设计角色（打开支持者署名时标题卡用 BAY_BLUE_WHALE_BC，“设计：John Weaver”）。PlayerData 里没有击败标记：打完以后的状态靠 BaySubmersibleDidFirstTravel（坐过潜水艇，宿主不再加载 Boss 场景，Music Control 也按它判 BOSS DEFEATED）。二阶段在 50% 血（Init 里 GetHP×0.5）。见过以后（blueWhale_encountered）塌陷地板（DeactivateIfPlayerdataTrue）不在，池子上方的竖井（x≈302–317，y 35 以上）一路通到实验室。"
+    },
+    {
+      "id": "plasmidia",
+      "name": {
+        "zh": "生质迪娅",
+        "en": "Plasmidia"
+      },
+      "variant": null,
+      "titleKey": "BAY_BLUE_ANGEL",
+      "tier": "boss",
+      "act": 4,
+      "region": {
+        "key": "KELP_FOREST",
+        "zh": "溺亡海渊",
+        "en": "Drowned Depths"
+      },
+      "scene": "Bay_Cave_10",
+      "additive": false,
+      "hostScene": null,
+      "additiveLoader": null,
+      "entry": {
+        "scene": "Bay_Cave_10"
+      },
+      "music": {
+        "$comment": "开战（Blue Angel::Control 的 Battle Start）放 Lifeblood Boss，和生质拉克斯同一首（DLC 新曲，只有这两只用）。要不要算 own 由主会话定。",
+        "own": true
+      },
+      "arena": {
+        "$comment": "原版初见要用投线器挂蓝血饵钓：Boss Scene::Intro Sequence 在 Unencountered 等全局事件 HOOKED BOSS。重打分支不用钓鱼：encounteredBlueAngel=true 时 Init → Encountered，用 Trigger2dEvent（进入）等主角进 Refight Range（x 14.5–45.8，y 7.1–27.5），然后 Encounter Capture（take_hero_control_soft，Clamp X 43；发 STOP CONTROL 关咸水）→ Encounter Lock → Hooked Antic（找 Linecaster Lure 标签的物体，重打时没有，原版重打也一样）→ Start Rumble（SALT WATER STOP、START CRUMBLE）→ Blue Arena Fades In → Cliff Breaks（Room States/Standard 的岩台消失、换成 Angel 场地）→ Intro Burst → Boss Entry 给 Blue Angel 发 ENTER；Blue Angel::Control 在 Dormant 等它 → Enter → Roar（标题卡、写 encounteredBlueAngel）→ Battle Start（放曲）。门放在 Standard 岩台（Room States/Standard/outcrop 的地形 x 41.5–71.7，顶 y 11.0）上、Refight Range 里，靠神居的“补发进入”开战；岩台在 Cliff Breaks 消失，主角落到水里/浮台上，和原版重打一样。判胜：Blue Angel 起始 hasSpecialDeath=1，打到 20% 血进 Telekinesis → TK Final → Allow Defeat 才设成 0（Grab Hero End 也会设成 0），之后是普通死亡，HealthManager.OnDeath 判胜就够，不写 end；尸体 Corpse Blue Angel 的 Death FSM 立刻发 BOSS DEFEATED，约 5.7 秒后才写 defeatedBlueAngel、给成就。",
+        "door": [
+          43.5,
+          12
+        ],
+        "face": "left",
+        "wake": {
+          "path": "Boss Scene",
+          "fsm": "Intro Sequence",
+          "state": "Encountered"
+        }
+      },
+      "bossObjects": [
+        "Blue Angel"
+      ],
+      "hp": {
+        "Blue Angel": 1750
+      },
+      "flags": {
+        "defeated": [
+          "defeatedBlueAngel"
+        ],
+        "encountered": [
+          "encounteredBlueAngel"
+        ]
+      },
+      "prerequisites": {
+        "playerData": {}
+      },
+      "journal": [
+        "Blueblood Angel"
+      ],
+      "debug": {
+        "$comment": "Blue Angel 在 Allow Defeat（20% 血以下的 TK Final）之前是特殊死亡：自检一击打空只会发 ZERO HP、不死，要等 Allow Defeat 以后再打一下才走 OnDeath。开场演出约 12–15 秒。timeout 先给长一点，实测再改。",
+        "timeout": 240
+      },
+      "notes": "用投线器（钓竿）挂蓝血饵钓出来的 Boss（钓鱼数据 Boss Blue Angel，行为 = Boss），神居走重打分支（encounteredBlueAngel=true）不用钓。三/四阶段：Init 里按最大血量算 95%（双追踪弹）、75%（P2）、50%（P3）、30%（P4）、20%（Final Floor）、90%（能回血）。浮台 Drop Plat A–E 会掉落/下沉/被念力抬起；镜片抓取（Lens Grab）会把主角瞬移到 (50, 100) 播过场再放回 (34.31, 13.5)，伤害致死时用专门的死亡预制体。溺亡海渊的咸水默认开着，开场 STOP CONTROL / SALT WATER STOP 把它关掉，打完 BOSS DEFEATED 6 秒后才重新打开。成就 BAY_DEFEAT_ANGEL（海渊的女儿）在尸体 FSM 的 Blow 里。"
     }
   ]
 }

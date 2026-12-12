@@ -1877,13 +1877,16 @@ internal sealed class ModeController : MonoBehaviour
         Run!.DamageHook = null;
     }
 
-    private void OnRunDamaged()
+    private void OnRunDamaged() => NoteRunDamage("hit / 挨打");
+
+    /// <summary>这次连战受过伤（OnTakenDamage，或者不发这个事件的特殊伤害：TierSpecialDamagePatch）。</summary>
+    internal void NoteRunDamage(string how)
     {
         PantheonRun? run = Run;
         if (run != null && !run.Damaged && State is LoomState.ToFight or LoomState.Fight or LoomState.Won)
         {
             run.Damaged = true;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿：受伤了，这次不算无伤 / pantheon: took damage, no no-hit this run ({run})");
+            GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿：受伤了，这次不算无伤 / pantheon: took damage, no no-hit this run ({run}，{how})");
         }
     }
 

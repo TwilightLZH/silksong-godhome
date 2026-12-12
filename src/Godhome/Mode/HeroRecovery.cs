@@ -59,6 +59,10 @@ internal sealed class HeroRecovery
         try
         {
             string before = GravityState(hero);
+            // 1.1（悲恸之海）：离场时还在游泳，游戏会记成“游着离开”（RecordLeaveSceneCState → exitedSwimming），
+            // 进下一个场景时把人交给水中控制器、收走操作，等她游进水里；大厅、下一场的入口没有水，就一直拿不回操作
+            // （生质拉克斯在深水池里打，打完回大厅实测 8 秒都不能动）。先按“走出水”的方式出水，再清掉这个标记。
+            string swim = LeaveWater(hero);
             hero.ResetMotion(resetNailCharge: true);
             hero.ResetInputQueues();
             hero.ResetStartWithJumps();
@@ -77,7 +81,7 @@ internal sealed class HeroRecovery
             hero.RegainControl(allowInput: false);
             hero.StartAnimationControl();
             string message = $"[Godhome] 离场调用角色运动恢复 / requested native hero motion recovery before leaving ({why}): {before} → {GravityState(hero)}"
-                + (body.Length > 0 ? $"；改回 / restored {body}" : "");
+                + (body.Length > 0 ? $"；改回 / restored {body}" : "") + swim;
             if (gravityRestored)
             {
                 GodhomePlugin.Log.LogInfo(message);
@@ -91,6 +95,38 @@ internal sealed class HeroRecovery
         {
             // 不能让一个运动状态恢复失败阻止快照还原、回大厅。
             GodhomePlugin.Log.LogWarning($"[Godhome] 离场恢复角色运动失败 / hero motion recovery failed ({why}): {e.Message}");
+        }
+    }
+
+    /// <summary>在水里就走出水（碰撞体、动画、操作照游戏自己的出水流程还原），并清掉“游着离开”的标记；返回日志用的说明。</summary>
+    private static string LeaveWater(HeroController hero)
+    {
+        // 单独兜住：出水出错不能连带跳过后面恢复刚体、重力、操作的几步（审查）。
+        try
+        {
+            HeroWaterController? water = hero.GetComponent<HeroWaterController>();
+            bool inWater = water != null && water.IsInWater;
+            bool swimming = hero.cState.swimming;
+            if (!inWater && !swimming && !hero.exitedSwimming)
+            {
+                return "";
+            }
+            if (inWater)
+            {
+                water!.ExitWaterRegionIfInside();
+                // 入水时墨染（Inked）的消退加快到 10 倍，正常出水（SurfaceWaterRegion.DoHeroExit）才还原；这里不走那条，自己还原（审查）。
+                StatusVignette.SetTempStatusSpeedModifier(StatusVignette.TempStatusTypes.Inked, 1f);
+            }
+            if (hero.cState.swimming)
+            {
+                hero.NotSwimming();
+            }
+            hero.exitedSwimming = false;
+            return $"；出水 / left the water（水里 / in water {inWater}，游泳 / swimming {swimming}）";
+        }
+        catch (Exception e)
+        {
+            return $"；出水出错 / leaving the water failed: {e.Message}";
         }
     }
 

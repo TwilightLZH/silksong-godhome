@@ -49,7 +49,13 @@ internal static class Tk2dArt
     private static readonly HashSet<Lease> active = new();
     private static Dictionary<string, IResourceLocation>? locations;
     private static readonly HashSet<string> warned = new();
-    private static readonly Regex BundleKey = new(@"^tk2dcollections_assets_(.+?)(_[0-9a-f]{32})?\.bundle$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>
+    /// 动作帧包名：tk2dcollections_assets_&lt;组&gt;；1.1（悲恸之海）的新素材在 tk2dcollectionspatch_assets_&lt;组&gt; 里，
+    /// 组名记成 patch-&lt;组&gt;（例如蓝血船长在 patch-areabay），和本体同名的组（shared）分开。
+    /// </summary>
+    private static readonly Regex BundleKey = new(@"^tk2dcollections(patch)?_assets_(.+?)(_[0-9a-f]{32})?\.bundle$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static string GroupOf(Match m) => (m.Groups[1].Success ? "patch-" : "") + m.Groups[2].Value;
     private static int nextId;
 
     /// <summary>还有借着没还的（包括还在加载途中的）。</summary>
@@ -308,13 +314,13 @@ internal static class Tk2dArt
             {
                 foreach (object key in locator.Keys)
                 {
-                    if (key is not string k || k.IndexOf("tk2dcollections_assets_", StringComparison.OrdinalIgnoreCase) < 0)
+                    if (key is not string k || k.IndexOf("tk2dcollections", StringComparison.OrdinalIgnoreCase) < 0)
                     {
                         continue;
                     }
                     string leaf = k.Substring(Math.Max(k.LastIndexOf('/'), k.LastIndexOf('\\')) + 1);
                     Match m = BundleKey.Match(leaf);
-                    if (!m.Success || found.ContainsKey(m.Groups[1].Value))
+                    if (!m.Success || found.ContainsKey(GroupOf(m)))
                     {
                         continue;
                     }
@@ -325,7 +331,7 @@ internal static class Tk2dArt
                     IResourceLocation? bl = locs.FirstOrDefault(l => l != null && typeof(IAssetBundleResource).IsAssignableFrom(l.ResourceType));
                     if (bl != null)
                     {
-                        found[m.Groups[1].Value] = bl;
+                        found[GroupOf(m)] = bl;
                     }
                 }
             }

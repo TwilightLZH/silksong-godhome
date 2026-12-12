@@ -30,24 +30,32 @@ internal static class Hk1Hall
     {
         "Gruz", "Vengefly", "Mawlek", "FalseKnight", "Hornet", "MegaMossCharger", "Flukemarm", "MantisLords", "Oblobbles",
         "HiveKnight", "Vessel", "Nosk", "Collector", "GodTamer", "CrystalGuardian", "Uumuu", "TraitorLord", "GreyPrince",
-        "Godhome_L205", "Godhome_L217", "Godhome_L226", "Godhome_L234",
+        "Godhome_L205", "Godhome_L217", "Godhome_L226", "Godhome_L234", "Godhome_L243", "Godhome_L251",
     };
 
-    /// <summary>上层，从左到右。</summary>
+    /// <summary>
+    /// 上层，从左到右。0.20.0 起悲恸之海（DLC）的 5 尊排在雕像表最后（第 4 幕），按顺序落在上层末尾、皮鬼和辐光雕像
+    /// （巨蚤、崇高圣母灵丝）前面：新加的 3 个复制展位插在皮鬼前。
+    /// </summary>
     private static readonly string[] Upper =
     {
         "Mage_Knight", "SoulMaster", "Defender", "Godhome_U65", "WatcherKnights", "NoEyes", "Marmu", "Xero", "Markoth", "Galien", "Gorb",
-        "ElderHu", "Nailmasters", "Godhome_U155", "Paintmaster", "Sly", "HollowKnight", "Grimm", "Godhome_U202", "Zote", "Radiance",
+        "ElderHu", "Nailmasters", "Godhome_U155", "Paintmaster", "Sly", "HollowKnight", "Grimm", "Godhome_U202",
+        "Godhome_U210", "Godhome_U218", "Godhome_U226", "Zote", "Radiance",
     };
 
     /// <summary>
     /// 展位的排法（0.10.8，PR #2）：两层各一排，从 FirstX 起每隔 Spacing 一个，上层比下层高 FloorSeparation。
     /// 前作手办屋（level470）的两层通道在 y = 5 和 35，平地都是 x 21–207（0.10.7 巡视量的）；两端避开楼梯缺口和场景的门。
-    /// 到 0.10.7 是前作雕像留在原位、另外复制 7 尊放在量过的空地上，间距不一；现在 43 尊（前作 36 尊 + 复制 7 尊）全部按这个网格排，
-    /// 前作的皮鬼、辐光雕像也从原来的角落挪进上层末尾。
+    /// 到 0.10.7 是前作雕像留在原位、另外复制 7 尊放在量过的空地上，间距不一；0.10.8 起 43 尊（前作 36 尊 + 复制 7 尊）全部按这个网格排，
+    /// 前作的皮鬼、辐光雕像也从原来的角落挪进上层末尾。0.20.0 加悲恸之海的 5 尊（复制展位再加 5 个）：两层各 24 个，间距从 8.25 缩到 7.5，
+    /// 最右一个在 x 200.5，还在平地上。
     /// </summary>
     private const float FirstX = 28f;
-    private const float Spacing = 8.25f;
+    internal const float Spacing = 7.5f;
+
+    /// <summary>分到了 Boss 的展位名（GG_Statue_…），巡视按它核对展位和其中的复制展位（Codex 审查：按名字比，不按个数）。</summary>
+    internal static IReadOnlyCollection<string> AssignedStations => Assignment().Keys;
     private const float FloorSeparation = 30f;
 
     /// <summary>台座的图（每尊雕像 Base 下面）。统一用 Template 那尊的：前作有的雕像台座是重复的、拉伸过的，或者只有占位物。</summary>
@@ -270,10 +278,27 @@ internal static class Hk1Hall
         {
             Hk1BindingStand.Prepare(entrance, plinth);
         }
+        // 雕像比展位少时，排进展位、却没分到 Boss 的前作原雕像藏起来：不挪不接的话它留在前作原位，
+        // 还带着前作的挑战交互（会去载入前作的 Boss 场景）（审查）。现在 48 尊对 48 个展位，碰不到。
+        var rowNames = new HashSet<string>(Lower.Concat(Upper).Select(n => Prefix + n), StringComparer.Ordinal);
+        foreach (BossStatue st in roots.SelectMany(r => r.GetComponentsInChildren<BossStatue>(true)))
+        {
+            if (rowNames.Contains(st.name) && !map.ContainsKey(st.name) && st.name != Template)
+            {
+                st.gameObject.SetActive(false);
+                GodhomePlugin.Log.LogWarning($"[Godhome] 前作手办屋：展位 {st.name} 没分到 Boss，藏起来 / hk1 hall: station without a boss hidden");
+            }
+        }
         Vector3 origin = template.transform.position;
         cloneFix = default;
-        ArrangeRow(Lower, origin, template, stations);
-        ArrangeRow(Upper, origin + Vector3.up * FloorSeparation, template, stations);
+        ArrangeRow(Lower, origin, template, stations, map);
+        ArrangeRow(Upper, origin + Vector3.up * FloorSeparation, template, stations, map);
+        // 模板那尊（Gruz）自己也没分到 Boss（Boss 表读不出来、只剩特殊雕像）：复制完了藏起来，不留前作的展位（Codex 审查）。
+        if (!map.ContainsKey(Template))
+        {
+            template.gameObject.SetActive(false);
+            stations.Remove(Template);
+        }
         GodhomePlugin.Log.LogInfo($"[Godhome] 前作手办屋：复制展位 / hk1 hall: cloned stations {cloneFix.Clones}，补改的 FSM / fsms fixed after cloning {cloneFix.Fsms}，"
             + $"补回的提示名 / prompt names restored {cloneFix.Names}（复制时的当前场景 / active scene while cloning {SceneManager.GetActiveScene().name}）");
         ClearForeground(roots, stations.Values);
@@ -361,11 +386,17 @@ internal static class Hk1Hall
     /// <summary>这次布置复制的展位个数、复制后补改的 FSM 和提示名个数（记进日志）。</summary>
     private static (int Clones, int Fsms, int Names) cloneFix;
 
-    private static void ArrangeRow(string[] row, Vector3 origin, BossStatue template, Dictionary<string, BossStatue> stations)
+    private static void ArrangeRow(string[] row, Vector3 origin, BossStatue template, Dictionary<string, BossStatue> stations,
+        Dictionary<string, StatueDef> map)
     {
         for (int i = 0; i < row.Length; i++)
         {
             string name = Prefix + row[i];
+            // 没分到 Boss 的展位（雕像比展位少）不复制、不挪：不然多出一尊没接上的前作雕像。位置照样按序号空着。
+            if (!map.ContainsKey(name))
+            {
+                continue;
+            }
             var position = new Vector3(FirstX + i * Spacing, origin.y, origin.z);
             if (!stations.TryGetValue(name, out BossStatue st))
             {

@@ -246,7 +246,7 @@ internal static class Hk1Tour
                 return -2;
             }
         }
-        // 0.12.5 排查第 3 项：照模板复制的 7 个展位（Godhome_ 开头）走近出本作的提示、字和模板那尊一样，走开收起，
+        // 0.12.5 排查第 3 项：照模板复制的展位（Godhome_ 开头，0.20.0 起 12 个）走近出本作的提示、字和模板那尊一样，走开收起，
         // 不留前作的提示框（前作的提示物体缺丝之歌要的淡入淡出组，显示、收起都出错，只剩空框）。
         // cancelOne：第一尊照玩家打开挑战面板再取消，之后走开提示也要收起。
         IEnumerator ClonePrompts(string label, bool cancelOne)
@@ -268,7 +268,10 @@ internal static class Hk1Tour
             string want = TeamCherry.Localization.Language.Get("CHALLENGE", "Prompts");
             List<Hk1Hall.Slot> clones = Hk1Hall.Slots.Where(s => s.Name.Contains("Godhome_"))
                 .OrderBy(s => s.Statue.transform.position.y).ThenBy(s => s.Statue.transform.position.x).ToList();
-            Check(clones.Count == 7, $"复制的展位 / cloned stations（{label}）：{clones.Count}/7，要显示 / want \"{want}\"，本作提示 / our prompt {ours}");
+            // 应有的复制展位：分到 Boss 的展位里 Godhome_ 开头的，按名字比（Codex 审查）。
+            var wantClones = new HashSet<string>(Hk1Hall.AssignedStations.Where(n => n.Contains("Godhome_")));
+            bool sameClones = wantClones.SetEquals(clones.Select(s => s.Name));
+            Check(sameClones, $"复制的展位 / cloned stations（{label}）：{clones.Count}/{wantClones.Count}{(sameClones ? "" : "，名字对不上 / names differ")}，要显示 / want \"{want}\"，本作提示 / our prompt {ours}");
             bool cancel = cancelOne;
             foreach (Hk1Hall.Slot s in clones)
             {
@@ -323,8 +326,8 @@ internal static class Hk1Tour
                     yield return new WaitForSecondsRealtime(1f);
                     Log($"取消以后 / after cancelling {tag}：npc {npc.ActiveStateName}，显示 / shows \"{string.Join("|", Shown().Select(Text))}\"，能动 / ready {HubReady()}");
                 }
-                // 走到和左边那尊之间的正中（展位间隔 8.25）。这尊放的提示要收起，也不能有前作的提示框。
-                yield return Go(sp.x - 4.1f, sp.y);
+                // 走到和左边那尊之间的正中（展位间隔 Hk1Hall.Spacing）。这尊放的提示要收起，也不能有前作的提示框。
+                yield return Go(sp.x - Hk1Hall.Spacing / 2f, sp.y);
                 yield return new WaitForSecondsRealtime(1.2f);
                 List<PromptMarker> far = Shown();
                 string[] foreignFar = Foreign();
@@ -525,8 +528,10 @@ internal static class Hk1Tour
                 yield return Until(() => !Hk1Hall.Carving, 60f);
                 List<Hk1Hall.Slot> all = Hk1Hall.Slots.OrderBy(s => s.Statue.transform.position.y).ThenBy(s => s.Statue.transform.position.x).ToList();
                 Log("手办屋 / hall: " + Hk1Hall.Note);
-                // 36 个原展位加 7 个复制展位，全部搬进两层展廊。
-                Check(all.Count == 43, $"雕像 / statues: {all.Count}（要 / want 43）");
+                // 前作的 36 个展位加复制展位，全部搬进两层展廊；分到 Boss 的展位都要在，名字对得上（0.20.0 起 48 尊）。
+                var wantNames = new HashSet<string>(Hk1Hall.AssignedStations);
+                bool sameNames = wantNames.SetEquals(all.Select(s => s.Name));
+                Check(sameNames, $"雕像 / statues: {all.Count}（要 / want {wantNames.Count}，雕像表 / catalog {StatueCatalog.All.Count}）{(sameNames ? "" : "，展位名对不上 / station names differ")}");
                 int painted = all.Count(s => s.MainArt != null && s.MainArt.sprite != null);
                 Check(painted == all.Count, $"换成本作石像 / painted with our statues: {painted}/{all.Count}");
                 Check(all.Where(s => s.Def.Variants.Count > 1).All(s => s.AltArt != null && s.AltArt.sprite != null),
@@ -591,7 +596,7 @@ internal static class Hk1Tour
                             return $"{s.name.Replace("GG_Statue_", "")}({s.transform.position.x:0.0},{s.transform.position.y:0.0}"
                                 + $"{(plinth != null ? $" 宽 / w {plinth.bounds.size.x:0.0}" : "")}{(s.gameObject.activeInHierarchy ? "" : " off")})";
                         })));
-                    // 0.10.7：复制的 6 尊、骑士雕像、有几个形态的雕像（查实测清单第 2 条“缺推杆”、第 4 条红光、第 5 条大小）逐尊截图。
+                    // 0.10.7 起：复制的展位、骑士雕像、有几个形态的雕像（查实测清单第 2 条“缺推杆”、第 4 条红光、第 5 条大小）逐尊截图。
                     foreach (Hk1Hall.Slot s in all.Where(s => s.Name.Contains("Godhome_") || s.Name.EndsWith("_Knight") || s.Def.Variants.Count > 1))
                     {
                         Vector3 sp = s.Statue.transform.position;
@@ -1286,7 +1291,8 @@ internal static class Hk1Tour
 
             // 8. 战斗中死亡，照前作：雕像的战斗里死了回到雕像前，万神殿里死了回到门前。
             //    游戏按存档里的复活点（本作的长椅）预加载、发复活转场，我们改道去雕像、门前的复活点（Codex 审查：不能卡在加载里）。
-            IEnumerator DieAndCheck(string label, string wantScene, string wantMarker)
+            // salt：用 1.1 的盐伤打死（TakeSaltDamage 只扣血、不先出水，离场时还在游泳，走 SwimLeavePatch 那条路；Codex 审查）。
+            IEnumerator DieAndCheck(string label, string wantScene, string wantMarker, bool salt = false)
             {
                 yield return new WaitForSecondsRealtime(3f);
                 // 等的这几秒里回了标题、读了别的档、关了调试、没在打这场：不打（Codex 审查：巡视不能碰别的存档）。
@@ -1306,8 +1312,16 @@ internal static class Hk1Tour
                 }
                 var dummy = new GameObject("Godhome Tour Hit");
                 dummy.transform.position = h.transform.position + Vector3.right;
-                Log($"{label} 挨打前 / before the hit: canTakeDamage={h.CanTakeDamage()} health={PlayerData.instance.health}");
-                Try("打死大黄蜂 / kill the hero", () => h.TakeDamage(dummy, CollisionSide.other, 99, HazardType.ENEMY));
+                Log($"{label} 挨打前 / before the hit: canTakeDamage={h.CanTakeDamage()} health={PlayerData.instance.health} swimming={h.cState.swimming}");
+                int clearedBefore = SwimLeavePatch.Cleared;
+                if (salt)
+                {
+                    Try("盐伤打死大黄蜂 / kill the hero with salt", () => h.TakeSaltDamage());
+                }
+                else
+                {
+                    Try("打死大黄蜂 / kill the hero", () => h.TakeDamage(dummy, CollisionSide.other, 99, HazardType.ENEMY));
+                }
                 Object.Destroy(dummy);
                 yield return new WaitForSecondsRealtime(0.5f);
                 Log($"{label} 挨打后 / after the hit: dead={h.cState.dead} health={PlayerData.instance.health} state={mc.State}");
@@ -1319,6 +1333,12 @@ internal static class Hk1Tour
                 float dm = m2 != null ? Vector2.Distance(m2.transform.position, Hero().transform.position) : -1f;
                 Check(Scene() == wantScene && HubReady() && dm >= 0f && dm < 3f,
                     $"{label}：死后回到 / woke at {wantMarker}: {Where()} state={mc.State} 离复活点 / from marker {dm:0.0}，用时 / took {Time.unscaledTime - t0:0.0}s，加载中 / loading={GameManager.instance.IsInSceneTransition}");
+                if (salt)
+                {
+                    // 只记下来：实测游戏自己的死亡流程（普通、盐死）在离场前就让人出水了（转场时 in water False），
+                    // SwimLeavePatch 在这条路上用不着，是兜底。要检查的是上面的“死后能动”。
+                    Log($"{label}：离场时清掉“游着离开”的次数 / exitedSwimming cleared on the way out: {SwimLeavePatch.Cleared - clearedBefore}");
+                }
                 Check(!Hk1Lobby.IsHub(pdd.respawnScene) && string.IsNullOrEmpty(pdd.tempRespawnScene) && !Hk1Lobby.IsHub(pdd.nonLethalRespawnScene ?? ""),
                     $"{label}：死后的复活点 / respawn after dying: {pdd.respawnScene}@{pdd.respawnMarkerName} temp={pdd.tempRespawnScene ?? "-"}@{pdd.tempRespawnMarker ?? "-"} non-lethal={pdd.nonLethalRespawnScene ?? "-"}@{pdd.nonLethalRespawnMarker ?? "-"}");
                 yield return new WaitForSecondsRealtime(1f);
@@ -1347,6 +1367,37 @@ internal static class Hk1Tour
                 if (mc.State == LoomState.Fight)
                 {
                     yield return DieAndCheck("pantheon", Hk1Lobby.Atrium, Hk1Lobby.DeathReturnPrefix + ModeController.DoorSpot("p1"));
+                }
+            }
+            // 9. 在水里死（1.1：游着离开场景会让复活后拿不回操作；生质拉克斯在深水池里打，落地就在游泳）。
+            //    死后回到雕像前要能动（DieAndCheck 等的 HubReady 要求能操作）。
+            BossDef? swimmer = BossCatalog.Find("plasmalax");
+            string? swimStatue = swimmer != null ? Hk1Hall.StatueOf(swimmer) : null;
+            if (Same() && HubReady() && swimmer != null && swimStatue != null)
+            {
+                Try("雕像开战 / StartFight(plasmalax, statue)", () => mc.StartFight(swimmer, 0, swimStatue));
+                mc.MarkAssisted("hk1 tour / 前作巡视");
+                yield return Until(() => mc.State == LoomState.Fight, 60f);
+                yield return Until(() => Hero() != null && Hero().cState.swimming, 10f);
+                Check(mc.State == LoomState.Fight && mc.CurrentBoss == swimmer && Hero().cState.swimming,
+                    $"水里的雕像战（要在水里死一次）/ statue fight to die in the water: {mc.CurrentBoss?.Id}（{Scene()}），游泳 / swimming {Hero().cState.swimming}");
+                if (mc.State == LoomState.Fight)
+                {
+                    yield return DieAndCheck("water", Hk1Lobby.Workshop, Hk1Lobby.DeathReturnPrefix + swimStatue);
+                }
+            }
+            // 10. 在水里盐死（盐伤只扣血、不先出水：离场时还在游泳）。
+            if (Same() && HubReady() && swimmer != null && swimStatue != null)
+            {
+                Try("雕像开战 / StartFight(plasmalax, statue)", () => mc.StartFight(swimmer, 0, swimStatue));
+                mc.MarkAssisted("hk1 tour / 前作巡视");
+                yield return Until(() => mc.State == LoomState.Fight, 60f);
+                yield return Until(() => Hero() != null && Hero().cState.swimming, 10f);
+                Check(mc.State == LoomState.Fight && mc.CurrentBoss == swimmer && Hero().cState.swimming,
+                    $"水里的雕像战（要在水里盐死一次）/ statue fight to die of salt in the water: {mc.CurrentBoss?.Id}（{Scene()}），游泳 / swimming {Hero().cState.swimming}");
+                if (mc.State == LoomState.Fight)
+                {
+                    yield return DieAndCheck("salt", Hk1Lobby.Workshop, Hk1Lobby.DeathReturnPrefix + swimStatue, salt: true);
                 }
             }
             completed = true;
