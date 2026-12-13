@@ -2,6 +2,22 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.21.0 (2026-12-13)
+
+Pantheons rearranged, the hot springs refill Flea Brew, and fall protection on two high arenas. Based on a community contribution (PR #12 by TwilightLZH). Saves need no changes; pantheon records carry over (best times are kept, so the shorter pantheons are easier to beat).
+
+- **Pantheons rearranged.** Pantheons I–IV now have 12 fights each with a rest stop after the 6th; the Pantheon of Pharloom has 48 fights with a rest stop every 6. Cogwork Clapper, Plasmified Zango and Captain Blueblood's assault on Pharloom Bay are no longer in the pantheons; their statues stay in the Hall of Gods. Boss health is unchanged.
+- **Hot springs refill Flea Brew.** Soaking in a spring now refills Flea Brew (uses and reserve) along with red tools. The Lifeblood Syringe is still refilled only on benches, since springs do not clear lifeblood.
+- **Fall protection for Pinstress and Abersham.** Falling off the platform during the fight costs one hit, like spikes, and puts you back at the entry point. Abersham's nest no longer has invisible walls, so you can chase it off the edge.
+- **Exits sealed more thoroughly** in five open arenas (Skull Tyrant, Moorwing, Watcher at the Edge, Seth, Plasmified Zango).
+
+万神殿重排，温泉补跳蚤秘酿，两处高台加坠落保护。基于社区贡献（PR #12，TwilightLZH）。存档不用动，万神殿纪录照常保留（最快时间不清零，变短的几个万神殿更容易刷新）。
+
+- **万神殿重排。** 前四个万神殿各 12 场，打完第 6 场休息；纺络万神殿 48 场，每 6 场休息一次。机枢击钹者、生质异化的赞戈、蓝血船长（纺络湾袭击）不再在万神殿里，手办屋里的雕像照旧能打。Boss 血量没变。
+- **温泉补跳蚤秘酿。** 泡温泉时除了红工具，跳蚤秘酿的次数和储液也补满。血液针剂照旧只在长椅补（温泉不清蓝血）。
+- **针姬、阿伯沙姆的坠落保护。** 战斗中从平台掉下去，按尖刺扣一下血，回到入场的位置。阿伯沙姆的鸟巢去掉了两边的空气墙，可以追出平台。
+- **五处开放战场的出口封得更彻底**（颅骨暴君、荒沼翼主、边陲守望者、赛斯、生质异化的赞戈）。
+
 ## 0.20.0 (2026-12-12)
 
 Sea of Sorrow comes to the Godhome: its six boss fights get statues and join the pantheons. The version jumps from 0.14 to 0.20 for the new content. Needs game version 1.1.33339 or later. Saves need no changes; pantheon records carry over (best times on the longer pantheons are kept as they were).

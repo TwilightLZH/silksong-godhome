@@ -168,10 +168,22 @@ internal sealed class ArenaDef
     /// </summary>
     public Rect? PlayerBounds;
 
+    /// <summary>
+    /// 开放场地只封切场入口，包括独立转场区和稍后才启用的触发器（Arena.CloseExits；0.21.0，PR #12）。
+    /// 颅骨暴君、荒沼翼主、边陲守望者、赛斯、生质异化的赞戈开着；离线核对这五个场景现有的关出口已经全部堵住，留作保险。
+    /// </summary>
+    public bool SealAllExits;
+
+    /// <summary>
+    /// 开战后低于此世界坐标 Y 时，走一次原版尖刺伤害、在本场入场落点危险复活（Arena.CheckFall；0.21.0，PR #12）。
+    /// 要低于入场门（解析时查）和实际落点（运行时查）。留空时只用原场景的危险复活。针姬 82、阿伯沙姆 160。
+    /// </summary>
+    public float? FallRespawnY;
+
     /// <summary>进场朝向：1 朝右、-1 朝左、0 不改。</summary>
     public int Face;
 
-    /// <summary>开战判定（只给日志和自检用，不影响游戏）。</summary>
+    /// <summary>开战判定（日志、自检、战斗 HUD 和坠落保护用）。</summary>
     public WakeDef? Wake;
 
     /// <summary>开战前把 flags.encountered 设成 true，走重打分支（默认开）。</summary>
@@ -467,7 +479,7 @@ internal static class BossCatalog
     };
     private static readonly HashSet<string> EntryKeys = new() { "scene" };
     private static readonly HashSet<string> MusicKeys = new() { "$comment", "replace", "own" };
-    private static readonly HashSet<string> ArenaKeys = new() { "$comment", "door", "face", "wake", "encountered", "patch", "skipWaves", "end", "enter", "keep", "challenge", "noAdditive", "hudGrace", "playerBounds", "health", "clearPersistent" };
+    private static readonly HashSet<string> ArenaKeys = new() { "$comment", "door", "face", "wake", "encountered", "patch", "skipWaves", "end", "enter", "keep", "challenge", "noAdditive", "hudGrace", "playerBounds", "sealAllExits", "fallRespawnY", "health", "clearPersistent" };
     private static readonly HashSet<string> DebugKeys = new() { "$comment", "kill", "timeout", "killInterval", "killAdds", "react", "holdKill" };
 
     private static void Unknown(JObject? o, HashSet<string> known, string id, string prefix)
@@ -567,6 +579,18 @@ internal static class BossCatalog
         else if (arena["door"] != null)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] {id}: arena.door 要写成 [x, y] / arena.door must be [x, y]");
+        }
+        a.SealAllExits = Bool(arena, "sealAllExits");
+        if (arena["fallRespawnY"] is JToken fall)
+        {
+            if (Num(fall) is float yLimit && a.Door is Vector2 door && yLimit < door.y)
+            {
+                a.FallRespawnY = yLimit;
+            }
+            else
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] {id}: arena.fallRespawnY 须低于入场门 / expected a number below arena.door Y; ignored");
+            }
         }
         string? face = Str(arena, "face");
         a.Face = face switch { "right" => 1, "left" => -1, _ => 0 };

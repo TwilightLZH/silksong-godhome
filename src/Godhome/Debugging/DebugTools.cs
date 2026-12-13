@@ -1187,7 +1187,7 @@ internal sealed partial class DebugTools : MonoBehaviour
             promoHoldUntil = Time.unscaledTime + bot;
             until += bot;
         }
-        while (mc.State == LoomState.Fight && Time.unscaledTime < until && Allowed())
+        while (mc.State == LoomState.Fight && Allowed())
         {
             Beat();
             if (PausedDelta() > 0f)
@@ -1197,7 +1197,13 @@ internal sealed partial class DebugTools : MonoBehaviour
                 yield return null;
                 continue;
             }
+            // 先把时钟跳走的那段补上再判超时（第三十三轮：第三万神殿自检打失缚怨魂时时钟一帧跳了 158 秒，
+            // 原来先判 Time.unscaledTime < until、后补，跳的那一帧直接判了超时，连战作废）。
             until += SkippedDelta();
+            if (Time.unscaledTime >= until)
+            {
+                break;
+            }
             // 条件反应每帧查（招架这类窗口很短），其余每 0.25 秒做一轮。
             if (b.DebugReact.Count > 0)
             {
@@ -1460,6 +1466,11 @@ internal sealed partial class DebugTools : MonoBehaviour
                 if (AggroChecked(b) && row.Start && mc.State == LoomState.Fight && Allowed())
                 {
                     yield return Beating(AggroChecks(mc, b, scenes, shot, row));
+                }
+                // 高台的坠落保护（arena.fallRespawnY，0.21.0，DebugTools.Fall.cs）：开战以后才生效。
+                if (FallChecked(b) && row.Start && mc.State == LoomState.Fight && Allowed())
+                {
+                    yield return Beating(FallChecks(mc, b, shot, row));
                 }
                 float watch = GodhomeConfig.SelfTestWatch.Value;
                 if (watch > 0f && mc.State == LoomState.Fight)
@@ -2163,7 +2174,8 @@ internal sealed partial class DebugTools : MonoBehaviour
                 yield return Shots.Capture(shot + "-0-rest.jpg", row.Shots);
                 if (hk1 && GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa)
                 {
-                    yield return SpringFloatCheck.Run("温泉休息点 / spa rest stop", "spa", Check, n => Shots.Capture(shot + "-0-" + n + ".jpg", row.Shots));
+                    // 浮水检查前后十几秒，里面不报心跳：包一层 Beating（第三十三轮 p2 自检在这里被心跳看门狗停掉过）。
+                    yield return Beating(SpringFloatCheck.Run("温泉休息点 / spa rest stop", "spa", Check, n => Shots.Capture(shot + "-0-" + n + ".jpg", row.Shots)));
                     yield return SpaBenchTest(shot, row.Shots);
                 }
                 // 像玩家在长椅上那样换个纹章（第一次休息点换一次），看之后每一场都还是它。

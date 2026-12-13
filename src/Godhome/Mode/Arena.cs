@@ -261,7 +261,7 @@ internal static class Arena
                 }
             }
         }
-        Step("exits", () => CloseExits(scene, roots));
+        Step("exits", () => CloseExits(scene, roots, b.Arena.SealAllExits));
         Step("interactables", () => ClearInteractables(b, roots));
         Step("waves", () => SkipWaves(b, scene, roots));
         Step("patches", () => ApplyPatches(b, scene, roots));
@@ -366,10 +366,13 @@ internal static class Arena
     }
 
     /// <summary>
-    /// 原有的出口：门型的设成不能交互；边上的关掉触发碰撞体（走进去不再切场景），在原位放一块实心空气墙。
-    /// 没激活的出口只关碰撞体（量不到位置，也走不进去）。
+    /// 原有的出口：门型的设成不能交互；边上的关掉触发碰撞体（走进去不再切场景），在原位放一块实心空气墙
+    /// （物体没激活时 bounds 读不到，盒形的按形状推算）。只碰原场景出口，不按镜头或 Boss 的活动范围围住玩家。
+    /// sealAll（arena.sealAllExits，0.21.0，PR #12）另外：出口碰撞体一律排除玩家层（场景以后重新打开也不接收玩家），
+    /// 没启用的盒形出口也补墙，门型的关掉触发碰撞体，区域转场（SceneTransitionZoneBase）也封。
+    /// 离线核对：表里开了这一项的五场在 1.1.33339 没有区域转场、转场点加载时都开着，上面的做法已经全部堵住（第三十三轮）。
     /// </summary>
-    private static void CloseExits(Scene scene, GameObject[] roots)
+    private static void CloseExits(Scene scene, GameObject[] roots, bool sealAll)
     {
         foreach (GameObject r in roots)
         {
@@ -383,17 +386,25 @@ internal static class Arena
                 if (tp.isADoor)
                 {
                     tp.SetIsInactive(true);
+                    if (sealAll)
+                    {
+                        SealTriggers(tp);
+                    }
                     continue;
                 }
                 bool measured = false;
                 Bounds bounds = default;
                 foreach (Collider2D c in tp.GetComponents<Collider2D>())
                 {
-                    if (c == null || !c.enabled)
+                    if (c == null || (!c.enabled && !sealAll))
                     {
                         continue;
                     }
-                    if (tp.gameObject.activeInHierarchy)
+                    if (sealAll)
+                    {
+                        c.excludeLayers |= 1 << (int)GlobalEnums.PhysLayers.PLAYER;
+                    }
+                    if (c.isActiveAndEnabled)
                     {
                         if (!measured)
                         {
@@ -423,6 +434,10 @@ internal static class Arena
                     }
                     c.enabled = false;
                 }
+                if (sealAll)
+                {
+                    tp.SetIsInactive(true);
+                }
                 if (measured)
                 {
                     var wall = new GameObject("Godhome Wall " + tp.name) { layer = TerrainLayer };
@@ -432,6 +447,32 @@ internal static class Arena
                     box.size = new Vector2(Mathf.Max(1f, bounds.size.x), Mathf.Max(1f, bounds.size.y));
                     WallsBuilt++;
                 }
+            }
+            if (sealAll)
+            {
+                // 区域转场独立于 TransitionPoint。区内可能有可走的地面，只禁用切场触发，不铺实心地形。
+                // 它的父类 TriggerEnterEvent 在 OnTriggerEnter2D 里不查 enabled（Unity 照样把触发消息发给关掉的组件），
+                // 关组件只是顺手，真正挡住的是 SealTriggers 关掉触发碰撞体、排除玩家层（反编译 TriggerEnterEvent.cs）。
+                foreach (SceneTransitionZoneBase zone in r.GetComponentsInChildren<SceneTransitionZoneBase>(true))
+                {
+                    zone.enabled = false;
+                    SealTriggers(zone);
+                    ExitsClosed++;
+                }
+            }
+        }
+    }
+
+    /// <summary>出口物体自己身上的触发碰撞体：关掉，并排除玩家层（sealAll 用）。只看同一个物体，子物体上的不管。</summary>
+    private static void SealTriggers(Component exit)
+    {
+        foreach (Collider2D c in exit.GetComponents<Collider2D>())
+        {
+            if (c.isTrigger)
+            {
+                // 场景 FSM 后续重新启用碰撞体时也不再接收玩家的触发。
+                c.excludeLayers |= 1 << (int)GlobalEnums.PhysLayers.PLAYER;
+                c.enabled = false;
             }
         }
     }
@@ -1755,6 +1796,49 @@ internal static class Arena
     }
 
     /// <summary>
+    /// 开放高台的坠落保护（arena.fallRespawnY，0.21.0，PR #12）。只看高度，保留从平台侧面跃出去追击、再跳回来的空间。
+    /// 开战以后（Watch 里 Started）主角低于这条线：危险复活点设到本场落点，走一次原版尖刺伤害（TakeDamage → DieFromHazard → 危险复活）。
+    /// TakeDamage 之后接着判断有没有走上危险死亡、死亡：反编译 HeroController.DieFromHazard / Die 都在第一次 yield 之前就设好
+    /// hazardDeath / dead，所以这里看得到；都没走上（无敌之类挡掉了）就直接拉回落点。
+    /// 为什么不用 playerBounds 的墙：阿伯沙姆会飞出平台，墙挡住了追击（0.20.0 是墙）。坠落线下面、落点以上不能有站得住的地方（自检 DebugTools.Fall 查）。
+    /// </summary>
+    private static void CheckFall(BossDef b, float limit, Vector2 home)
+    {
+        HeroController hero = HeroController.SilentInstance;
+        if (hero == null || hero.transform.position.y >= limit || Door == null)
+        {
+            return;
+        }
+        GameManager gm = GameManager.UnsafeInstance;
+        var c = hero.cState;
+        if (gm == null || gm.IsInSceneTransition || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
+            || !hero.isHeroInPosition || c.transitioning || c.isInCutsceneMovement || c.isPaused
+            || c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn)
+        {
+            return;
+        }
+
+        // 用本场 FindGroundPoint 之后的落点，避免平台下方的原版复活标记把玩家送到场外。
+        // 走原版尖刺伤害，难度倍率、蓝血、无伤纪录和致死处理都由游戏接管。
+        Vector3 back = new(home.x, home.y, hero.transform.position.z);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 坠落保护 / arena fall {b.Id}: {Fmt(hero.transform.position)} → {Fmt(back)} (Y < {limit})");
+        hero.SetHazardRespawn(back, b.Arena.Face > 0);
+        hero.TakeDamage(Door.gameObject, GlobalEnums.CollisionSide.bottom, 1, GlobalEnums.HazardType.SPIKES);
+        if (c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn
+            || gm.IsInSceneTransition || gm.RespawningHero || ModeController.Instance?.State != LoomState.Fight)
+        {
+            return;
+        }
+
+        // 无敌等效果可能挡掉尖刺。仍然接住这次坠落，不逐帧补伤害。
+        hero.transform.position = back;
+        if (hero.Body != null)
+        {
+            hero.Body.linearVelocity = Vector2.zero;
+        }
+    }
+
+    /// <summary>
     /// 每帧（战斗中、进场途中）：看开战判定；附加场景的控制器迟迟没建好就报错。
     /// 返回错误说明（调用方回大厅），没事返回 null。
     /// </summary>
@@ -1792,6 +1876,11 @@ internal static class Arena
         }
         if (Started)
         {
+            if (b.Arena.FallRespawnY is float limit && Landed is Vector2 home && home.y > limit
+                && ModeController.Instance is { State: LoomState.Fight } host && host.CurrentBoss == b)
+            {
+                CheckFall(b, limit, home);
+            }
             return null;
         }
         if (wakeBattle != null)

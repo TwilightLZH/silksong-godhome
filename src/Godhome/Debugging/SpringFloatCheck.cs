@@ -98,6 +98,29 @@ internal static class SpringFloatCheck
     /// <param name="tag">截图文件名用的短名（英文）。</param>
     /// <param name="check">(名字, 过没过, 细节)。</param>
     /// <param name="shot">按短名截一张图。</param>
+    /// <summary>回蓝血的药液（资源名）。</summary>
+    private const string LifebloodSyringe = "Lifeblood Syringe";
+
+    private static ToolItemStatesLiquid? Liquid(string name) =>
+        ToolItemManager.GetAllTools().OfType<ToolItemStatesLiquid>().FirstOrDefault(t => t != null && t.name == name && t.IsUnlocked);
+
+    /// <summary>药液工具的次数和储液都清空。</summary>
+    private static void Drain(ToolItemStatesLiquid? tool)
+    {
+        if (tool == null)
+        {
+            return;
+        }
+        PlayerData pd = PlayerData.instance;
+        ToolItemsData.Data data = pd.GetToolData(tool.name);
+        data.AmountLeft = 0;
+        pd.SetToolData(tool.name, data);
+        ToolItemLiquidsData.Data liquid = pd.ToolLiquids.GetData(tool.name);
+        liquid.RefillsLeft = 0;
+        pd.ToolLiquids.SetData(tool.name, liquid);
+        ToolItemManager.ReportAllBoundAttackToolsUpdated();
+    }
+
     internal static IEnumerator Run(string label, string tag, Action<string, bool, string> check, Func<string, IEnumerator> shot)
     {
         HeroController h = HeroController.instance;
@@ -141,6 +164,14 @@ internal static class SpringFloatCheck
             pd.health--;
         }
         int hpBefore = pd.health;
+        // 温泉补的药液（0.21.0，PR #12）：跳蚤秘酿要补满次数和储液，回蓝血的血液针剂不补（只在长椅补，见 RunToolSupply.SpringLiquid）。
+        // 进水前两件都清空，泡过以后看；针剂看完放回原样。没解锁的不测。
+        ToolItemStatesLiquid? brew = Liquid(RunToolSupply.SpringLiquid);
+        ToolItemStatesLiquid? syringe = Liquid(LifebloodSyringe);
+        ToolItemsData.Data syringeTool = syringe != null ? pd.GetToolData(syringe.name) : default;
+        ToolItemLiquidsData.Data syringeLiquid = syringe != null ? pd.ToolLiquids.GetData(syringe.name) : default;
+        Drain(brew);
+        Drain(syringe);
         h.transform.position = new Vector3(fb.center.x, surfaceY + 2f, back.z);
         if (h.Body != null)
         {
@@ -180,6 +211,24 @@ internal static class SpringFloatCheck
             $"前作 FSM {Fsm()}，前作水域 / hk1 box {B(water.bounds)}，身体 / body {B(hbox.bounds)}");
         check($"{label}：漂着回血 / heals while floating", pd.health > hpBefore || pd.health >= pd.CurrentMaxHealth,
             $"血 / hp {hpBefore} → {pd.health}/{pd.CurrentMaxHealth}");
+        if (brew != null && syringe != null)
+        {
+            int brewCap = ToolItemManager.GetToolStorageAmount(brew);
+            int brewLeft = pd.GetToolData(brew.name).AmountLeft, brewRefills = pd.ToolLiquids.GetData(brew.name).RefillsLeft;
+            int syrLeft = pd.GetToolData(syringe.name).AmountLeft, syrRefills = pd.ToolLiquids.GetData(syringe.name).RefillsLeft;
+            check($"{label}：温泉补跳蚤秘酿、不补血液针剂 / the spring refills Flea Brew but not the Lifeblood Syringe",
+                brewLeft >= brewCap && brewRefills >= brew.RefillsMax && syrLeft == 0 && syrRefills == 0,
+                $"进水前两件都清空 / both emptied before entering；跳蚤秘酿 / Flea Brew {brewLeft}/{brewCap}，储液 / refills {brewRefills}/{brew.RefillsMax}；"
+                + $"血液针剂 / Lifeblood Syringe {syrLeft}，储液 / refills {syrRefills}（放回 / restored to {syringeTool.AmountLeft}，{syringeLiquid.RefillsLeft}）");
+            pd.SetToolData(syringe.name, syringeTool);
+            pd.ToolLiquids.SetData(syringe.name, syringeLiquid);
+            ToolItemManager.ReportAllBoundAttackToolsUpdated();
+        }
+        else
+        {
+            check($"{label}：温泉补跳蚤秘酿、不补血液针剂 / the spring refills Flea Brew but not the Lifeblood Syringe", false,
+                $"工具没解锁，没有测 / tools not unlocked: Flea Brew {(brew != null)}，Lifeblood Syringe {(syringe != null)}");
+        }
         yield return shot(tag + "-spring-float");
 
         // 2. 从水里跳起来（玩家按跳：HeroWaterController.TryDoJump）。没人按住跳键，只是一小跳，会落回水里，要再浮起来。
