@@ -107,6 +107,97 @@ internal static class Hk1Tour
             string file = Path.Combine(dir, $"{++k:00}-{name}.jpg");
             yield return ui ? Shots.CaptureWithUi(file) : Shots.CaptureWorld(file);
         }
+        // 把丝之歌的主音量临时调到 -80 dB，量最终输出（AudioListener）在调之前、调之后各 1 秒里最响的一刻，再调回原值。
+        IEnumerator MuteTest()
+        {
+            UnityEngine.Audio.AudioMixer? master = Hk1Audio.OurMaster;
+            float was = 0f;
+            if (master == null || !master.GetFloat("MasterVolume", out was))
+            {
+                Check(false, "主音量实测：找不到丝之歌的主混音器 / mute test: our master mixer not found");
+                yield break;
+            }
+            var samples = new float[2048];
+            float Rms()
+            {
+                AudioListener.GetOutputData(samples, 0);
+                double sum = 0;
+                foreach (float x in samples)
+                {
+                    sum += x * x;
+                }
+                return (float)(20 * Math.Log10(Math.Sqrt(sum / samples.Length) + 1e-9));
+            }
+            float loud = -200f;
+            float quiet = -200f;
+            float before = -200f;
+            int undone = 0;
+            bool aborted = false;
+            for (int i = 0; i < 20; i++)
+            {
+                loud = Mathf.Max(loud, Rms());
+                yield return new WaitForSecondsRealtime(0.05f);
+            }
+            // 量的这一秒里回了标题、关了调试、离开了手办屋：不动音量（Codex 审查）。
+            if (!Same() || Scene() != Hk1Lobby.Workshop)
+            {
+                Check(false, "主音量实测：条件变了，没测 / mute test: conditions changed, skipped");
+                yield break;
+            }
+            try
+            {
+                try
+                {
+                    master.SetFloat("MasterVolume", -80f);
+                    // 对照：先撤掉改接（修之前的样子）量 1 秒，再恢复改接量 1 秒。
+                    undone = Hk1Audio.SetRoutingForTest(false);
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    for (int i = 0; i < 20 && !aborted; i++)
+                    {
+                        aborted = !Same();
+                        before = Mathf.Max(before, Rms());
+                        yield return new WaitForSecondsRealtime(0.05f);
+                    }
+                }
+                finally
+                {
+                    Hk1Audio.SetRoutingForTest(true);
+                }
+                if (!aborted && Same())
+                {
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    for (int i = 0; i < 20 && !aborted; i++)
+                    {
+                        aborted = !Same();
+                        quiet = Mathf.Max(quiet, Rms());
+                        yield return new WaitForSecondsRealtime(0.05f);
+                    }
+                }
+                else
+                {
+                    aborted = true;
+                }
+            }
+            finally
+            {
+                // 音量单独还原：上面还原改接出错也不会跳过这一步。
+                master.SetFloat("MasterVolume", was);
+            }
+            if (aborted)
+            {
+                Check(false, "主音量实测：中途条件变了，测到一半（音量、改接都已还原）/ mute test aborted midway (volume and routing restored)");
+                yield break;
+            }
+            Log($"对照 / control：主音量 -80 dB、撤掉改接（修之前，{undone} 个混音器）时最响 / loudest without the routing {before:0.0} dBFS");
+            if (loud <= -60f)
+            {
+                // 平时就太安静：判断不了，记成跳过（不算通过）。
+                Log($"主音量实测跳过：平时就太安静（{loud:0.0} dBFS），判断不了 / mute test skipped: too quiet to judge");
+                yield break;
+            }
+            Check(quiet < -75f, $"主音量调到 -80 dB 时手办屋没声音了 / with our master at -80 dB the workshop goes silent: "
+                + $"平时 / normal {loud:0.0} dBFS → {quiet:0.0} dBFS（主音量调回 / restored {was:0.#} dB）");
+        }
         IEnumerator Until(Func<bool> ok, float seconds)
         {
             float until = Time.unscaledTime + seconds;
@@ -532,6 +623,12 @@ internal static class Hk1Tour
                 var wantNames = new HashSet<string>(Hk1Hall.AssignedStations);
                 bool sameNames = wantNames.SetEquals(all.Select(s => s.Name));
                 Check(sameNames, $"雕像 / statues: {all.Count}（要 / want {wantNames.Count}，雕像表 / catalog {StatueCatalog.All.Count}）{(sameNames ? "" : "，展位名对不上 / station names differ")}");
+                // 0.21.2：前作的声源都要走丝之歌那一套混音器（音量设置管得到；以前走前作自己的 Master，声音特别大）。
+                string loose = Hk1Audio.LooseSources(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+                Check(loose.Length == 0, $"前作的声音受丝之歌音量设置管 / hk1 sounds follow our volume settings{(loose.Length == 0 ? "" : "：没接上的 / not routed " + loose)}");
+                // 实测：把丝之歌的主音量临时调到 -80 dB（只改运行中的混音器参数，不碰游戏设置，量完调回），
+                // 手办屋里的声音（前作的雕像、环境声和音乐）应该一起没了；有声音绕过丝之歌那一套就还听得见。
+                yield return MuteTest();
                 int painted = all.Count(s => s.MainArt != null && s.MainArt.sprite != null);
                 Check(painted == all.Count, $"换成本作石像 / painted with our statues: {painted}/{all.Count}");
                 Check(all.Where(s => s.Def.Variants.Count > 1).All(s => s.AltArt != null && s.AltArt.sprite != null),

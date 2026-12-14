@@ -2,6 +2,16 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.21.2 (2026-12-14)
+
+Hollow Knight's Godhome follows your volume settings.
+
+- **Hollow Knight sounds were too loud.** In the Hollow Knight Godhome, sounds that come with Hollow Knight's scenes (the ding when you switch a statue, doors, the hall's ambience) ignored the game's volume settings and always played at full volume. They now go through the same mixing as the game's own sounds, so the master and sound effects volume apply to them too.
+
+前作神居的声音跟着音量设置走。
+
+- **前作的声音太响。** 前作神居里跟前作场景一起来的声音（切换雕像的“叮”、门、大厅的环境声）不受游戏的音量设置管，一直是满音量。现在它们和游戏自己的声音走同一套混音，主音量、音效音量都管得到。
+
 ## 0.21.1 (2026-12-14)
 
 The one-click installer is reliable for updates. Before this, it could report success while the game kept loading the old version. The mod itself is unchanged.

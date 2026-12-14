@@ -470,6 +470,42 @@ internal sealed class Probe : MonoBehaviour
                 + $"丝之歌角色混音器 / our actor mixer {(ours != null ? ours.name + "#" + ours.GetInstanceID() : "-")}；"
                 + $"等待恢复 / waitingToUnpause {AudioStatic("waitingToUnpause")} levelIsReady {AudioStatic("levelIsReady")} csmReady {AudioStatic("customSceneManagerIsReady")}；"
                 + $"当前音乐 / music now {musicNow}；在放的声源 / playing sources {playing}");
+            if (i == 1)
+            {
+                GodhomePlugin.Log.LogInfo($"[Godhome] 探针 混音器 / probe mixers {scene}：{MixerGraph()}");
+            }
+        }
+    }
+
+    /// <summary>内存里所有混音器：输出到哪个混音组、音量参数现在的值；场景里所有声源（不管在不在放）按混音组数个数。只读。</summary>
+    internal static string MixerGraph()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            GameSettings? gs = GameManager.UnsafeInstance != null ? GameManager.UnsafeInstance.gameSettings : null;
+            if (gs != null)
+            {
+                sb.Append($"设置 / settings master {gs.masterVolume} music {gs.musicVolume} sound {gs.soundVolume}；");
+            }
+            string[] pars = { "MasterVolume", "MusicVolume", "SFXVolume", "UIVolume", "CinematicVolume" };
+            foreach (AudioMixer m in Resources.FindObjectsOfTypeAll<AudioMixer>().OrderBy(m => m.name))
+            {
+                AudioMixerGroup? outG = m.outputAudioMixerGroup;
+                string vals = string.Join(" ", pars.Select(p => m.GetFloat(p, out float v) ? $"{p}={v:0.#}" : null).Where(x => x != null));
+                sb.Append($"[{m.name}#{m.GetInstanceID()} → {(outG != null ? $"{outG.name}@{outG.audioMixer.name}#{outG.audioMixer.GetInstanceID()}" : "-")}{(vals.Length > 0 ? " " + vals : "")}] ");
+            }
+            sb.Append("；所有声源 / all sources ");
+            sb.Append(string.Join(", ", Resources.FindObjectsOfTypeAll<AudioSource>()
+                .Where(a => a != null && a.gameObject.scene.IsValid())
+                .GroupBy(a => a.outputAudioMixerGroup != null ? $"{a.outputAudioMixerGroup.audioMixer.name}#{a.outputAudioMixerGroup.audioMixer.GetInstanceID()}/{a.outputAudioMixerGroup.name}" : "-")
+                .OrderByDescending(g => g.Count())
+                .Select(g => $"{g.Key} ×{g.Count()}")));
+            return sb.ToString();
+        }
+        catch (Exception e)
+        {
+            return "出错 / error: " + e.Message;
         }
     }
 
