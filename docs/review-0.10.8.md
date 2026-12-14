@@ -1,9 +1,9 @@
 # 织忆圣所 0.10.8 候选版本审查说明
 
 > 这份说明是 PR #2 的贡献者（TwilightLZH）随 PR 写的，原样保留（只改了两处人名的错字），记录的是 PR 提交时的状态。
-> PR 搬进主线以后的整理、补的修复和实机测试结果见 [PROGRESS.md](../PROGRESS.md) 第十四轮；
+> PR 搬进主线以后的整理、补的修复和实机测试结果见 [PROGRESS.md](../PROGRESS.md) 第十四轮（细节在 [开发记录归档](archive/PROGRESS-2026-11-19-to-12-15.md) 第十四轮）；
 > 血量调整的依据见 [research/boss-health-balance.md](research/boss-health-balance.md)。
-> 文中“仍待实机记录”的项目，第十四轮跑过的以 PROGRESS.md 为准。
+> 文中“仍待实机记录”的项目，第十四轮跑过的以开发记录为准。
 
 审查基线为上游 `v0.10.7`（`a9e7a78`），目标分支为 `passionsugar/silksong-godhome:main`。本文记录个人测试版 `0.10.7.1` 至 `0.10.7.13` 保留的改动，以及对 PR #2 首次提交 `ad1ce5f` 的审查修复。
 
