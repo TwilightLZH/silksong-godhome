@@ -4,7 +4,10 @@ rem It runs install.ps1 next to it. Extra arguments are passed through (e.g. -Ga
 setlocal
 if not exist "%~dp0install.ps1" goto notextracted
 if not exist "%~dp0BepInEx\plugins\Godhome\Godhome.dll" goto notextracted
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
+rem Use Windows PowerShell by full path: some PCs have no powershell on PATH.
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS%" set "PS=powershell"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
 echo.
 pause
 exit /b

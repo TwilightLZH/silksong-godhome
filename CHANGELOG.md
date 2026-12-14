@@ -2,6 +2,30 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.21.1 (2026-12-14)
+
+The one-click installer is reliable for updates. Before this, it could report success while the game kept loading the old version. The mod itself is unchanged.
+
+- **Checks the package first.** Every file is compared with a list made when the package was built, and the versions must agree. If the zip was extracted over an older copy and some files were not replaced, the installer stops and asks for a fresh folder. It no longer says “installed”.
+- **Swaps the whole folder.** The new version is copied to a staging folder and checked, then swapped in as a whole. If a file is in use, nothing changes; if the swap fails, the old version is put back. Before this, a locked file could leave the mod half deleted. DataManager and I18N are updated the same way. Files left over from older versions are removed too. If the old folder holds files that are not part of the mod, the whole old folder is kept in `BepInEx\Godhome-backup`.
+- **Old copies.** Other copies of the mod in the game, such as a zip extracted into `BepInEx\plugins` or a renamed DLL, are moved to `BepInEx\Godhome-backup` after asking. Nothing is deleted.
+- **Verifies the result.** After installing, the installer confirms that BepInEx will load this version, that every file matches and that the dependencies are there. If not, it says the mod is not ready instead of “All done”.
+- **Safer prompts.** When no one can answer (the input ends), every question counts as “no”. Two installers working on the same game at once are refused.
+- **More than one game folder.** The installer lists them and asks which one to use, with the one Steam launches first. Before this, it silently used the first one it found. A Steam library on a drive that is no longer there, such as an unplugged USB drive, no longer stops the installer with an error.
+- **Downloads first.** Everything is downloaded before the game folder is touched. If UnitySceneRepacker (optional) cannot be downloaded, it is skipped with a note instead of stopping the update. An older DataManager or I18N kept in another folder no longer stops the install either.
+- **Clearer messages.** The installer warns about downgrades, games older than 1.1.33339, copies managed by a mod manager, and folders it cannot write to. On Linux, a Windows game folder run through Proton is recognized and explained. On Windows it writes `BepInEx\Godhome-install.log` for bug reports.
+
+一键安装更新时不会再出错。以前它可能提示“装好了”，游戏加载的却还是旧版。模组本身没改。
+
+- **先核对安装包。** 每个文件都和打包时的清单比对，版本也要对得上。解压到装过旧版的文件夹、有文件没覆盖时，安装会停下来，请你解压到新的空文件夹，不再提示“装好了”。
+- **整个文件夹一起换。** 新版先复制到暂存区并核对，再整个换进去。有文件被占用时什么都不改，中途失败就换回旧版。以前文件被占用时，模组可能被删掉一半。DataManager、I18N 也这样换。旧版本留下的多余文件一起清掉；旧文件夹里有不是模组的文件时，整个旧文件夹留在 `BepInEx\Godhome-backup`。
+- **旧副本。** 游戏里别处的旧副本（比如把压缩包解压进了 `BepInEx\plugins`，或者改了名的 DLL），问过以后挪到 `BepInEx\Godhome-backup`，不删除。
+- **装完核对。** 确认 BepInEx 实际会加载的就是这一版，每个文件都和清单一样，前置都在；不是的话明确说“没装好”，不再说“装好了”。
+- **提问更稳妥。** 没人回答（输入结束）时一律按“否”处理。两个安装同时改同一份游戏会被拦下。
+- **不止一份游戏。** 列出来让你选，Steam 启动的那份排第一。以前直接用找到的第一份。Steam 库在一个已经不在的盘上（比如拔掉的移动硬盘）时，安装不再直接报错停下。
+- **先下载。** 要下载的都下好再动游戏文件夹。UnitySceneRepacker（可选）下载不了只提醒一句，不再挡住更新；别的文件夹里有旧版 DataManager、I18N 也不再挡住安装。
+- **提示更清楚。** 降级、游戏版本早于 1.1.33339、模组管理器里另有一份、写不进游戏文件夹，都会提醒。Linux 上用 Proton 跑的 Windows 版游戏文件夹会认出来并说明怎么装。Windows 上安装记录写进 `BepInEx\Godhome-install.log`，报问题时可以附上。
+
 ## 0.21.0 (2026-12-13)
 
 Pantheons rearranged, the hot springs refill Flea Brew, and fall protection on two high arenas. Based on a community contribution (PR #12 by TwilightLZH). Saves need no changes; pantheon records carry over (best times are kept, so the shorter pantheons are easier to beat).

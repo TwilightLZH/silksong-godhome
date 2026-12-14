@@ -47,20 +47,30 @@ try {
             if ((Get-FileHash (Join-Path $srcDir $f)).Hash -ne (Get-FileHash (Join-Path (Join-Path $plug $d) $f)).Hash) { throw "[Godhome] $d/$f 和构建出来的不一样" }
         }
     }
+    # 文件清单（0.21.1）：一键安装按它核对安装包和装好的文件。解压到装过旧版的文件夹、有文件没覆盖时，install.bat / install.sh 会停下来，
+    # 而不是提示“装好了”却还是旧版（issue #13）。每行“sha256  相对路径”（小写、两个空格、正斜杠），第一行“# Godhome <版本>”。
+    $plugFull = (Resolve-Path $plug).Path.TrimEnd('\', '/')
+    $listLines = @("# Godhome $ver")
+    Get-ChildItem $plugFull -Recurse -File | Sort-Object { $_.FullName.Substring($plugFull.Length + 1).Replace('\', '/') } | ForEach-Object {
+        $listLines += ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.FullName.Substring($plugFull.Length + 1).Replace('\', '/'))
+    }
+    [IO.File]::WriteAllText((Join-Path $plug 'Godhome.files.sha256'), (($listLines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    # 清单自己的 SHA-256 写进两个安装脚本（{FILELIST_SHA256}）：清单被截短、改过，安装前就认得出来（Codex 审查）。
+    $listSha = (Get-FileHash (Join-Path $plug 'Godhome.files.sha256') -Algorithm SHA256).Hash.ToLowerInvariant()
     $readme = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/安装说明.txt'), [Text.Encoding]::UTF8).Replace('{VERSION}', $ver)
     # 记事本也认 UTF-8 带 BOM；换行用 CRLF。
     [IO.File]::WriteAllText((Join-Path $root 'README.txt'), $readme.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object Text.UTF8Encoding $true))
     # 一键安装脚本（Windows 双击 install.bat / uninstall.bat；macOS 在终端运行 bash install.sh）。
     # .bat 用英文名：文件名和内容都是纯 ASCII，任何代码页的 cmd 和解压工具都不会弄乱。
     # PowerShell 5.1 读没有 BOM 的脚本会按系统代码页解析中文，这里强制写成 UTF-8 带 BOM、CRLF；.bat 用 CRLF、纯 ASCII。
-    $inst = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/install.ps1'), [Text.Encoding]::UTF8).Replace('{VERSION}', $ver)
+    $inst = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/install.ps1'), [Text.Encoding]::UTF8).Replace('{VERSION}', $ver).Replace('{FILELIST_SHA256}', $listSha)
     [IO.File]::WriteAllText((Join-Path $root 'install.ps1'), $inst.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object Text.UTF8Encoding $true))
     $bat = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/install.bat'), [Text.Encoding]::ASCII)
     [IO.File]::WriteAllText((Join-Path $root 'install.bat'), $bat.Replace("`r`n", "`n").Replace("`n", "`r`n"), [Text.Encoding]::ASCII)
     $unbat = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/uninstall.bat'), [Text.Encoding]::ASCII)
     [IO.File]::WriteAllText((Join-Path $root 'uninstall.bat'), $unbat.Replace("`r`n", "`n").Replace("`n", "`r`n"), [Text.Encoding]::ASCII)
     # macOS 安装脚本必须写成 UTF-8 无 BOM、LF 换行，否则 /bin/bash 会把 \r 或 BOM 当成语法错误。
-    $instSh = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/install.sh'), [Text.Encoding]::UTF8).Replace('{VERSION}', $ver)
+    $instSh = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'packaging/install.sh'), [Text.Encoding]::UTF8).Replace('{VERSION}', $ver).Replace('{FILELIST_SHA256}', $listSha)
     [IO.File]::WriteAllText((Join-Path $root 'install.sh'), $instSh.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
     # 修改记录（0.10.5 起；发布说明里提到它）。和 README.txt 一样写成 UTF-8 带 BOM、CRLF，记事本能直接看。
     $changes = [IO.File]::ReadAllText((Join-Path $Godhome.Root 'CHANGELOG.md'), [Text.Encoding]::UTF8)

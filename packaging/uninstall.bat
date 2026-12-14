@@ -2,7 +2,9 @@
 rem The Loom of Recollection - uninstall. Removes BepInEx\plugins\Godhome only; saves, BepInEx and other mods are kept.
 setlocal
 if not exist "%~dp0install.ps1" goto notextracted
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Uninstall %*
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS%" set "PS=powershell"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Uninstall %*
 echo.
 pause
 exit /b
