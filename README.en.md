@@ -2,39 +2,85 @@
 
 [简体中文](README.md) | **English**
 
-A boss-revisit and pantheon boss-rush mod for *Hollow Knight: Silksong* (BepInEx 5 plugin). Unofficial fan work, not affiliated with Team Cherry.
+[![Latest release](https://img.shields.io/github/v/release/passionsugar/silksong-godhome)](https://github.com/passionsugar/silksong-godhome/releases/latest)
+[![License](https://img.shields.io/github/license/passionsugar/silksong-godhome)](LICENSE)
+
+A Godhome for *Hollow Knight: Silksong*: revisit 56 boss fights at their statues, run five pantheons, and raise the stakes with difficulty tiers and bindings.
+If *Hollow Knight* is installed too, the lobby, the Hall of Gods and the pantheon doors are the original Godhome scenes.
+
+A BepInEx 5 plugin. Unofficial fan work, not affiliated with Team Cherry.
+
+![The door of the fifth pantheon, the Pantheon of Pharloom (on Hollow Knight's Godhome roof)](docs/img/readme/banner-pantheon-of-pharloom.jpg)
+
+## Quick start
+
+1. Download the archive from the [latest release](https://github.com/passionsugar/silksong-godhome/releases/latest), extract all of it and close the game. On Windows, double-click `install.bat`; for macOS and Linux, see [Install](#install).
+2. Start the game, pick an **empty save slot** on the main menu and choose "The Loom of Recollection" in the play mode menu. You start with every ability, tool and crest.
+3. Walk up to a statue and press Up, pick a difficulty and fight. You come back to the statue afterwards. For a boss rush, go to a pantheon door.
+
+Your normal saves are not touched: the mod only changes things inside this save.
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| ![Statues in the Hall of Gods](docs/img/readme/workshop-statues.jpg) | ![Picking a difficulty at a statue](docs/img/readme/statue-challenge.jpg) |
+| **Hall of Gods**: every statue is a Silksong boss fight | **Challenge panel**: pick a difficulty at the statue |
+| ![Pantheon challenge](docs/img/readme/pantheon-challenge.jpg) | ![A boss fight](docs/img/readme/boss-fight.jpg) |
+| **Pantheons**: any mix of the four bindings | **The fight**: in the boss's own arena; afterwards you are back at the statue |
+| ![The summary board](docs/img/readme/boss-board.jpg) | ![The Loom's statue gallery](docs/img/readme/loom-gallery.jpg) |
+| **Summary board**: every boss, with a mark for the ones you have beaten | **Without Hollow Knight**: a statue gallery built from Silksong's assets |
+
+Screenshots are from the Chinese version of the game. All but the last one show Hollow Knight's Godhome, used when *Hollow Knight* is installed.
 
 ## Features
 
-- **A separate save**: on the main menu, pick an empty save slot, then choose "The Loom of Recollection" in the play mode menu. You start with every ability, tool and crest. Your normal saves are not touched: the mod only changes things inside this save.
-- **Boss revisits**: 56 boss fights, including six from Sea of Sorrow. You enter through a dream gate and come back to the statue afterwards. Three difficulty tiers (Plain Weave, Double Weave, Severed Thread).
-- **Pantheons**: five pantheons, four bindings (needle, masks, silk, and tools or crest, picked in the game's Game settings), rest stops along the way and a results screen at the end. The fifth pantheon unlocks after you clear the first four.
-- **Godhome battle music**: as in Hollow Knight's Godhome, Pinstress, Shakra, Garmond & Zaza and Lost Garmond fight to a Godhome battle track in this mod's Godhome. In the game's Sound settings you can also pick All (every boss without a theme of its own gets the Godhome track) or go back to the original.
-- **Hollow Knight's Godhome (optional)**: if *Hollow Knight* is installed on the same PC, the lobby, the workshop, the pantheon doors, the rest-stop spa and the pantheon transition effects and sounds come from the original Godhome scenes. They are read at runtime from your own copy of the game; nothing from either game is included in this repository or the release archives. Without *Hollow Knight*, the mod builds its own sanctum from Silksong's assets.
+- **56 boss fights**, including six from Sea of Sorrow. Three difficulty tiers:
+  - **Plain Weave**: the original difficulty.
+  - **Double Weave**: you take double damage.
+  - **Severed Thread**: one hit and you die.
+- **Five pantheons**: the Needle, the Performer, the Singer and the Watcher have 12 fights each, with a rest stop after the sixth. Clear all four to open the fifth, the Pantheon of Pharloom: 48 fights with a rest stop every six. A results screen at the end records your time, the bindings you used and whether you got through without being hit.
+- **Four bindings**, as in Hollow Knight's Godhome:
+  - **Needle**: the needle's level is capped.
+  - **Masks**: your masks are capped.
+  - **Tools or crest**: pick one in the game's Game settings. With tools, every tool stops working; with crest, the yellow and blue slots are sealed.
+  - **Silk**: your silk spool is capped.
+
+  Pick them at a pantheon door. With *Hollow Knight* installed, the binding stand just inside the Hall of Gods applies them to single statue fights as well.
+- **Godhome battle music**: as in Hollow Knight's Godhome, Pinstress, Shakra, Garmond & Zaza and Lost Garmond fight to a Godhome battle track here. In the game's Sound settings you can also pick All (every boss without a theme of its own gets the Godhome track) or go back to the original.
+- **Hollow Knight's Godhome (optional)**: if *Hollow Knight* is installed on the same PC, this save uses the original Godhome scenes: the lobby, the Hall of Gods, the pantheon doors, the rest-stop spa, and the pantheon transition effects and sounds. They are read at runtime from your own copy of the game; nothing from either game is included in this repository or the release archives. Without *Hollow Knight*, you get the Loom sanctum, built from Silksong's assets.
+- **Safe saves**: during a fight the game saves your state from before the fight, and you return to it whether you win or die. No Steam achievements are unlocked in this save.
 
 ## Install
 
 **One-click install**: download the archive from [Releases](https://github.com/passionsugar/silksong-godhome/releases), extract all of it and close the game:
 
-- **Windows**: double-click `install.bat` (`uninstall.bat` removes the mod; for a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`; add `-WithRepacker` to force installing UnitySceneRepacker).
-- **macOS / Linux (including SteamOS; Linux support is experimental and untested)**: open Terminal in the extracted folder and run `bash install.sh` (uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if installed elsewhere). Then set Steam Launch Options to:
-  - Intel Mac / Linux native: `./run_bepinex.sh %command%`
-  - Apple Silicon (M-series): `arch -x86_64 ./run_bepinex.sh %command%` (`BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so running with `arch -x86_64` via Rosetta 2 is required).
-  - If you use r2modman / Gale or another mod manager, do not run the one-click installer: install the dependencies in your manager, then copy `BepInEx/plugins/Godhome` from the archive into that profile's `BepInEx/plugins` (see Manual install in `README.txt`).
+- **Windows**: double-click `install.bat`. To uninstall, double-click `uninstall.bat`. For a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`; add `-WithRepacker` to force installing UnitySceneRepacker.
+- **macOS / Linux** (including SteamOS; Linux support is experimental and untested): open Terminal in the extracted folder and run `bash install.sh`. Uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if the game is installed elsewhere. Then set Steam's Launch Options to:
+  - Intel Mac, Linux native: `./run_bepinex.sh %command%`
+  - Apple Silicon (M-series): `arch -x86_64 ./run_bepinex.sh %command%`. `BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so the game has to run through Rosetta 2 with `arch -x86_64`.
+- **r2modman, Gale and other mod managers**: do not run the one-click installer. Install the dependencies in your manager, then copy `BepInEx/plugins/Godhome` from the archive into that profile's `BepInEx/plugins` (see Manual install in the archive's `README.txt`).
 
-The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when Hollow Knight is installed), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. Details and manual install steps are in the `README.txt` inside the archive.
+The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when *Hollow Knight* is installed), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. **To update**, extract the new archive into a new, empty folder and run the installer again.
 
 You need (the installer sets these up):
 
-- *Hollow Knight: Silksong* 1.1.33339 (the Sea of Sorrow update) or later; for the old game version 1.0.30000, use 0.14.0
+- *Hollow Knight: Silksong* 1.1.33339 (the Sea of Sorrow update) or later (tested on 1.1.33404). For the old game version 1.0.30000, use 0.14.0.
 - BepInEx 5 (`silksong_modding-BepInExPack_Silksong` 1.0.3)
 - Dependency plugins (on Thunderstore): `silksong_modding-DataManager` 1.2.2 and `silksong_modding-I18N` 1.1.1
-- For the optional Hollow Knight Godhome: `jakobhellermann-UnitySceneRepacker` 0.3.0 and *Hollow Knight* itself. Steam installs are found automatically; otherwise set `Experimental.Hk1GameDir` in `BepInEx\config\local.silksong.godhome.cfg` to the game folder.
+- For the optional Hollow Knight Godhome: `jakobhellermann-UnitySceneRepacker` 0.3.0 and *Hollow Knight* itself. Steam installs are found automatically; otherwise set `Experimental.Hk1GameDir` in `BepInEx\config\local.silksong.godhome.cfg` to the *Hollow Knight* game folder.
+
+## FAQ
+
+- **I have *Hollow Knight*, but I still get the Loom sanctum.** Hollow Knight's Godhome needs UnitySceneRepacker 0.3.0; the one-click installer adds it when it finds *Hollow Knight*. If *Hollow Knight* is not in Steam's default location, set `Experimental.Hk1GameDir` in the config. If it still does not work, open an [issue](https://github.com/passionsugar/silksong-godhome/issues) with your `BepInEx\LogOutput.log`.
+- **I don't want Hollow Knight's Godhome.** Set `Experimental.Hk1Godhome` to `false` in the config to use the Loom sanctum built from Silksong's assets.
+- **Does it affect my normal saves?** No. The mode only works inside its own save; in your normal saves the mod changes nothing.
+- **How do I report a problem?** Close the game and open an [issue](https://github.com/passionsugar/silksong-godhome/issues) with `BepInEx\LogOutput.log` attached. Say which version you use, which boss and difficulty, and what happened right before (for example, you had just died, just won, or just paused). Screenshots help.
 
 ## Build from source
 
 - You need the .NET SDK (developed and tested with 10.0; the project uses the latest C# language version, so older SDKs may fail).
-- Game references: there is no `Silksong.GameLibs` for game 1.1.33339 (Sea of Sorrow) yet, so generate them from a game with BepInEx installed:
+- Game references: there is no `Silksong.GameLibs` for game 1.1 (Sea of Sorrow) yet, so generate them from a game with BepInEx installed:
   `powershell -File scripts/make-reflibs.ps1 -Game <game folder> -Out <output folder>` (`pwsh` on macOS/Linux),
   then set `<SilksongRefDir>output folder</SilksongRefDir>` in `src/Godhome/SilksongPath.props` (not tracked by git), or pass `-p:SilksongRefDir=<output folder>`.
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
@@ -43,13 +89,13 @@ You need (the installer sets these up):
 
 ## Documentation
 
-The documentation is in Chinese.
-
-- `PROGRESS.md`: development log (what was done at each step, how it was tested, code reviews and fixes)
-- `docs/design.md`, `docs/v2-design.md`, `docs/pantheon-design.md`: design
-- `docs/hk1-port.md`, `docs/hk1-godhome-research.md`: the Hollow Knight Godhome port
-- `docs/boss-inventory.md`, `data/bosses.json`: boss list and arena data
+- [`CHANGELOG.md`](CHANGELOG.md): what changed in each version (English and Chinese)
+- The rest is in Chinese:
+  - `PROGRESS.md`: development log (what was done at each step, how it was tested, code reviews and fixes)
+  - `docs/design.md`, `docs/v2-design.md`, `docs/pantheon-design.md`: design
+  - `docs/hk1-port.md`, `docs/hk1-godhome-research.md`: the Hollow Knight Godhome port
+  - `docs/boss-inventory.md`, `data/bosses.json`: boss list and arena data
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). *Hollow Knight*, *Hollow Knight: Silksong* and their assets belong to Team Cherry; this repository and the release archives contain no game files.
+MIT, see [`LICENSE`](LICENSE). *Hollow Knight*, *Hollow Knight: Silksong* and their assets belong to Team Cherry; this repository and the release archives contain no game files. Screenshots are only here to show what the mod does.

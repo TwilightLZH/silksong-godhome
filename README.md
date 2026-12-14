@@ -2,39 +2,85 @@
 
 **简体中文** | [English](README.en.md)
 
-《空洞骑士：丝之歌》的 Boss 重温 / 万神殿连战模组（BepInEx 5 插件）。非官方粉丝作品，与 Team Cherry 无关。
+[![最新版本](https://img.shields.io/github/v/release/passionsugar/silksong-godhome?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/passionsugar/silksong-godhome/releases/latest)
+[![许可](https://img.shields.io/github/license/passionsugar/silksong-godhome?label=%E8%AE%B8%E5%8F%AF)](LICENSE)
 
-## 能做什么
+给《空洞骑士：丝之歌》加一座神居：在雕像前重温 56 场 Boss 战，去五个万神殿连战，用难度和束缚给自己加码。
+装了《空洞骑士》的话，大厅、手办屋和万神殿的门直接用前作神居的场景。
 
-- **单独的神居存档**：主菜单选一个空存档槽 →「模式选择」里选「织忆圣所」。一开始就有全部能力、工具和纹章。普通存档不受影响：模组的改动只在神居存档里生效。
-- **重温 Boss**：56 场 Boss 战（含“悲恸之海”的 6 场），从梦境入口进场，打完回到雕像前；三档难度（素织、重织、断丝）。
-- **万神殿**：五个万神殿，四种束缚（织针、面具、丝，还有工具或纹章，在游戏“游戏”设置里选），中途有休息点，打完有结算。第五个万神殿要先通关前四个。
-- **神居战斗音乐**：像前作神居那样，针姬、沙克拉、加蒙德与扎扎、失心加蒙德在神居里放神居战斗曲。游戏“声音”设置里还可以选“全部”（没有专属战斗曲的 Boss 都放神居战斗曲），或者换回原版。
-- **前作神居（可选）**：同一台电脑装了《空洞骑士》时，神居存档的大厅、手办屋、万神殿的门、休息点的温泉、连战的转场特效和音效，直接用前作神居的场景。这些场景在运行时从你本机的前作游戏文件里读取，仓库和安装包里不含任何游戏文件。没装前作，就用丝之歌素材搭的圣所。
+BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
+
+![第五个万神殿“纺络万神殿”的门（装了前作时的前作神居屋顶）](docs/img/readme/banner-pantheon-of-pharloom.jpg)
+
+## 快速开始
+
+1. 下载[最新版本](https://github.com/passionsugar/silksong-godhome/releases/latest)的压缩包，整个解压出来，关掉游戏。Windows 双击 `install.bat`；macOS、Linux 见下面的[安装](#安装)。
+2. 进游戏，主菜单选一个**空的存档槽**，在「模式选择」里选「织忆圣所」。一开始就有全部能力、工具和纹章。
+3. 走到雕像前按「上」，选难度开打，打完回到雕像前。想连战就去万神殿的门前。
+
+普通存档不受影响：模组的改动只在这个神居存档里生效。
+
+## 截图
+
+| | |
+|:---:|:---:|
+| ![手办屋的雕像](docs/img/readme/workshop-statues.jpg) | ![雕像前选难度](docs/img/readme/statue-challenge.jpg) |
+| **手办屋**：每尊雕像是一场丝之歌的 Boss 战 | **挑战面板**：在雕像前选难度 |
+| ![万神殿挑战](docs/img/readme/pantheon-challenge.jpg) | ![Boss 战](docs/img/readme/boss-fight.jpg) |
+| **万神殿**：四种束缚任意组合 | **开打**：直接进 Boss 的原场地，打完回到雕像前 |
+| ![总结板](docs/img/readme/boss-board.jpg) | ![织忆圣所的忆像长廊](docs/img/readme/loom-gallery.jpg) |
+| **总结板**：全部 Boss 一览，打过的有标记 | **没装前作时**：用丝之歌素材搭的忆像长廊 |
+
+截图来自中文版游戏。除了最后一张，都是装了《空洞骑士》时的前作神居场景。
+
+## 有什么
+
+- **56 场 Boss 战**，包括“悲恸之海”的 6 场。三档难度：
+  - **素织**：原版强度。
+  - **重织**：受到的伤害翻倍。
+  - **断丝**：挨一下就死。
+- **五个万神殿**：针师、伶人、歌者、守望四个万神殿各 12 场，打到第 6 场后有一次休息。前四个都通关后开启第五个“纺络万神殿”：48 场，每 6 场休息一次。打完有结算画面，记下用时、用过的束缚，还有没有挨打。
+- **四种束缚**（照前作神居）：
+  - **织针**：织针等级封顶。
+  - **面具**：面具格数封顶。
+  - **工具或纹章**：在游戏的「游戏」设置里二选一。选工具，所有工具都失去作用；选纹章，黄、蓝槽封锁。
+  - **灵丝**：灵丝轴格数封顶。
+
+  万神殿的门前可以选；装了前作时，手办屋进门处的束缚台也能给单场挑战套上。
+- **神居战斗音乐**：像前作神居那样，针姬、沙克拉、加蒙德与扎扎、失心加蒙德在神居里放神居战斗曲。在游戏的「声音」设置里还可以选「全部」，让没有专属战斗曲的 Boss 都放神居战斗曲；也可以换回原版。
+- **前作神居（可选）**：同一台电脑装了《空洞骑士》时，神居存档会直接用前作神居的场景：大厅、手办屋、万神殿的门、休息点的温泉，还有连战转场的特效和音效。这些场景在运行时从你本机的前作游戏文件里读取，仓库和安装包里不含任何游戏文件。没装前作，就用丝之歌素材搭的织忆圣所。
+- **存档安全**：战斗中游戏存的是开战前的状态，打完或死了都回到开战前。神居存档里不解锁 Steam 成就。
 
 ## 安装
 
 **一键安装**：下载 [Releases](https://github.com/passionsugar/silksong-godhome/releases) 里的压缩包，整个解压出来，关掉游戏：
 
-- **Windows**：双击 `install.bat`（卸载双击 `uninstall.bat`；游戏装在别处用 `install.ps1 -GameDir "<游戏文件夹>"`，强制装 UnitySceneRepacker 加 `-WithRepacker`）。
-- **macOS / Linux（含 SteamOS，Linux 为实验性支持，尚未实机测试）**：在终端进入解压目录运行 `bash install.sh`（卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`）。安装后在 Steam 启动选项填：
-  - Intel Mac / Linux 原生版：`./run_bepinex.sh %command%`
-  - Apple Silicon（M 系列）：`arch -x86_64 ./run_bepinex.sh %command%`（当前 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 仅支持 `x86_64`，必须加 `arch -x86_64` 经 Rosetta 2 启动）。
-  - 使用 r2modman / Gale 等模组管理器时，不要运行一键安装脚本：在管理器里装好前置后，把压缩包里的 `BepInEx/plugins/Godhome` 复制进对应配置的 `BepInEx/plugins`（见 `README.txt` 手动安装说明）。
+- **Windows**：双击 `install.bat`。卸载双击 `uninstall.bat`。游戏装在别处时用 `install.ps1 -GameDir "<游戏文件夹>"`；要强制装 UnitySceneRepacker，加 `-WithRepacker`。
+- **macOS / Linux**（含 SteamOS；Linux 为实验性支持，尚未实机测试）：在终端进入解压目录，运行 `bash install.sh`。卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`。装好后在 Steam 的启动选项里填：
+  - Intel Mac、Linux 原生版：`./run_bepinex.sh %command%`
+  - Apple Silicon（M 系列）：`arch -x86_64 ./run_bepinex.sh %command%`。当前 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 只支持 `x86_64`，必须加 `arch -x86_64`，经 Rosetta 2 启动。
+- **r2modman、Gale 等模组管理器**：不要运行一键安装脚本。先在管理器里装好前置，再把压缩包里的 `BepInEx/plugins/Godhome` 复制进对应配置的 `BepInEx/plugins`（见压缩包里 `README.txt` 的手动安装说明）。
 
-安装脚本会自动找到 Steam 里的游戏，缺 BepInEx 和前置插件的从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx/plugins/Godhome`。不碰存档和游戏原文件。详细说明和手动安装见压缩包里的 `README.txt`。
+安装脚本会自动找到 Steam 里的游戏，缺的 BepInEx 和前置插件从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx/plugins/Godhome`。它不碰存档和游戏原文件。**更新**：把新版压缩包解压到一个新的空文件夹，再运行一次安装脚本。
 
-需要（一键安装会自动装）：
+需要（一键安装会自动装好）：
 
-- 正版《空洞骑士：丝之歌》1.1.33339（“悲恸之海”更新）或更新的版本；旧版 1.0.30000 请用 0.14.0
+- 正版《空洞骑士：丝之歌》1.1.33339（“悲恸之海”更新）或更新的版本（已在 1.1.33404 上实测）。旧版 1.0.30000 请用 0.14.0。
 - BepInEx 5（`silksong_modding-BepInExPack_Silksong` 1.0.3）
 - 前置插件（Thunderstore 上有）：`silksong_modding-DataManager` 1.2.2、`silksong_modding-I18N` 1.1.1
-- 想用前作神居的，再装：`jakobhellermann-UnitySceneRepacker` 0.3.0，以及《空洞骑士》本体。Steam 版会自动找到；装在别处的，在 `BepInEx\config\local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 里填游戏目录。
+- 想用前作神居的，还要：`jakobhellermann-UnitySceneRepacker` 0.3.0，以及《空洞骑士》本体。Steam 版会自动找到；装在别处的，在 `BepInEx\config\local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 里填前作的游戏目录。
+
+## 常见问题
+
+- **装了《空洞骑士》，进去还是织忆圣所？** 前作神居要 UnitySceneRepacker 0.3.0，一键安装会在本机有前作时自动装上。前作不在 Steam 默认的位置时，在配置里填 `Experimental.Hk1GameDir`。还不行的话，请在 [Issues](https://github.com/passionsugar/silksong-godhome/issues) 附上 `BepInEx\LogOutput.log`。
+- **不想用前作神居？** 把配置里的 `Experimental.Hk1Godhome` 改成 `false`，就用丝之歌素材搭的织忆圣所。
+- **会影响普通存档吗？** 不会。模式只在神居存档里生效；普通存档照常玩，模组什么都不改。
+- **遇到问题怎么反馈？** 关掉游戏后，在 [Issues](https://github.com/passionsugar/silksong-godhome/issues) 附上 `BepInEx\LogOutput.log`，写清楚用的是哪个版本、打的哪个 Boss、哪一档难度、出事前做了什么（比如是不是刚死、刚打完、刚按了暂停）。有截图更好。
 
 ## 从源码构建
 
 - 需要 .NET SDK（开发和测试用的是 10.0；项目用最新的 C# 语言版本，旧的 SDK 可能编不过）。
-- 游戏的引用程序集：游戏 1.1.33339（Sea of Sorrow）还没有对应的 `Silksong.GameLibs`，先从装了 BepInEx 的游戏生成一份：
+- 游戏的引用程序集：1.1 版（悲恸之海）还没有对应的 `Silksong.GameLibs`，先从装了 BepInEx 的游戏生成一份：
   `powershell -File scripts/make-reflibs.ps1 -Game <游戏目录> -Out <输出目录>`（macOS / Linux 用 `pwsh`），
   再在 `src/Godhome/SilksongPath.props`（不进 git）里设 `<SilksongRefDir>输出目录</SilksongRefDir>`，或者构建时加 `-p:SilksongRefDir=<输出目录>`。
 - `dotnet build src/Godhome/Godhome.csproj -c Release`
@@ -43,6 +89,7 @@
 
 ## 文档
 
+- [`CHANGELOG.md`](CHANGELOG.md)：每一版改了什么
 - `PROGRESS.md`：开发日志（每一步做了什么、怎么实测、代码审查和修复）
 - `docs/design.md`、`docs/v2-design.md`、`docs/pantheon-design.md`：设计
 - `docs/hk1-port.md`、`docs/hk1-godhome-research.md`：前作神居的移植
@@ -50,4 +97,4 @@
 
 ## 许可
 
-MIT，见 [`LICENSE`](LICENSE)。《空洞骑士》《空洞骑士：丝之歌》和它们的素材归 Team Cherry 所有；本仓库和安装包不含任何游戏文件。
+MIT，见 [`LICENSE`](LICENSE)。《空洞骑士》《空洞骑士：丝之歌》和它们的素材归 Team Cherry 所有；本仓库和安装包不含任何游戏文件。截图仅用于展示模组效果。
