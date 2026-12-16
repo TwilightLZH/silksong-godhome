@@ -55,24 +55,24 @@ BepInEx 5 插件。非官方粉丝作品，与 Team Cherry 无关。
 
 **一键安装**：下载 [Releases](https://github.com/passionsugar/silksong-godhome/releases) 里的压缩包，整个解压出来，关掉游戏：
 
-- **Windows**：双击 `install.bat`。卸载双击 `uninstall.bat`。游戏装在别处时用 `install.ps1 -GameDir "<游戏文件夹>"`；要强制装 UnitySceneRepacker，加 `-WithRepacker`。
+- **Windows**：双击 `install.bat`。卸载双击 `uninstall.bat`。游戏装在别处时用 `install.ps1 -GameDir "<游戏文件夹>"`。
 - **macOS / Linux**（含 SteamOS；Linux 为实验性支持，尚未实机测试）：在终端进入解压目录，运行 `bash install.sh`。卸载用 `bash install.sh --uninstall`；游戏装在别处用 `bash install.sh --game-dir "<游戏文件夹>"`。装好后在 Steam 的启动选项里填：
   - Intel Mac、Linux 原生版：`./run_bepinex.sh %command%`
   - Apple Silicon（M 系列）：`arch -x86_64 ./run_bepinex.sh %command%`。当前 `BepInExPack_Silksong` 的 `libdoorstop.dylib` 只支持 `x86_64`，必须加 `arch -x86_64`，经 Rosetta 2 启动。
 - **r2modman、Gale 等模组管理器**：不要运行一键安装脚本。先在管理器里装好前置，再把压缩包里的 `BepInEx/plugins/Godhome` 复制进对应配置的 `BepInEx/plugins`（见压缩包里 `README.txt` 的手动安装说明）。
 
-安装脚本会自动找到 Steam 里的游戏，缺的 BepInEx 和前置插件从 Thunderstore 下载装好（本机有前作时连 UnitySceneRepacker 一起装），再把模组复制进 `BepInEx/plugins/Godhome`。它不碰存档和游戏原文件。**更新**：把新版压缩包解压到一个新的空文件夹，再运行一次安装脚本。
+安装脚本会自动找到 Steam 里的游戏，缺的 BepInEx 和前置插件从 Thunderstore 下载装好（没装《空洞骑士》也会装 UnitySceneRepacker），再把模组复制进 `BepInEx/plugins/Godhome`。它不碰存档和游戏原文件。**更新**：把新版压缩包解压到一个新的空文件夹，再运行一次安装脚本。
 
 需要（一键安装会自动装好）：
 
 - 正版《空洞骑士：丝之歌》1.1.33339（“悲恸之海”更新）或更新的版本（已在 1.1.33404 上实测）。旧版 1.0.30000 请用 0.14.0。
 - BepInEx 5（`silksong_modding-BepInExPack_Silksong` 1.0.3）
-- 前置插件（Thunderstore 上有）：`silksong_modding-DataManager` 1.2.2、`silksong_modding-I18N` 1.1.1
-- 想用前作神居的，还要：`jakobhellermann-UnitySceneRepacker` 0.3.0，以及《空洞骑士》本体。Steam 版会自动找到；装在别处的，在 `BepInEx\config\local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 里填前作的游戏目录。
+- 前置插件（Thunderstore 上有）：`silksong_modding-DataManager` 1.2.2、`silksong_modding-I18N` 1.1.1、`jakobhellermann-UnitySceneRepacker` 0.3.0
+- 想用前作神居，还需在同一台电脑安装《空洞骑士》。Steam 版会自动找到；装在别处的，在 `BepInEx\config\local.silksong.godhome.cfg` 的 `Experimental.Hk1GameDir` 里填前作的游戏目录。
 
 ## 常见问题
 
-- **装了《空洞骑士》，进去还是织忆圣所？** 前作神居要 UnitySceneRepacker 0.3.0，一键安装会在本机有前作时自动装上。前作不在 Steam 默认的位置时，在配置里填 `Experimental.Hk1GameDir`。还不行的话，请在 [Issues](https://github.com/passionsugar/silksong-godhome/issues) 附上 `BepInEx\LogOutput.log`。
+- **装了《空洞骑士》，进去还是织忆圣所？** 请先确认已安装 UnitySceneRepacker 0.3.0。前作不在 Steam 默认的位置时，在配置里填 `Experimental.Hk1GameDir`。还不行的话，请在 [Issues](https://github.com/passionsugar/silksong-godhome/issues) 附上 `BepInEx\LogOutput.log`。
 - **不想用前作神居？** 把配置里的 `Experimental.Hk1Godhome` 改成 `false`，就用丝之歌素材搭的织忆圣所。
 - **会影响普通存档吗？** 不会。模式只在神居存档里生效；普通存档照常玩，模组什么都不改。
 - **遇到问题怎么反馈？** 关掉游戏后，在 [Issues](https://github.com/passionsugar/silksong-godhome/issues) 附上 `BepInEx\LogOutput.log`，写清楚用的是哪个版本、打的哪个 Boss、哪一档难度、出事前做了什么（比如是不是刚死、刚打完、刚按了暂停）。有截图更好。
