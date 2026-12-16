@@ -638,7 +638,7 @@
         "own": true
       },
       "arena": {
-        "$comment": "血量打空后 Spinner Boss::Control 走 Death Stagger → Hornet Dash → Hornet Connect → Can Bind，原版在 Can Bind / Rebind Ready 等玩家连按几次缚丝键（ListenForCast BIND，每次 Binds 减一），缚完（Bind Burst 的 SHIFT）进 Final Bind Burst 收尾。玩家反馈想跳过：Hornet Connect 的 FINISHED 直接到 Final Bind Burst（只有这一条路进 Hornet Connect），收尾动画照放，到 Final Bind Burst 判胜。",
+        "$comment": "血量打空后 Spinner Boss::Control 走 Death Stagger → Hornet Dash → Hornet Connect → Can Bind，原版在 Can Bind / Rebind Ready 等玩家连按几次缚丝键（ListenForCast BIND，每次 Binds 减一），缚完（Bind Burst 的 SHIFT）进 Final Bind Burst 收尾。玩家反馈想跳过：Hornet Connect 的 FINISHED 直接到 Final Bind Burst（只有这一条路进 Hornet Connect），收尾动画照放，到 Final Bind Burst 判胜。万神殿里停用这个状态的 AddSilk（原版奖励 100 丝），把打完时剩下的丝带到下一场。",
         "health": {
           "Spinner Boss": 720
         },
@@ -676,6 +676,14 @@
             "from": "Hornet Connect",
             "event": "FINISHED",
             "to": "Final Bind Burst"
+          },
+          {
+            "type": "actionDisable",
+            "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene/Spinner Boss",
+            "fsm": "Control",
+            "state": "Final Bind Burst",
+            "name": "AddSilk",
+            "pantheonOnly": true
           }
         ],
         "end": [

@@ -2,6 +2,12 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## Unreleased
+
+- Pantheon runs carry your remaining silk from Widow into Phantom. Statue fights are unchanged.
+
+- 万神殿里打完黑寡妇，剩多少灵丝就带多少进幽影战。雕像单挑照旧。
+
 ## 0.21.2 (2026-12-14)
 
 Hollow Knight's Godhome follows your volume settings.

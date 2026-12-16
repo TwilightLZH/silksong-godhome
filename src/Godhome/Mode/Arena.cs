@@ -818,6 +818,10 @@ internal static class Arena
 
     private static string ApplyPatch(ArenaPatch p, GameObject go)
     {
+        if (p.PantheonOnly && ModeController.Instance?.Run == null)
+        {
+            return "单场跳过 / skipped outside pantheons";
+        }
         switch (p.Type)
         {
             case "activate":
@@ -944,10 +948,11 @@ internal static class Arena
                     }
                 }
                 return "ok";
+            case "actionDisable":
             case "actionFirst":
             case "actionLast":
             {
-                // 把状态里的某个动作挪到最后 / 最前（name 是动作的类型名，取第一个启用的）。
+                // 按类型名 name 找动作。移动时取第一个启用的，停用时必须唯一。
                 // actionLast 的用途：等进范围的检查排在一串初始化动作中间，人一落地就在范围里，进状态当帧就跳走，
                 // 后面的初始化都不执行（FsmState.ActivateActions 见 Fsm.IsSwitchingState 就返回，反编译 FsmState.cs）。
                 // 例：远野再临的兽蝇 Rematch Ready 的 CheckAlertRangeByName(Wake Range)，后面的 Final Slam、摘下 Arena Range 都没做。
@@ -962,6 +967,17 @@ internal static class Arena
                 if (st == null)
                 {
                     return Bad($"没有状态 / no state '{p.State}'");
+                }
+                if (p.Type == "actionDisable")
+                {
+                    // 黑寡妇的收尾会补 100 丝。只停用这个场景实例上的奖励，判胜、动画和玩家自己的丝量变化照常。
+                    FsmStateAction[] matches = st.Actions.Where(a => a?.GetType().Name == p.Name).ToArray();
+                    if (matches.Length != 1)
+                    {
+                        return Bad($"状态里应有一个 / expected one '{p.Name}' action (found {matches.Length})");
+                    }
+                    matches[0].Enabled = false;
+                    return "ok";
                 }
                 int idx = Array.FindIndex(st.Actions, a => a != null && a.Enabled && a.GetType().Name == p.Name);
                 if (idx < 0)
