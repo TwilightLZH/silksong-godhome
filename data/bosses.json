@@ -98,7 +98,7 @@
       },
       "arena": {
         "health": {
-          "Mossbone Mother": 520
+          "Mossbone Mother": 600
         },
         "door": [
           54.1,
@@ -259,7 +259,7 @@
       "arena": {
         "$comment": "落点：原来的门 (95.8, 8.6) 离蕾丝 (102.9, 7.1) 只有 7 格，0.10.1 玩家反馈进场撞 Boss；自检的进场检查进场 1.0 秒就被她冲过来打到（Charge Hit）。门往左挪到 88.8，还在开战的触发区里。",
         "health": {
-          "Lace Boss1": 600
+          "Lace Boss1": 750
         },
         "door": [
           88.8,
@@ -348,7 +348,7 @@
       },
       "arena": {
         "health": {
-          "SG_head": 400
+          "SG_head": 500
         },
         "door": [
           78.0,
@@ -379,7 +379,7 @@
             "path": "Boss Scene/song_golem/Song_Butt/SG_waist/Torso/SG_head",
             "fsm": "Phase Control",
             "state": "HP Check 1",
-            "threshold": 361,
+            "threshold": 451,
             "required": true
           },
           {
@@ -387,7 +387,7 @@
             "path": "Boss Scene/song_golem/Song_Butt/SG_waist/Torso/SG_head",
             "fsm": "Phase Control",
             "state": "HP Check 2",
-            "threshold": 261,
+            "threshold": 326,
             "required": true
           },
           {
@@ -395,7 +395,7 @@
             "path": "Boss Scene/song_golem/Song_Butt/SG_waist/Torso/SG_head",
             "fsm": "Phase Control",
             "state": "HP Check 3",
-            "threshold": 161,
+            "threshold": 201,
             "required": true
           },
           {
@@ -583,6 +583,9 @@
       },
       "arena": {
         "sealAllExits": true,
+        "health": {
+          "Skull King": 750
+        },
         "door": [
           99.6,
           15.6
@@ -640,7 +643,7 @@
       "arena": {
         "$comment": "血量打空后 Spinner Boss::Control 走 Death Stagger → Hornet Dash → Hornet Connect → Can Bind，原版在 Can Bind / Rebind Ready 等玩家连按几次缚丝键（ListenForCast BIND，每次 Binds 减一），缚完（Bind Burst 的 SHIFT）进 Final Bind Burst 收尾。玩家反馈想跳过：Hornet Connect 的 FINISHED 直接到 Final Bind Burst（只有这一条路进 Hornet Connect），收尾动画照放，到 Final Bind Burst 判胜。万神殿里停用这个状态的 AddSilk（原版奖励 100 丝），把打完时剩下的丝带到下一场。",
         "health": {
-          "Spinner Boss": 720
+          "Spinner Boss": 850
         },
         "door": [
           54.4,
@@ -658,7 +661,7 @@
             "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene/Spinner Boss",
             "fsm": "Control",
             "name": "P2 HP",
-            "int": 500,
+            "int": 590,
             "required": true
           },
           {
@@ -666,7 +669,7 @@
             "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene/Spinner Boss",
             "fsm": "Control",
             "name": "P3 HP",
-            "int": 300,
+            "int": 354,
             "required": true
           },
           {
@@ -744,6 +747,10 @@
         "scene": "Coral_11"
       },
       "arena": {
+        "$comment": "两只螺蝇共用 Driller A 的血量，Driller B 受到的伤害转给它。Boss AI 在 Idle Pause 读剩余血量，低于 180/400 时缩短招式间隔。神居按相同比例改为低于 270/600。",
+        "health": {
+          "Driller A": 600
+        },
         "door": [
           61.8,
           15.6
@@ -759,6 +766,17 @@
             "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene",
             "fsm": "Control",
             "state": "Kill Final Driller"
+          }
+        ],
+        "patch": [
+          {
+            "type": "hpCheck",
+            "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene",
+            "fsm": "Boss AI",
+            "state": "Idle Pause",
+            "name": "HP remaining",
+            "threshold": 270,
+            "required": true
           }
         ]
       },
@@ -785,7 +803,7 @@
       "journal": [
         "Coral Conch Driller Giant"
       ],
-      "notes": "双 Boss；静态扫描只看到 Driller A，第二只可能运行时生成。Boss Scene 里有 needolin_capture_timer。"
+      "notes": "双 Boss，Driller B 的 sendDamageTo 指向 Driller A。Boss Scene 里有 needolin_capture_timer。"
     },
     {
       "id": "moorwing",
@@ -2316,7 +2334,7 @@
             "path": "Boss Scene/Silk Boss",
             "fsm": "Phase Control",
             "name": "P1 HP",
-            "int": 131,
+            "int": 164,
             "required": true
           },
           {
@@ -2324,14 +2342,6 @@
             "path": "Boss Scene/Silk Boss",
             "fsm": "Phase Control",
             "name": "P2 HP",
-            "int": 251,
-            "required": true
-          },
-          {
-            "type": "var",
-            "path": "Boss Scene/Silk Boss",
-            "fsm": "Phase Control",
-            "name": "P3 HP",
             "int": 314,
             "required": true
           },
@@ -2339,8 +2349,16 @@
             "type": "var",
             "path": "Boss Scene/Silk Boss",
             "fsm": "Phase Control",
+            "name": "P3 HP",
+            "int": 392,
+            "required": true
+          },
+          {
+            "type": "var",
+            "path": "Boss Scene/Silk Boss",
+            "fsm": "Phase Control",
             "name": "P4 HP",
-            "int": 144,
+            "int": 180,
             "required": true
           },
           {
@@ -2348,7 +2366,7 @@
             "path": "Boss Scene/Silk Boss",
             "fsm": "Phase Control",
             "name": "P5 HP",
-            "int": 316,
+            "int": 395,
             "required": true
           },
           {
@@ -2356,7 +2374,7 @@
             "path": "Boss Scene/Silk Boss",
             "fsm": "Phase Control",
             "name": "P6 HP",
-            "int": 444,
+            "int": 555,
             "required": true
           }
         ]
@@ -3804,7 +3822,7 @@
       "arena": {
         "$comment": "入侵版在 Invade Ready 等玩家坐椅子（BENCHREST）才出来；进场后替玩家发 BENCHREST。长椅在 (238.8, 6.9)，Boss 从右边冲进来、冲到 x<230 刹车（Charge To），这场的死亡复活点 Death Respawn Marker 在 (235.6, 7.8)，门放在那里。原来的门在右边入口 (312.4, 14.3)，离战斗点 80 多格，人不在 Can Nail Attack Range（半径 22）里，Protect From Below 让它对骨钉免疫。",
         "health": {
-          "Skull King": 600
+          "Skull King": 750
         },
         "door": [
           235.6,
@@ -3887,8 +3905,8 @@
       },
       "arena": {
         "health": {
-          "Mossbone Mother A": 280,
-          "Mossbone Mother B": 280
+          "Mossbone Mother A": 400,
+          "Mossbone Mother B": 400
         },
         "door": [
           4.3,
@@ -4446,6 +4464,9 @@
       },
       "arena": {
         "$comment": "【草稿，未实测】Boss 战是 Battle Scene（BattleScene，自己没有触发碰撞体，只能靠 FSM 调 StartBattle）的 4 波：Wave 1（钳爪劫掠者：Cannon / Hook Fly / Hookshot Kelp）、Wave 2（Crab / Hook Fly Kelp）、Wave 2a（Cannon Kelp）都是 Boss 前的小怪，跳过；Wave Final 只有 Boss（startDelay 2.75）。重打分支：encounteredKelpPirateCrew 为真时，Boss 身上的 Inspect Region::Control 走 Init → Encountered（关掉“调查”交互，Trigger2dEvent 停留型盯着 Refight Range：x 171.4–190.3，y 50.0–67.5），人在里面就 REFIGHT → Restart Battle：调 BattleScene.StartBattle、淡出磁石闪光。StartBattle 关左边的 Battle Gate Kelp（x 148.3）、锁镜头，battleStartPause 1 秒后开第一波；跳过以后第一波就是 Wave Final，BattleWave.WaveStarted 给它的子物体发 BATTLE START（反编译 BattleWave.cs），Boss 从 Kelp Rest（碰撞体、接触伤害都关着）→ Wake Antic → Wake → Wake Roar（标题卡 BAY_PIRATE_KELP，发 DREADCLAW WAKE 换顶部碰撞体）→ 开打，落地到动手约 7 秒。门：地面 y 51.0–51.1（terrain collider (36) 和 TileMap Chunk 1 5，x 150–187 连成一片，离线射线核对），门放在 Refight Range 左缘内 (172.5, 53.0)，在 Boss (177.8, 54.7) 左边 5.3 格，朝右。判胜：Boss 不是特殊死亡（HealthManager 没有 hasSpecialDeath），OnDeath 够用，不写 end；全局 ZERO HP → Death Cleanup 只是收拾盐弹。",
+        "health": {
+          "Bay Pirate Hulk Kelp Variant": 1250
+        },
         "door": [
           172.5,
           53
