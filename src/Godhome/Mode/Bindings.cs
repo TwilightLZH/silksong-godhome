@@ -210,6 +210,12 @@ internal static class Bindings
     {
         try
         {
+            // 面具束缚生效时先压到有效上限，避免装备事件把珍珠护盾显示到已隐藏的面具上。
+            PlayerData pd = PlayerData.instance;
+            if (pd != null && HasFor(pd, Binding.Mask))
+            {
+                pd.health = Math.Min(pd.health, pd.CurrentMaxHealth);
+            }
             ToolItemManager.SendEquippedChangedEvent(force: true);
         }
         catch (Exception e)
