@@ -5,8 +5,10 @@ Newest first. Release archives and full notes: https://github.com/passionsugar/s
 ## Unreleased
 
 - Pantheon runs carry your remaining silk from Widow into Phantom. Statue fights are unchanged.
+- The second, third and fourth pantheons have a new boss order. The fifth follows the same order with its usual alternate fights. Rest stops are unchanged.
 
 - 万神殿里打完黑寡妇，剩多少灵丝就带多少进幽影战。雕像单挑照旧。
+- 调整第二、三、四殿的出场顺序，第五殿跟着调整，保留原有的替代战和休息点。
 
 ## 0.21.2 (2026-12-14)
 
