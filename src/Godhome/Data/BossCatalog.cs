@@ -270,8 +270,9 @@ internal sealed class FsmRef
 /// 加载时的一条补丁。type："start"（改起始状态 state）、"goto"（把 from 状态里 event 的跳转改到 to，from 写 * 是全局跳转；
 /// 原来没有这个事件的跳转就加一条）、"var"（设 FSM 变量 name，值写在 bool / int / float / string 里）、
 /// "activate" / "deactivate"（开关 path 物体）、"actionLast" / "actionFirst"（把 state 里类型名是 name 的动作挪到最后 / 最前）、
+/// "actionDisable"（停用 state 里唯一一个类型名是 name 的动作，保留其他动作和跳转）、
 /// "holdInput"（state 里的开场状态期间锁住玩家输入，多个状态用 | 分隔，见 ArenaIntroInput）、
-/// "hpCheck"（改 state 里 CompareHP 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
+/// "hpCheck"（改 state 里 CompareHP 或 GetHP + IntTestToBool 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
 /// 字段的写法见 docs/arena.md。
 /// </summary>
 internal sealed class ArenaPatch
@@ -293,6 +294,9 @@ internal sealed class ArenaPatch
     /// <summary>hpCheck：同一状态里 HealthManager.AddHP(回复量, 上限) 的新回复量（表里的 heal，可以不写）；上限改成和血线一样。</summary>
     public int? HealAmount;
 
+    /// <summary>只在万神殿连战中应用，单场雕像保留原样。</summary>
+    public bool PantheonOnly;
+
     /// <summary>
     /// 开战离不开这条补丁（"required": true）：这一场的场景都准备好以后还没打上，按场地出错回大厅（不记尝试）。
     /// 没写的照旧：打不上只记警告（有的补丁只是跳过前置演出，打不上退回原版流程也能打）。
@@ -305,6 +309,7 @@ internal sealed class ArenaPatch
         "goto" => $"{Path}::{Fsm} [{From}] {Event} → '{To}'",
         "var" => $"{Path}::{Fsm} {ValueType} {Name} = {Value}",
         "actionLast" => $"{Path}::{Fsm} [{State}] {Name} → 最后 / last",
+        "actionDisable" => $"{Path}::{Fsm} [{State}] 停用 / disable {Name}",
         "actionFirst" => $"{Path}::{Fsm} [{State}] {Name} → 最前 / first",
         "holdInput" => $"{Path}::{Fsm} [{State}] 锁输入 / hold input",
         "holdInvincible" => $"{Path}::{Fsm} [{State}] 开场无敌 / hold invincible",
@@ -674,7 +679,7 @@ internal static class BossCatalog
     private static int? PositiveInt(JToken? t) =>
         t is JValue { Type: JTokenType.Integer, Value: long n } && n is > 0 and <= int.MaxValue ? (int)n : null;
 
-    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "holdInput", "holdInvincible", "hpCheck" };
+    private static readonly HashSet<string> PatchTypes = new() { "start", "goto", "var", "activate", "deactivate", "actionLast", "actionFirst", "actionDisable", "holdInput", "holdInvincible", "hpCheck" };
 
     private static List<ArenaPatch> Patches(JToken? t, string id)
     {
@@ -698,6 +703,7 @@ internal static class BossCatalog
                 Name = Str(s, "name") ?? "",
                 HpThreshold = PositiveInt(s["threshold"]) ?? 0,
                 HealAmount = PositiveInt(s["heal"]),
+                PantheonOnly = Bool(s, "pantheonOnly"),
                 Required = Bool(s, "required"),
             };
             if (s["required"] is JToken rq && rq.Type != JTokenType.Boolean)
@@ -734,11 +740,12 @@ internal static class BossCatalog
             }
             string? bad = type switch
             {
+                _ when s["pantheonOnly"] is { Type: not JTokenType.Boolean } => "pantheonOnly 要写 true / false",
                 "start" when p.State.Length == 0 => "start 要写 state",
                 "goto" when p.From.Length == 0 || p.Event.Length == 0 || p.To.Length == 0 => "goto 要写 from、event、to",
                 "var" when valueBad != null => valueBad,
                 "var" when p.Name.Length == 0 || p.ValueType.Length == 0 => "var 要写 name 和 bool / int / float / string 之一",
-                "actionLast" or "actionFirst" when p.State.Length == 0 || p.Name.Length == 0 => $"{p.Type} 要写 state 和 name（动作的类型名）",
+                "actionLast" or "actionFirst" or "actionDisable" when p.State.Length == 0 || p.Name.Length == 0 => $"{p.Type} 要写 state 和 name（动作的类型名）",
                 "holdInput" or "holdInvincible" when p.State.Length == 0 => $"{p.Type} 要写 state",
                 "hpCheck" when p.State.Length == 0 || p.HpThreshold == 0 || (s["heal"] != null && p.HealAmount == null)
                     => "hpCheck 要写 state 和正整数的 threshold；heal 可以不写，写了也要是正整数",

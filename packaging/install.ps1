@@ -7,8 +7,7 @@
 #   2. 找到《空洞骑士：丝之歌》的游戏文件夹（Steam 自动找；找到不止一份会列出来让你选；找不到会让你粘贴路径；也可以用 -GameDir 指定）。
 #   3. 先检查完、把要下载的都下好，再动游戏文件夹：
 #      没装 BepInEx 5 的，从 Thunderstore 下载 BepInExPack_Silksong 装进游戏文件夹（只加 BepInEx 自己的文件，不改游戏原文件）；
-#      缺前置插件 DataManager、I18N 的，下载放进 BepInEx\plugins；本机装了《空洞骑士》（前作）的，再装 UnitySceneRepacker
-#      （可选：拿不到、装不上只提醒，不挡住更新；不想要加 -NoRepacker，强制安装加 -WithRepacker）。
+#      缺前置插件 DataManager、I18N、UnitySceneRepacker 的，下载放进 BepInEx\plugins。没有《空洞骑士》也装这三个。
 #   4. 织忆圣所和前置插件都是整个文件夹换：先复制到暂存区、核对，再把旧的整个挪开、新的挪进去；中途失败就换回旧的，不会留下半个。
 #      旧版本留下的多余文件一起清掉；旧文件夹里有不认识的文件（别的东西放在这里）时，旧文件夹整个留在备份里。
 #   5. 游戏里别处还有织忆圣所的旧副本（以前手动装的、把压缩包解压进了 plugins 的），问你以后挪到备份文件夹（不删除）。
@@ -19,8 +18,8 @@
 # 参数：
 #   -GameDir <路径>   游戏文件夹（有 Hollow Knight Silksong.exe 的那个）
 #   -Uninstall        卸载：删已知的织忆圣所目录（Godhome / local-Godhome / passionsugar-Godhome）及缓存；其他位置的副本单独询问（绝不删 plugins 根目录）
-#   -NoRepacker       不装 UnitySceneRepacker
-#   -WithRepacker     即使未自动检测到前作也安装 UnitySceneRepacker（适合后续手动填写 Hk1GameDir）
+#   -NoRepacker       只用现成的 UnitySceneRepacker，缺少或版本太旧就停止
+#   -WithRepacker     兼容旧命令，默认就会装 UnitySceneRepacker
 #   -NoDownload       不联网：必需的东西缺了就停下来告诉你（什么都不改）
 #   -PackageDir <路径> 前置插件的 zip 已经下好放在这里（文件名 作者-名字-版本.zip，和 Thunderstore 下载的一样）；
 #                     不指定时也会看安装脚本旁边有没有
@@ -75,12 +74,13 @@ $Deps = @(
     @{
         Ns = 'silksong_modding'; Name = 'I18N'; Version = '1.1.1'; Dll = 'Silksong.I18N.dll'
         Sha256 = 'b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
+    },
+    @{
+        Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll'
+        Companions = @('UnitySceneRepacker.Addressables.dll', 'UnitySceneRepacker.Bindings.dll', 'unityscenerepacker.dll')
+        Sha256 = '30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8'
     }
 )
-$Repacker = @{
-    Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll'
-    Sha256 = '30eed716c21434fdc5aae273483305d41bdc0bcae4e4c8a2d2522bc6c784aee8'
-}
 
 function Say([string]$zh, [string]$en) { Write-Host $zh; if ($en) { Write-Host "  $en" -ForegroundColor DarkGray } }
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
@@ -447,46 +447,6 @@ function Find-Game {
     Fail '没选游戏文件夹，什么都没改。' 'No game folder chosen, nothing changed.'
 }
 
-function Test-Hk1Dir([string]$dir) {
-    if (-not $dir) { return $false }
-    try { if (-not [IO.Directory]::Exists($dir)) { return $false } } catch { return $false }
-    foreach ($sub in 'hollow_knight_Data', 'Hollow Knight_Data', '') {
-        $base = if ($sub) { [IO.Path]::Combine($dir, $sub) } else { $dir }
-        if ([IO.File]::Exists([IO.Path]::Combine($base, 'globalgamemanagers')) -or [IO.File]::Exists([IO.Path]::Combine($base, 'data.unity3d'))) {
-            return $true
-        }
-    }
-    return $false
-}
-
-function Find-Hk1([string]$game) {
-    if ($game) {
-        $cfg = Join-Path $game 'BepInEx\config\local.silksong.godhome.cfg'
-        if (Test-Path -LiteralPath $cfg) {
-            foreach ($line in [IO.File]::ReadAllLines($cfg, [Text.Encoding]::UTF8)) {
-                if ($line -match '^\s*Hk1GameDir\s*=\s*(.+?)\s*$') {
-                    $p = $Matches[1].Trim().Trim('"')
-                    if (Test-Hk1Dir $p) { return $p }
-                }
-            }
-        }
-        $sibling = [IO.Path]::Combine([IO.Path]::GetDirectoryName($game.TrimEnd('\')), 'Hollow Knight')
-        if (Test-Hk1Dir $sibling) { return $sibling }
-    }
-    foreach ($lib in Get-SteamLibraries) {
-        $g = [IO.Path]::Combine($lib, 'steamapps\common\Hollow Knight')
-        if (Test-Hk1Dir $g) { return $g }
-    }
-    foreach ($d in [IO.DriveInfo]::GetDrives()) {
-        if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
-        foreach ($sub in 'XboxGames\Hollow Knight\Content', 'Program Files (x86)\GOG Galaxy\Games\Hollow Knight', 'Program Files\GOG Galaxy\Games\Hollow Knight') {
-            $g = [IO.Path]::Combine($d.RootDirectory.FullName, $sub)
-            if (Test-Hk1Dir $g) { return $g }
-        }
-    }
-    return $null
-}
-
 # ───────────────────────────── 下载和解包 ─────────────────────────────
 
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('godhome-install-' + [guid]::NewGuid().ToString('N'))
@@ -709,6 +669,14 @@ function Install-BepInEx([string]$game, [string]$zip) {
     Ok "装好了 / installed BepInExPack_Silksong $($BepInExPack.Version)（第一次启动游戏会慢一点 / the first launch takes longer）"
 }
 
+# UnitySceneRepacker 只有主插件 DLL 不够，同目录还要有它引用的程序集和当前平台的原生库。
+function Test-PluginFiles([string]$dir, $pkg) {
+    foreach ($name in $pkg.Companions) {
+        if (-not (Test-Path -LiteralPath (Join-Path $dir $name) -PathType Leaf)) { return $false }
+    }
+    return $true
+}
+
 # 前置插件现在怎样：已经有 ≥ 要的版本（哪一份都行，BepInEx 加载版本最高的）就不用装。
 # plugins\Godhome 要整个换掉时（不是直接解压在游戏里），里面的不算（Codex 审查）。
 $script:ReplacingGodhome = $true
@@ -721,7 +689,9 @@ function Get-PluginState([string]$game, $pkg) {
         if ($script:ReplacingGodhome -and (Test-Under $f.FullName $godhomeDir)) { continue }
         $v = Get-DllVersion $f $pkg.Name
         $rel = Rel $game $f.FullName
-        if ($v -and $v -ge $need) { return @{ Ok = $true; Where = $rel; Version = $v; Old = @() } }
+        if ($v -and $v -ge $need -and (Test-PluginFiles $f.DirectoryName $pkg)) {
+            return @{ Ok = $true; Where = $rel; Version = $v; Old = @() }
+        }
         $old += "$rel（$(if ($v) { $v } else { '版本不明 / unknown version' })）"
     }
     return @{ Ok = $false; Old = $old }
@@ -783,7 +753,9 @@ function Install-Plugin([string]$game, $pkg, $state, [string]$zip, [string]$back
     if (-not $copied) { Fail "$($pkg.Name) 的包里没找到插件文件。" "no plugin files in the package" }
     # 留一份 manifest.json，下次运行认得出版本（和模组管理器的做法一样）。
     Copy-Item -LiteralPath (Join-Path $dir 'manifest.json') -Destination $new -Force
-    if (-not (Test-Path -LiteralPath (Join-Path $new $pkg.Dll))) { Fail "$($pkg.Name) 没装上（找不到 $($pkg.Dll)）。" "install failed" }
+    if (-not (Test-Path -LiteralPath (Join-Path $new $pkg.Dll) -PathType Leaf) -or -not (Test-PluginFiles $new $pkg)) {
+        Fail "$($pkg.Name) 的插件文件不完整。" "incomplete plugin files for $($pkg.Name)"
+    }
     $oldDir = Join-Path $backup "old-$name"
     $hadOld = Switch-Folder $game $new $mine $oldDir $pkg.Name
     foreach ($p in $patchers) { [void](Copy-Tree $p (Join-Path $game "BepInEx\patchers\$name")) }
@@ -889,7 +861,7 @@ function Move-OtherCopies([string]$game, [string]$backup, $pkg) {
 }
 
 # 装完核对：Godhome 文件夹和清单一样；BepInEx 实际会加载的就是这个版本；前置都在。返回没装好的原因（空 = 都好）。
-function Test-Result([string]$game, $pkg, [bool]$repackerWanted) {
+function Test-Result([string]$game, $pkg) {
     Step '核对 / verify'
     $problems = @()
     $plugins = Join-Path $game 'BepInEx\plugins'
@@ -917,11 +889,7 @@ function Test-Result([string]$game, $pkg, [bool]$repackerWanted) {
     }
     foreach ($d in $Deps) {
         $s = Get-PluginState $game $d
-        if ($s.Ok) { Ok "$($d.Name) $($s.Version)" } else { $problems += "$($d.Name) 缺了或太旧（要 $($d.Version)）：织忆圣所加载不了" }
-    }
-    if ($repackerWanted) {
-        $s = Get-PluginState $game $Repacker
-        if ($s.Ok) { Ok "UnitySceneRepacker $($s.Version)" } else { Warn 'UnitySceneRepacker 没装上：前作神居用不了，圣所用丝之歌的素材（能玩）/ UnitySceneRepacker missing: the Loom sanctum is used instead' }
+        if ($s.Ok) { Ok "$($d.Name) $($s.Version)" } else { $problems += "$($d.Name) 缺失、文件不全或版本太旧（要 $($d.Version)）" }
     }
     if ($problems.Count -eq 0) {
         Ok "游戏会加载的织忆圣所 / the game will load: $ModVersion（BepInEx\plugins\Godhome，$($pkg.List.Files.Count) 个文件都核对过 / files verified）"
@@ -1115,10 +1083,9 @@ try {
         $bepOk = Test-BepInEx $game
         $depStates = @{}
         foreach ($d in $Deps) { $depStates[$d.Name] = Get-PluginState $game $d }
-        $hk1 = $null
-        if (-not $NoRepacker) { $hk1 = Find-Hk1 $game }
-        $needRepacker = (-not $NoRepacker) -and ($WithRepacker -or [bool]$hk1)
-        $repState = if ($needRepacker) { Get-PluginState $game $Repacker } else { $null }
+        if ($NoRepacker -and -not $depStates['UnitySceneRepacker'].Ok) {
+            Fail '缺少可用的 UnitySceneRepacker。请去掉 -NoRepacker 后重试。' 'UnitySceneRepacker is required. Run again without -NoRepacker.'
+        }
         $current = Get-InstalledGodhome $game
         $want = [version]$ModVersion
 
@@ -1128,18 +1095,10 @@ try {
             $s = $depStates[$d.Name]
             $plan += $(if ($s.Ok) { "$($d.Name)：已经有 $($s.Version) / already installed" } else { "$($d.Name)：要装 $($d.Version) / will install" })
         }
-        if ($needRepacker) {
-            $why = if ($hk1) { "找到前作 / Hollow Knight found: $hk1" } else { '按 -WithRepacker / forced by -WithRepacker' }
-            $plan += $(if ($repState.Ok) { "UnitySceneRepacker：已经有 $($repState.Version)（$why）" } else { "UnitySceneRepacker：要装 $($Repacker.Version)（$why；可选 / optional）" })
-        }
         $plan += $(if ($current) { "织忆圣所：$(if ($current.Version) { $current.Version } else { '版本读不出' }) → $ModVersion（$(Rel $game $current.Dir)）" } else { "织忆圣所：新装 $ModVersion / fresh install" })
         Say '' ''
         Say '要做的 / plan:' ''
         foreach ($p in $plan) { Write-Host "  - $p" }
-        if (-not $NoRepacker -and -not $needRepacker) {
-            Say '  （没找到前作《空洞骑士》，不装 UnitySceneRepacker；圣所用丝之歌的素材。若前作装在别处，可加 -WithRepacker 并在 cfg 填写 Hk1GameDir。）' `
-                '  (Hollow Knight not found: the sanctum uses Silksong assets. Pass -WithRepacker if HK1 is in a custom folder.)'
-        }
         foreach ($m in @(Find-ManagerCopies)) {
             Warn "模组管理器的配置里也有一份织忆圣所 $($m.Version)：$($m.Dir)。从模组管理器启动游戏时用的是那一份，这里不会更新它，请在模组管理器里更新。"
         }
@@ -1156,13 +1115,6 @@ try {
         if (-not $bepOk) { $bepZip = Get-PackageZip $BepInExPack }
         $depZips = @{}
         foreach ($d in $Deps) { if (-not $depStates[$d.Name].Ok) { $depZips[$d.Name] = Get-PackageZip $d } }
-        $repZip = $null
-        if ($needRepacker -and -not $repState.Ok) {
-            try { $repZip = Get-PackageZip $Repacker }
-            catch {
-                Warn "UnitySceneRepacker 拿不到，先不装（前作神居要用它；没有它时圣所用丝之歌的素材，能玩；之后可以再运行一次补上）：$($_.Exception.Message)"
-            }
-        }
 
         # ── 3. 动手（同一份游戏同时只让一个安装在改；下载期间游戏可能被打开，再看一次）──
         Enter-InstallLock $game
@@ -1178,11 +1130,6 @@ try {
         $backup = Join-Path $game "BepInEx\Godhome-backup\$Stamp"
         Install-BepInEx $game $bepZip
         foreach ($d in $Deps) { Install-Plugin $game $d $depStates[$d.Name] $depZips[$d.Name] $backup }
-        if ($needRepacker -and ($repState.Ok -or $repZip)) {
-            # 可选：装不上（文件夹被占用等）只提醒，原来的留着，接着更新织忆圣所。
-            try { Install-Plugin $game $Repacker $repState $repZip $backup }
-            catch { Warn "UnitySceneRepacker 没装上（前作神居可能用不了，圣所照样能玩；原因和旧版本在哪见这一句）：$($_.Exception.Message)" }
-        }
         Install-Godhome $game $pkg $backup
         Move-OtherCopies $game $backup $pkg
         # 备份文件夹是空的就删掉（连同空了的上一级 Godhome-backup）。
@@ -1191,7 +1138,7 @@ try {
                 Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
-        $problems = @(Test-Result $game $pkg $needRepacker)
+        $problems = @(Test-Result $game $pkg)
         if (Test-Path -LiteralPath $backup) { Say "挪开的旧文件在 / moved files are kept in: $backup（确认没问题以后可以删掉 / delete it when you are happy）" '' }
         if ($problems.Count -gt 0) {
             Write-Host ''

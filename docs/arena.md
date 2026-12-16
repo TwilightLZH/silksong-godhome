@@ -161,9 +161,10 @@
 ```
 
 - `enter[].skipWhen` 列出表明原生流程已推进的状态名（可用 `|` 分隔）。等待 `when` 时一旦观察到其中之一，就继续下一步。加蒙德的原生冲锋和神居补发的冲锋事件共用这个判断。
+- `actionDisable` 按 `name` 停用指定 `state` 内唯一匹配的动作，保留其余动作和跳转。找不到或匹配多个时不改。补丁加 `"pantheonOnly": true` 时只在万神殿生效。例如黑寡妇的 `Final Bind Burst` 在连战中跳过 `AddSilk` 的 100 丝奖励，雕像单挑照旧。
 - `actionFirst` 和 `actionLast` 在一个状态内移动指定的已启用动作，保留其余动作的相对顺序。`holdInput` 在列出的演出状态内向角色申请独立输入锁，状态退出或本场清理时释放。
 - `arena.health` 按 `bossObjects` 中的名字给当前场景实例指定开场 HP。场景加载时会同步设置原生回满值，百分比阶段线由游戏在 FSM 启动时计算。顶层 `hp` 记录原作数值。
-- `hpCheck` 修改指定状态内 `CompareHP` 的比较值 `threshold`，沿用原来的比较符和跳转事件。如果原比较值来自 FSM 变量，`name` 填该变量名，覆盖仅作用于这一次比较。写入 `heal` 时，同一状态下的 `HealthManager.AddHP` 会使用该回复量和 `threshold` 上限。
+- `hpCheck` 修改指定状态内 `CompareHP` 的比较值 `threshold`，沿用原来的比较符和跳转事件。如果原比较值来自 FSM 变量，`name` 填该变量名，覆盖仅作用于这一次比较。写入 `heal` 时，同一状态下的 `HealthManager.AddHP` 会使用该回复量和 `threshold` 上限。如果状态里用 `GetHP` 和 `IntTestToBool` 判断血量，`name` 填两者共用的血量变量名，只替换右侧的固定血线，不设置 `heal`。巨型螺蝇用这种方式判断何时缩短出招间隔。
 - `end[].terminal`（0.10.5）：默认 `false`，保留旧的“前插判胜动作”行为。丝母的 `Phase Control / Death Hit` 和幽影的 `Control / Death Explode` 设为 `true`：判胜动作插在这个状态最前面，原状态的其他动作照常执行（停攻击、清弹幕等，`ATTACK STOP` 会放开被丝线抓住的主角），去掉本状态的出口；真正进入这个状态时才清除这个 FSM 的全局跳转，战斗前段不受影响。不能在安装补丁时就清空全局事件，也不能禁用 FSM / BossSceneController 来截断结局，否则可能破坏战斗或结束协程。非布尔值（包括 `"true"` 字符串）视为判胜配置错误，该 Boss 禁止开战。只适用于明确的最终结局状态，不能用于换阶段或还需要完成正常死亡清理的其他 Boss。
 - `required`（0.10.4，Codex 审计 0.10.3）：`patch` 和 `enter` 的每一项都可以写 `"required": true`，表示这一步不成功这场就打不了。
   `patch` 里的必需项：这一场的场景都来了（或者等附加场景到头了）还没打上，就按“场地出错”回大厅（`Arena.Unwinnable`），屏幕上提示、不记尝试；

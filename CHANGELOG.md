@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## Unreleased
+
+- In Hollow Knight’s Godhome, four needle strikes from the shaft side now open the shortcut to the rooftop hot spring (#16).
+- Pantheon runs carry your remaining silk from Widow into Phantom. Statue fights are unchanged.
+- The second, third and fourth pantheons have a new boss order. The fifth follows the same order with its usual alternate fights. Rest stops are unchanged.
+- Updated HP for Moss Mother (600 solo, 400 each in the pair), both Skull Tyrants (750 each), Fourth Chorus (500), the first Lace fight (750), Great Conchflies (600 shared), Widow (850), Dreadclaw (1,250) and Grand Mother Silk (2,000 across six phases). The same values apply to statue fights.
+- The one-click installers and Thunderstore now include UnitySceneRepacker even without *Hollow Knight*. The original game is only needed for its Godhome scenes.
+
+- 修复前作神居屋顶温泉左侧的暗墙无法打通的问题。从竖井一侧用织针敲四下即可打开捷径（#16）。
+- 万神殿里打完黑寡妇，剩多少灵丝就带多少进幽影战。雕像单挑照旧。
+- 调整第二、三、四殿的出场顺序，第五殿跟着调整，保留原有的替代战和休息点。
+- 苔藓之母初遇 600、双生各 400，颅骨暴君两个形态各 750，第四圣咏团 500，初见蕾丝 750，巨型螺蝇共用 600，黑寡妇 850，恐怖之爪 1250，崇高圣母灵丝六阶段共 2000。手办屋对应形态同步调整。
+- 一键安装和 Thunderstore 安装都带上 UnitySceneRepacker。只有使用前作神居场景时才需要安装《空洞骑士》。
+
 ## 0.21.2 (2026-12-14)
 
 Hollow Knight's Godhome follows your volume settings.

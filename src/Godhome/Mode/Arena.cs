@@ -7,6 +7,8 @@ using HarmonyLib;
 using HutongGames.PlayMaker;
 using CallMethodProper = HutongGames.PlayMaker.Actions.CallMethodProper;
 using CompareHP = HutongGames.PlayMaker.Actions.CompareHP;
+using GetHP = HutongGames.PlayMaker.Actions.GetHP;
+using IntTestToBool = HutongGames.PlayMaker.Actions.IntTestToBool;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -782,7 +784,8 @@ internal static class Arena
     /// hpCheck 补丁：把 state 里那个 CompareHP 的血线（integer2）换成表里的 threshold；写了 heal 的，同一状态里
     /// HealthManager.AddHP(回复量, 上限) 的两个参数也换掉（监工兄弟：一个倒下后另一个回血）。
     /// 只认形状对得上的：状态里正好一个启用的 CompareHP；血线原来读变量的，表里要写出变量名（name）核对；
-    /// AddHP 的两个参数都是写死的整数。对不上就报失败，不猜着改。
+    /// AddHP 的两个参数都是写死的整数。巨型螺蝇用 GetHP 和 IntTestToBool 比较，读写的变量名都要对上。
+    /// 对不上就报失败，不猜着改。
     /// </summary>
     private static string ApplyHpCheck(ArenaPatch p, FsmState? state)
     {
@@ -791,6 +794,18 @@ internal static class Arena
             return Bad($"找不到血线检查状态 / no HP check state '{p.State}'");
         }
         CompareHP? check = state.Actions.OfType<CompareHP>().SingleOrDefault(a => a.Enabled);
+        if (check == null && p.Name.Length > 0 && p.HealAmount == null)
+        {
+            // 巨型螺蝇的 Boss AI 在 Idle Pause 读共享血池，再用固定血线决定下一轮的出招间隔。
+            GetHP? read = state.Actions.OfType<GetHP>().SingleOrDefault(a => a.Enabled);
+            IntTestToBool? test = state.Actions.OfType<IntTestToBool>().SingleOrDefault(a => a.Enabled);
+            if (read?.storeValue?.Name != p.Name || test?.int1?.Name != p.Name || test.int2 is not { UseVariable: false })
+            {
+                return Bad($"需要用同一个血量变量和固定血线 / expected GetHP and IntTestToBool on '{p.Name}' with a literal threshold");
+            }
+            test.int2 = new FsmInt(p.HpThreshold);
+            return "ok";
+        }
         if (check?.integer2 == null)
         {
             return Bad("需要 CompareHP 血线 / expected a CompareHP threshold");
@@ -818,6 +833,10 @@ internal static class Arena
 
     private static string ApplyPatch(ArenaPatch p, GameObject go)
     {
+        if (p.PantheonOnly && ModeController.Instance?.Run == null)
+        {
+            return "单场跳过 / skipped outside pantheons";
+        }
         switch (p.Type)
         {
             case "activate":
@@ -944,10 +963,11 @@ internal static class Arena
                     }
                 }
                 return "ok";
+            case "actionDisable":
             case "actionFirst":
             case "actionLast":
             {
-                // 把状态里的某个动作挪到最后 / 最前（name 是动作的类型名，取第一个启用的）。
+                // 按类型名 name 找动作。移动时取第一个启用的，停用时必须唯一。
                 // actionLast 的用途：等进范围的检查排在一串初始化动作中间，人一落地就在范围里，进状态当帧就跳走，
                 // 后面的初始化都不执行（FsmState.ActivateActions 见 Fsm.IsSwitchingState 就返回，反编译 FsmState.cs）。
                 // 例：远野再临的兽蝇 Rematch Ready 的 CheckAlertRangeByName(Wake Range)，后面的 Final Slam、摘下 Arena Range 都没做。
@@ -962,6 +982,17 @@ internal static class Arena
                 if (st == null)
                 {
                     return Bad($"没有状态 / no state '{p.State}'");
+                }
+                if (p.Type == "actionDisable")
+                {
+                    // 黑寡妇的收尾会补 100 丝。只停用这个场景实例上的奖励，判胜、动画和玩家自己的丝量变化照常。
+                    FsmStateAction[] matches = st.Actions.Where(a => a?.GetType().Name == p.Name).ToArray();
+                    if (matches.Length != 1)
+                    {
+                        return Bad($"状态里应有一个 / expected one '{p.Name}' action (found {matches.Length})");
+                    }
+                    matches[0].Enabled = false;
+                    return "ok";
                 }
                 int idx = Array.FindIndex(st.Actions, a => a != null && a.Enabled && a.GetType().Name == p.Name);
                 if (idx < 0)

@@ -55,24 +55,24 @@ Screenshots are from the Chinese version of the game. All but the last one show 
 
 **One-click install**: download the archive from [Releases](https://github.com/passionsugar/silksong-godhome/releases), extract all of it and close the game:
 
-- **Windows**: double-click `install.bat`. To uninstall, double-click `uninstall.bat`. For a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`; add `-WithRepacker` to force installing UnitySceneRepacker.
+- **Windows**: double-click `install.bat`. To uninstall, double-click `uninstall.bat`. For a game installed elsewhere, run `install.ps1 -GameDir "<game folder>"`.
 - **macOS / Linux** (including SteamOS; Linux support is experimental and untested): open Terminal in the extracted folder and run `bash install.sh`. Uninstall with `bash install.sh --uninstall`; pass `--game-dir "<game folder>"` if the game is installed elsewhere. Then set Steam's Launch Options to:
   - Intel Mac, Linux native: `./run_bepinex.sh %command%`
   - Apple Silicon (M-series): `arch -x86_64 ./run_bepinex.sh %command%`. `BepInExPack_Silksong`'s `libdoorstop.dylib` is `x86_64`-only, so the game has to run through Rosetta 2 with `arch -x86_64`.
 - **r2modman, Gale and other mod managers**: do not run the one-click installer. Install the dependencies in your manager, then copy `BepInEx/plugins/Godhome` from the archive into that profile's `BepInEx/plugins` (see Manual install in the archive's `README.txt`).
 
-The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (plus UnitySceneRepacker when *Hollow Knight* is installed), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. **To update**, extract the new archive into a new, empty folder and run the installer again.
+The installer finds the game in your Steam libraries, installs BepInEx and the dependency plugins from Thunderstore if they are missing (including UnitySceneRepacker even without *Hollow Knight*), then copies the mod to `BepInEx/plugins/Godhome`. It never touches your saves or the game's own files. **To update**, extract the new archive into a new, empty folder and run the installer again.
 
 You need (the installer sets these up):
 
 - *Hollow Knight: Silksong* 1.1.33339 (the Sea of Sorrow update) or later (tested on 1.1.33404). For the old game version 1.0.30000, use 0.14.0.
 - BepInEx 5 (`silksong_modding-BepInExPack_Silksong` 1.0.3)
-- Dependency plugins (on Thunderstore): `silksong_modding-DataManager` 1.2.2 and `silksong_modding-I18N` 1.1.1
-- For the optional Hollow Knight Godhome: `jakobhellermann-UnitySceneRepacker` 0.3.0 and *Hollow Knight* itself. Steam installs are found automatically; otherwise set `Experimental.Hk1GameDir` in `BepInEx\config\local.silksong.godhome.cfg` to the *Hollow Knight* game folder.
+- Dependency plugins (on Thunderstore): `silksong_modding-DataManager` 1.2.2, `silksong_modding-I18N` 1.1.1 and `jakobhellermann-UnitySceneRepacker` 0.3.0
+- To use the original Godhome, install *Hollow Knight* on the same computer. Steam installs are found automatically; otherwise set `Experimental.Hk1GameDir` in `BepInEx\config\local.silksong.godhome.cfg` to the *Hollow Knight* game folder.
 
 ## FAQ
 
-- **I have *Hollow Knight*, but I still get the Loom sanctum.** Hollow Knight's Godhome needs UnitySceneRepacker 0.3.0; the one-click installer adds it when it finds *Hollow Knight*. If *Hollow Knight* is not in Steam's default location, set `Experimental.Hk1GameDir` in the config. If it still does not work, open an [issue](https://github.com/passionsugar/silksong-godhome/issues) with your `BepInEx\LogOutput.log`.
+- **I have *Hollow Knight*, but I still get the Loom sanctum.** Check that UnitySceneRepacker 0.3.0 is installed. If *Hollow Knight* is not in Steam's default location, set `Experimental.Hk1GameDir` in the config. If it still does not work, open an [issue](https://github.com/passionsugar/silksong-godhome/issues) with your `BepInEx\LogOutput.log`.
 - **I don't want Hollow Knight's Godhome.** Set `Experimental.Hk1Godhome` to `false` in the config to use the Loom sanctum built from Silksong's assets.
 - **Does it affect my normal saves?** No. The mode only works inside its own save; in your normal saves the mod changes nothing.
 - **How do I report a problem?** Close the game and open an [issue](https://github.com/passionsugar/silksong-godhome/issues) with `BepInEx\LogOutput.log` attached. Say which version you use, which boss and difficulty, and what happened right before (for example, you had just died, just won, or just paused). Screenshots help.
