@@ -628,6 +628,9 @@ internal sealed class ModeController : MonoBehaviour
     /// <summary>正在放前作的“出去”，放完再离开战场（FinishWon）。换状态时清掉。</summary>
     private bool wonLeaving;
 
+    /// <summary>调试：前作的“出去”正在放（巡视在这时打死大黄蜂）。</summary>
+    internal bool WonLeaving => wonLeaving;
+
     /// <summary>开始等“出去”的时刻（暂停的时间往后推）。</summary>
     private float wonLeavingAt;
 

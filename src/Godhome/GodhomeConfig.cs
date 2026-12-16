@@ -69,6 +69,7 @@ internal static class GodhomeConfig
     internal static ConfigEntry<string> DebugHk1ProbeFsm = null!;
     internal static ConfigEntry<bool> Hk1Enabled = null!;
     internal static ConfigEntry<bool> DebugHk1Tour = null!;
+    internal static ConfigEntry<bool> DebugHk1TourDeaths = null!;
     internal static ConfigEntry<string> DebugPromo = null!;
     internal static ConfigEntry<string> DebugPromoOut = null!;
     internal static ConfigEntry<string> DebugPromoFfmpeg = null!;
@@ -139,6 +140,9 @@ internal static class GodhomeConfig
         DebugHk1Tour = BindHidden(cfg, "Debug", "Hk1Tour", false,
             "调试用：自动读档进前作的神居后巡视一遍（门、挑战界面、开一次万神殿、手办屋的雕像、拉杆、从雕像开一场、走回前厅和屋顶）并截图。\n" +
             "Debug: after the auto-load into Hollow Knight's Godhome, tour it (doors, challenge UIs, one pantheon start, the Hall of Gods statues, a lever, a statue fight, walking back to the atrium and roof) taking screenshots.");
+        DebugHk1TourDeaths = BindHidden(cfg, "Debug", "Hk1TourDeaths", false,
+            "调试用：前作巡视只跑战斗中死亡的那几项（各种死法，死后看屏幕有没有一直黑着、人能不能动）。\n" +
+            "Debug: the hk1 tour only runs the death cases (several ways to die; afterwards checks the screen is not left black and the hero can move).");
         DebugHk1ProbeFsm = BindHidden(cfg, "Debug", "Hk1ProbeFsm", "",
             "试验用：前作场景里路径匹配这个正则的物体，把它们的 FSM（状态、动作、跳转、变量）整个写出来。留空 = 不写。\n" +
             "Experiment: dump the FSMs (states, actions, transitions, variables) of objects in the Hollow Knight scenes whose path matches this regex. Empty = off.");

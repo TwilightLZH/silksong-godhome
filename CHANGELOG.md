@@ -2,19 +2,23 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
-## Unreleased
+## 0.22.0 (2026-12-16)
 
-- In Hollow Knight’s Godhome, four needle strikes from the shaft side now open the shortcut to the rooftop hot spring (#16).
-- Pantheon runs carry your remaining silk from Widow into Phantom. Statue fights are unchanged.
-- The second, third and fourth pantheons have a new boss order. The fifth follows the same order with its usual alternate fights. Rest stops are unchanged.
-- Updated HP for Moss Mother (600 solo, 400 each in the pair), both Skull Tyrants (750 each), Fourth Chorus (500), the first Lace fight (750), Great Conchflies (600 shared), Widow (850), Dreadclaw (1,250) and Grand Mother Silk (2,000 across six phases). The same values apply to statue fights.
-- The one-click installers and Thunderstore now include UnitySceneRepacker even without *Hollow Knight*. The original game is only needed for its Godhome scenes.
+Pantheons II–V have a new order, ten fights have more health, and the shortcut to the rooftop hot spring opens. Based on a community contribution (PR #17 by TwilightLZH). Saves need no changes; pantheon records carry over.
 
-- 修复前作神居屋顶温泉左侧的暗墙无法打通的问题。从竖井一侧用织针敲四下即可打开捷径（#16）。
-- 万神殿里打完黑寡妇，剩多少灵丝就带多少进幽影战。雕像单挑照旧。
-- 调整第二、三、四殿的出场顺序，第五殿跟着调整，保留原有的替代战和休息点。
-- 苔藓之母初遇 600、双生各 400，颅骨暴君两个形态各 750，第四圣咏团 500，初见蕾丝 750，巨型螺蝇共用 600，黑寡妇 850，恐怖之爪 1250，崇高圣母灵丝六阶段共 2000。手办屋对应形态同步调整。
-- 一键安装和 Thunderstore 安装都带上 UnitySceneRepacker。只有使用前作神居场景时才需要安装《空洞骑士》。
+- **Rooftop hot spring shortcut.** In Hollow Knight's Godhome, four needle strikes from the shaft side now open the hidden wall left of the rooftop hot spring (#16).
+- **Widow keeps your silk count.** In pantheons, the silk you have left after Widow carries into Phantom instead of being refilled. Statue fights are unchanged.
+- **New pantheon order.** Pantheons II, III and IV are reordered, and the Pantheon of Pharloom follows with its usual alternate fights. Summoned Saviour moves to II, Gurr the Outcast to III and Bell Eater to IV. The number of fights and the rest stops are unchanged.
+- **More health.** Moss Mother (600, or 400 each for the pair), both Skull Tyrants (750), Fourth Chorus (500), Lace's first fight (750), Great Conchflies (600 shared), Widow (850), Dreadclaw (1,250) and Grand Mother Silk (2,000 over six phases). Phase changes scale along. The same values apply at the statues.
+- **Installer.** UnitySceneRepacker is now required and the one-click installer adds it for everyone, even without *Hollow Knight*. If it cannot be downloaded or installed, the installer stops, says why, and leaves your current version of the mod in place. An incomplete copy is repaired, and a newer version is never replaced by an older one. Thunderstore installs get it as a dependency too.
+
+第二到第五万神殿换了出场顺序，十场 Boss 战加了血，屋顶温泉的捷径能打通了。基于社区贡献（PR #17，TwilightLZH）。存档不用动，万神殿纪录照常保留。
+
+- **屋顶温泉的捷径。** 前作神居里，从竖井一侧用织针敲四下，就能打通屋顶温泉左边的暗墙（#16）。
+- **黑寡妇之后灵丝照实带走。** 万神殿里打完黑寡妇不再回满灵丝，剩多少就带多少进幽影战。雕像单挑照旧。
+- **万神殿换了顺序。** 第二、三、四殿重新排过，第五殿跟着调整，替代战照旧。蒙召救主挪到第二殿，被放逐的格尔挪到第三殿，噬钟者挪到第四殿。场数和休息点不变。
+- **血量提高。** 苔藓之母 600（双生各 400），颅骨暴君两个形态各 750，第四圣咏团 500，初见蕾丝 750，巨型螺蝇共用 600，黑寡妇 850，恐怖之爪 1250，崇高圣母灵丝六阶段共 2000。换阶段的血线按比例跟着调。雕像单挑也是这个血量。
+- **安装脚本。** UnitySceneRepacker 现在是必需的，没装《空洞骑士》也会一起装上。它下载不了或装不上时，安装会停下并说明原因，模组留在原来的版本。已经装了但文件不全的会重新装好，装着更新版本的不会被换回旧版。从 Thunderstore 安装时也会自动带上。
 
 ## 0.21.2 (2026-12-14)
 

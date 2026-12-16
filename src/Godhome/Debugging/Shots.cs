@@ -113,12 +113,16 @@ internal static class Shots
     private static bool loggedCams;
     private static string lastUiCams = "";
 
+    /// <summary>上一张连界面截图的平均亮度（0～255）；没截成是 -1。</summary>
+    internal static float LastMeanLuma { get; private set; } = -1f;
+
     /// <summary>
     /// 连界面一起截（游戏的菜单界面画在界面镜头上）：所有直接画到屏幕的镜头（包括界面镜头）这一帧都改画进一张 w×h 的图，
     /// 等一帧让界面按这个尺寸重新排版、画完，再读出来存成 JPG。这一帧屏幕上是黑的（只在巡视里用）。
     /// </summary>
     internal static IEnumerator CaptureWithUi(string path, int w = 1440, int h = 810)
     {
+        LastMeanLuma = -1f;
         if (PromoRecorder.Recording)
         {
             yield break;
@@ -206,6 +210,16 @@ internal static class Shots
             tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
             tex.Apply();
             File.WriteAllBytes(path, tex.EncodeToJPG(85));
+            // 平均亮度（0～255，隔一段取一个像素）：巡视用它判断整屏是不是黑的。
+            Color32[] px = tex.GetPixels32();
+            long sum = 0;
+            int n = 0;
+            for (int i = 0; i < px.Length; i += 37)
+            {
+                sum += 299 * px[i].r + 587 * px[i].g + 114 * px[i].b;
+                n++;
+            }
+            LastMeanLuma = n > 0 ? sum / 1000f / n : -1f;
         }
         catch (Exception e)
         {

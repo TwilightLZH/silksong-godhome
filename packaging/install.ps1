@@ -75,6 +75,7 @@ $Deps = @(
         Ns = 'silksong_modding'; Name = 'I18N'; Version = '1.1.1'; Dll = 'Silksong.I18N.dll'
         Sha256 = 'b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
     },
+    # 没装《空洞骑士》也必须有：缺了、装不上就停下，不装织忆圣所（PR #17）。
     @{
         Ns = 'jakobhellermann'; Name = 'UnitySceneRepacker'; Version = '0.3.0'; Dll = 'UnitySceneRepacker.Plugin.dll'
         Companions = @('UnitySceneRepacker.Addressables.dll', 'UnitySceneRepacker.Bindings.dll', 'unityscenerepacker.dll')
@@ -689,7 +690,8 @@ function Get-PluginState([string]$game, $pkg) {
         if ($script:ReplacingGodhome -and (Test-Under $f.FullName $godhomeDir)) { continue }
         $v = Get-DllVersion $f $pkg.Name
         $rel = Rel $game $f.FullName
-        if ($v -and $v -ge $need -and (Test-PluginFiles $f.DirectoryName $pkg)) {
+        # 配套文件只核对同版本的：更新的版本文件组成可能不一样，不能因此换回旧版。
+        if ($v -and $v -ge $need -and ($v -gt $need -or (Test-PluginFiles $f.DirectoryName $pkg))) {
             return @{ Ok = $true; Where = $rel; Version = $v; Old = @() }
         }
         $old += "$rel（$(if ($v) { $v } else { '版本不明 / unknown version' })）"

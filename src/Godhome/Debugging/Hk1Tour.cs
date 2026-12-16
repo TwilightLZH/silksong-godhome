@@ -106,6 +106,10 @@ internal static class Hk1Tour
             Log($"{name}: {Where()}");
             string file = Path.Combine(dir, $"{++k:00}-{name}.jpg");
             yield return ui ? Shots.CaptureWithUi(file) : Shots.CaptureWorld(file);
+            if (ui)
+            {
+                Log($"{name} 平均亮度 / mean luma {Shots.LastMeanLuma:0.0}");
+            }
         }
         // 把丝之歌的主音量临时调到 -80 dB，量最终输出（AudioListener）在调之前、调之后各 1 秒里最响的一刻，再调回原值。
         IEnumerator MuteTest()
@@ -510,6 +514,12 @@ internal static class Hk1Tour
             yield return Shot("atrium-arrive");
             // 前厅的温泉：大黄蜂要浮在水面上（玩家反馈“大黄蜂不会浮起来”）。
             yield return SpringFloatCheck.Run("前厅 / atrium", "atrium", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
+            yield return Shot("atrium-arrive-ui", ui: true);
+            if (GodhomeConfig.DebugHk1TourDeaths.Value)
+            {
+                Log("只跑战斗中死亡的几项 / deaths only (Debug.Hk1TourDeaths)");
+                goto Deaths;
+            }
 
             // 1. 门。
             List<BossSequenceDoor> doors = Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
@@ -1101,6 +1111,38 @@ internal static class Hk1Tour
                     }
                 }
                 yield return Shot("roof-spring-wall");
+                if (!opened.Value)
+                {
+                    yield break;
+                }
+                // 敲开以后还要看着是通的：墙上盖的黑遮罩（Masks 下面的图，FSM unmasker 收到 UNCOVER 淡出）要褪掉，再沿地面走进去截图。
+                yield return new WaitForSecondsRealtime(2f);
+                string MaskState(out bool uncovered)
+                {
+                    uncovered = true;
+                    Transform? masks = wall != null ? wall.transform.Find("Masks") : null;
+                    if (masks == null || !masks.gameObject.activeInHierarchy)
+                    {
+                        return "Masks 关掉了 / off";
+                    }
+                    var parts = new List<string>();
+                    foreach (SpriteRenderer sr in masks.GetComponentsInChildren<SpriteRenderer>(false))
+                    {
+                        float a = !sr.enabled ? 0f : sr.color.a * (sr.sharedMaterial != null && sr.sharedMaterial.HasProperty("_Color") ? sr.sharedMaterial.color.a : 1f);
+                        uncovered &= a < 0.1f;
+                        PlayMakerFSM? mf = sr.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "unmasker");
+                        parts.Add($"{sr.name} alpha {a:0.00}（{mf?.ActiveStateName ?? "-"}）x {sr.bounds.min.x:0.0}..{sr.bounds.max.x:0.0}");
+                    }
+                    return parts.Count > 0 ? string.Join("，", parts) : "没有遮罩图 / no mask sprites";
+                }
+                string maskNote = MaskState(out bool clearView);
+                Check(clearView, $"暗墙的遮罩褪掉了 / the wall's mask faded out: {maskNote}");
+                foreach (float x in new[] { 76f, 80f, 84f })
+                {
+                    Sanctum.StandAt(h, x, 18f);
+                    yield return new WaitForSecondsRealtime(1.2f);
+                    yield return Shot($"roof-spring-walk-{x:0}");
+                }
             }
 
             // 0.13.2 玩家报“从四门进五门的那里没有转换场景的判定”：竖井顶上的 top1 开着以后，
@@ -1430,8 +1472,42 @@ internal static class Hk1Tour
 
             // 8. 战斗中死亡，照前作：雕像的战斗里死了回到雕像前，万神殿里死了回到门前。
             //    游戏按存档里的复活点（本作的长椅）预加载、发复活转场，我们改道去雕像、门前的复活点（Codex 审查：不能卡在加载里）。
-            // salt：用 1.1 的盐伤打死（TakeSaltDamage 只扣血、不先出水，离场时还在游泳，走 SwimLeavePatch 那条路；Codex 审查）。
-            IEnumerator DieAndCheck(string label, string wantScene, string wantMarker, bool salt = false)
+            // how（0.21.2 后玩家反馈“打完手办屋死了会黑屏”，没有原话，照玩家可能的几种死法）：
+            //   hit = 一下打死（99 点）；salt = 1.1 的盐伤（TakeSaltDamage 只扣血、不先出水，离场时还在游泳，走 SwimLeavePatch 那条路；Codex 审查）；
+            //   hazard = 剩 1 血踩刺（扣到 0 走 Die，不走危险复活）；boss = 剩 1 血站着等 Boss 自己打死（40 秒没打着再补一下）；
+            //   afterwin = 打赢、一判胜马上死（同归于尽）；outro = 打赢、前作的“出去”开始放了再死。
+            // pauseOnArrival：复活后一能暂停就按暂停，1.5 秒后再按一次（照玩家死后按 Esc）。
+            // 死后：回到雕像、门前，人能动；到场 1 秒、4 秒时屏幕没被盖着（淡入淡出、整屏黑白幕、圣所黑幕、暂停），截图的平均亮度不是黑的。
+            Deaths:
+            Log("战斗中死亡 / dying in fights");
+            // 截图的平均亮度低于这个就当整屏是黑的（0～255；看各张截图记下的亮度定）。
+            const float MinLuma = 5f;
+            string DeathView()
+            {
+                GameManager g = GameManager.instance;
+                HeroController hv = Hero();
+                PlayerData pv = PlayerData.instance;
+                string fader = "-";
+                bool covered = g != null && Hk1FadeSceneIn.Covered(g, out fader);
+                float alpha = -1f;
+                try { alpha = ScreenFaderUtils.GetColour().a; } catch { }
+                MeshRenderer? mr = hv != null ? hv.GetComponent<MeshRenderer>() : null;
+                return $"{Scene()} state={mc.State} 淡入淡出 / fader {(g != null && g.screenFader_fsm != null ? g.screenFader_fsm.ActiveStateName : "-")} 不透明度 / alpha {alpha:0.00} 盖着 / covered {covered}（{fader}）"
+                    + $" 圣所黑幕 / loom cover {(LoomUI.Instance != null ? LoomUI.Instance.CoverAlpha : -1f):0.00} 转场中 / transition {(g != null && g.IsInSceneTransition)}"
+                    + $" 复活中 / respawning {(g != null && g.RespawningHero)} 暂停 / paused {(g != null && g.isPaused)}"
+                    + $" input={(hv != null && hv.acceptingInput)} relinquished={(hv != null && hv.controlReqlinquished)} dead={(hv != null && hv.cState.dead)}"
+                    + $" inPosition={(hv != null && hv.isHeroInPosition)} 画出来 / rendered {(mr != null && mr.enabled)} disablePause={(pv != null && pv.disablePause)}";
+            }
+            bool ScreenClear()
+            {
+                GameManager g = GameManager.instance;
+                float alpha = 1f;
+                try { alpha = ScreenFaderUtils.GetColour().a; } catch { }
+                return g != null && !Hk1FadeSceneIn.Covered(g, out _) && alpha < 0.05f && !g.isPaused
+                    && (LoomUI.Instance == null || LoomUI.Instance.CoverAlpha < 0.02f)
+                    && Hero() != null && Hero().acceptingInput && !Hero().controlReqlinquished && !PlayerData.instance.disablePause;
+            }
+            IEnumerator DieAndCheck(string label, string wantScene, string wantMarker, string how = "hit", bool pauseOnArrival = false)
             {
                 yield return new WaitForSecondsRealtime(3f);
                 // 等的这几秒里回了标题、读了别的档、关了调试、没在打这场：不打（Codex 审查：巡视不能碰别的存档）。
@@ -1440,39 +1516,147 @@ internal static class Hk1Tour
                     Check(false, $"{label}：条件变了，不打死 / conditions changed, not killing: same={Same()} state={mc.State}");
                     yield break;
                 }
-                DebugTools.AllowHeroDamage = true;
                 HeroController h = Hero();
-                yield return Until(() => h.CanTakeDamage(), 8f);
-                if (!Same() || mc.State is not (LoomState.Fight or LoomState.Won))
+                PlayerData pdh = PlayerData.instance;
+                if (how is "afterwin" or "outro")
+                {
+                    float killUntil = Time.unscaledTime + 40f;
+                    while (Time.unscaledTime < killUntil && mc.State == LoomState.Fight && Same())
+                    {
+                        DebugTools.KillBoss(mc, false, out _);
+                        yield return new WaitForSecondsRealtime(0.25f);
+                    }
+                    if (mc.State != LoomState.Won || !Same())
+                    {
+                        Check(false, $"{label}：没打赢，不测 / not won, skipped: state={mc.State} result={mc.LastResult}");
+                        yield break;
+                    }
+                    if (how == "outro")
+                    {
+                        yield return Until(() => mc.WonLeaving || mc.State != LoomState.Won, 15f);
+                        if (!mc.WonLeaving)
+                        {
+                            Check(false, $"{label}：没等到前作的“出去” / the hk1 out transition never started: state={mc.State}");
+                            yield break;
+                        }
+                        yield return new WaitForSecondsRealtime(0.3f);
+                    }
+                }
+                DebugTools.AllowHeroDamage = true;
+                // 自检的调试无敌要等 DebugTools 下一次 Update 才关：只看 CanTakeDamage 时这一下会被无敌吃掉（实测血没少，后来是 Boss 打死的）。
+                bool Hurtable() => h.CanTakeDamage() && !(DebugTools.Instance != null && DebugTools.Instance.InvincibleActive);
+                yield return Until(() => Hurtable() || mc.State is not (LoomState.Fight or LoomState.Won), 8f);
+                if (!Same() || mc.State is not (LoomState.Fight or LoomState.Won) || !Hurtable())
                 {
                     DebugTools.AllowHeroDamage = false;
-                    Check(false, $"{label}：条件变了，不打死 / conditions changed, not killing: same={Same()} state={mc.State}");
+                    string why = $"same={Same()} state={mc.State} canTakeDamage={h.CanTakeDamage()} invincible={DebugTools.Instance?.InvincibleActive} wonLeaving={mc.WonLeaving}";
+                    if (how == "outro")
+                    {
+                        // 放“出去”的时候挨不了打：这种死法玩家碰不到，记下来不算失败。
+                        Log($"{label}：前作的“出去”放的时候打不死，跳过 / cannot be hurt during the hk1 out transition, skipped: {why}");
+                    }
+                    else
+                    {
+                        Check(false, $"{label}：条件变了或挨不了打，不打死 / conditions changed or cannot take damage: {why}");
+                    }
                     yield break;
                 }
                 var dummy = new GameObject("Godhome Tour Hit");
                 dummy.transform.position = h.transform.position + Vector3.right;
-                Log($"{label} 挨打前 / before the hit: canTakeDamage={h.CanTakeDamage()} health={PlayerData.instance.health} swimming={h.cState.swimming}");
+                Log($"{label} 挨打前 / before the hit（{how}）: canTakeDamage={h.CanTakeDamage()} health={pdh.health} swimming={h.cState.swimming} state={mc.State} wonLeaving={mc.WonLeaving} transition={GameManager.instance.IsInSceneTransition} 忆境 / memory scene {GameManager.instance.IsMemoryScene()}（{Scene()}）");
                 int clearedBefore = SwimLeavePatch.Cleared;
-                if (salt)
+                if (how == "boss")
                 {
-                    Try("盐伤打死大黄蜂 / kill the hero with salt", () => h.TakeSaltDamage());
+                    pdh.health = 1;
+                    yield return Until(() => h.cState.dead || !Same() || mc.State is not (LoomState.Fight or LoomState.Won), 40f);
+                    Log($"{label}：Boss 自己打死了 / killed by the boss itself: {h.cState.dead}（state={mc.State}）");
                 }
-                else
+                if (!h.cState.dead && Same() && mc.State is LoomState.Fight or LoomState.Won)
                 {
-                    Try("打死大黄蜂 / kill the hero", () => h.TakeDamage(dummy, CollisionSide.other, 99, HazardType.ENEMY));
+                    switch (how)
+                    {
+                        case "salt":
+                            Try("盐伤打死大黄蜂 / kill the hero with salt", () => h.TakeSaltDamage());
+                            break;
+                        case "hazard":
+                            pdh.health = 1;
+                            dummy.transform.position = h.transform.position + Vector3.down;
+                            Try("剩 1 血踩刺 / spikes at 1 hp", () => h.TakeDamage(dummy, CollisionSide.bottom, 1, HazardType.SPIKES));
+                            break;
+                        default:
+                            // 装着磁石骰子时游戏会随机挡掉一次敌人的伤害（HeroController.TakeDamage 里的 LuckyDiceTool）：血没少就等无敌过了再补。
+                            for (int n = 1; n <= 8; n++)
+                            {
+                                Try("打死大黄蜂 / kill the hero", () => h.TakeDamage(dummy, CollisionSide.other, 99, HazardType.ENEMY));
+                                yield return new WaitForSecondsRealtime(0.1f);
+                                // 前作的“出去”那一段不补：等着等着就正常赢了回大厅，分不清是不是打死的（下面没打死就记跳过）。
+                                if (h.cState.dead || pdh.health <= 0 || !Same() || mc.State is not (LoomState.Fight or LoomState.Won)
+                                    || how == "outro" || !GlobalSettings.Gameplay.LuckyDiceTool.IsEquipped)
+                                {
+                                    break;
+                                }
+                                Log($"{label}：第 {n} 下没掉血（装着磁石骰子），再补 / hit {n} dealt nothing (lucky dice equipped), again: health={pdh.health}");
+                                yield return Until(() => Hurtable() || mc.State is not (LoomState.Fight or LoomState.Won), 4f);
+                                if (!Same() || mc.State is not (LoomState.Fight or LoomState.Won) || !Hurtable())
+                                {
+                                    break;
+                                }
+                            }
+                            break;
+                    }
                 }
                 Object.Destroy(dummy);
                 yield return new WaitForSecondsRealtime(0.5f);
-                Log($"{label} 挨打后 / after the hit: dead={h.cState.dead} health={PlayerData.instance.health} state={mc.State}");
+                Log($"{label} 挨打后 / after the hit: dead={h.cState.dead} health={pdh.health} state={mc.State}");
+                if (how == "outro" && !h.cState.dead && mc.State != LoomState.ToLobby)
+                {
+                    // 前作的“出去”放到一半以后人就挨不了打（实测有时打得死、有时血不少）：玩家碰不到，记下来不算失败。
+                    DebugTools.AllowHeroDamage = false;
+                    Log($"{label}：前作的“出去”放的时候没打死，跳过 / not killed during the hk1 out transition, skipped");
+                    yield return Until(() => HubReady(), 60f);
+                    yield break;
+                }
+                // 只认大黄蜂真的死了：正常赢了也会回大厅（ToLobby），不能算打死。
+                Check(h.cState.dead || (mc.State == LoomState.ToLobby && pdh.health <= 0), $"{label}：打死了 / the hero died: dead={h.cState.dead} health={pdh.health} state={mc.State}");
                 float t0 = Time.unscaledTime;
-                yield return Until(() => Scene() == wantScene && HubReady(), 90f);
+                float visibleAt = -1f;
+                bool paused = false;
+                float until = t0 + 90f;
+                while (Time.unscaledTime < until && Same())
+                {
+                    GameManager g = GameManager.instance;
+                    bool there = Scene() == wantScene && !g.IsInSceneTransition;
+                    if (there && visibleAt < 0f && ScreenClear())
+                    {
+                        visibleAt = Time.unscaledTime;
+                    }
+                    if (pauseOnArrival && !paused && there && !PlayerData.instance.disablePause && g.GameState == GameState.PLAYING && !g.isPaused)
+                    {
+                        paused = true;
+                        Log($"{label}：一能暂停就按暂停 / pausing as soon as allowed（死后 / after death {Time.unscaledTime - t0:0.0}s）：{DeathView()}");
+                        g.StartCoroutine(g.PauseGameToggle(false));
+                        yield return new WaitForSecondsRealtime(1.5f);
+                        Log($"{label}：暂停中 / while paused：{DeathView()}");
+                        if (g.isPaused)
+                        {
+                            g.StartCoroutine(g.PauseGameToggle(false));
+                        }
+                        yield return new WaitForSecondsRealtime(0.6f);
+                    }
+                    if (there && HubReady() && (!pauseOnArrival || paused))
+                    {
+                        break;
+                    }
+                    yield return null;
+                    until += Mathf.Max(0f, Time.unscaledDeltaTime - 1f);
+                }
                 DebugTools.AllowHeroDamage = false;
                 PlayerData pdd = PlayerData.instance;
                 GameObject? m2 = Scene() == wantScene ? SceneManager.GetActiveScene().GetRootGameObjects().FirstOrDefault(g => g.name == wantMarker) : null;
                 float dm = m2 != null ? Vector2.Distance(m2.transform.position, Hero().transform.position) : -1f;
                 Check(Scene() == wantScene && HubReady() && dm >= 0f && dm < 3f,
-                    $"{label}：死后回到 / woke at {wantMarker}: {Where()} state={mc.State} 离复活点 / from marker {dm:0.0}，用时 / took {Time.unscaledTime - t0:0.0}s，加载中 / loading={GameManager.instance.IsInSceneTransition}");
-                if (salt)
+                    $"{label}：死后回到 / woke at {wantMarker}: {Where()} 离复活点 / from marker {dm:0.0}，用时 / took {Time.unscaledTime - t0:0.0}s；{DeathView()}");
+                if (how == "salt")
                 {
                     // 只记下来：实测游戏自己的死亡流程（普通、盐死）在离场前就让人出水了（转场时 in water False），
                     // SwimLeavePatch 在这条路上用不着，是兜底。要检查的是上面的“死后能动”。
@@ -1480,8 +1664,20 @@ internal static class Hk1Tour
                 }
                 Check(!Hk1Lobby.IsHub(pdd.respawnScene) && string.IsNullOrEmpty(pdd.tempRespawnScene) && !Hk1Lobby.IsHub(pdd.nonLethalRespawnScene ?? ""),
                     $"{label}：死后的复活点 / respawn after dying: {pdd.respawnScene}@{pdd.respawnMarkerName} temp={pdd.tempRespawnScene ?? "-"}@{pdd.tempRespawnMarker ?? "-"} non-lethal={pdd.nonLethalRespawnScene ?? "-"}@{pdd.nonLethalRespawnMarker ?? "-"}");
+                // 屏幕：到场 1 秒、4 秒都没被盖着，截图不是黑的。
                 yield return new WaitForSecondsRealtime(1f);
-                Log($"死后的画面 / view after death ({label}): {ViewInfo.HudOpaque()}"); yield return Shot("after-death-" + label, ui: true);
+                string v1 = DeathView();
+                bool clear1 = ScreenClear();
+                yield return Shot("after-death-" + label, ui: true);
+                float luma1 = Shots.LastMeanLuma;
+                yield return new WaitForSecondsRealtime(3f);
+                string v2 = DeathView();
+                bool clear2 = ScreenClear();
+                yield return Shot("after-death-" + label + "-4s", ui: true);
+                float luma2 = Shots.LastMeanLuma;
+                Check(clear1 && clear2 && luma2 >= MinLuma,
+                    $"{label}：死后屏幕没被盖着、能动 / screen not left covered after death：亮起 / visible after {(visibleAt >= 0f ? (visibleAt - t0).ToString("0.0") + "s" : "从没 / never")}，"
+                    + $"平均亮度 / mean luma {luma1:0.0} → {luma2:0.0}（至少 / min {MinLuma:0}）；+1s {v1}；+4s {v2}；{Hk1Battle.Describe()}；{ViewInfo.HudOpaque(4)}");
             }
             BossDef? victim = BossCatalog.Find("moss_mother");
             string? victimStatue = victim != null ? Hk1Hall.StatueOf(victim) : null;
@@ -1536,7 +1732,73 @@ internal static class Hk1Tour
                     $"水里的雕像战（要在水里盐死一次）/ statue fight to die of salt in the water: {mc.CurrentBoss?.Id}（{Scene()}），游泳 / swimming {Hero().cState.swimming}");
                 if (mc.State == LoomState.Fight)
                 {
-                    yield return DieAndCheck("salt", Hk1Lobby.Workshop, Hk1Lobby.DeathReturnPrefix + swimStatue, salt: true);
+                    yield return DieAndCheck("salt", Hk1Lobby.Workshop, Hk1Lobby.DeathReturnPrefix + swimStatue, how: "salt");
+                }
+            }
+
+            // 11. 0.21.2 后玩家反馈“打完手办屋死了会黑屏”（没有原话）：照玩家可能的几种死法各死一次（见 DieAndCheck 的 how）。
+            IEnumerator StatueDeath(string label, string bossId, string how, int tier = 0, Binding bind = Binding.None, bool pause = false)
+            {
+                BossDef? boss = BossCatalog.Find(bossId);
+                string? statue = boss != null ? Hk1Hall.StatueOf(boss) : null;
+                yield return Until(() => HubReady() && !SaveGuard.SaveQueueBusy(), 30f);
+                if (!Same() || !HubReady() || boss == null || statue == null)
+                {
+                    Check(false, $"{label}：开不了 / cannot start: same={Same()} hub={HubReady()} boss={boss?.Id ?? bossId + "?"} statue={statue ?? "-"}；{DeathView()}");
+                    yield break;
+                }
+                mc.WorkshopBindings = bind;
+                try
+                {
+                    Try($"雕像开战 / StartFight({boss.Id}, tier {tier}, {bind})", () => mc.StartFight(boss, tier, statue));
+                    mc.MarkAssisted("hk1 tour / 前作巡视");
+                    yield return Until(() => mc.State == LoomState.Fight, 60f);
+                }
+                finally
+                {
+                    mc.WorkshopBindings = Binding.None;
+                }
+                Check(mc.State == LoomState.Fight && mc.CurrentBoss == boss && mc.CurrentTier == tier,
+                    $"{label}：雕像开战 / statue fight: {mc.CurrentBoss?.Id} tier {mc.CurrentTier} 束缚 / bindings {bind}（{Scene()}）");
+                if (mc.State == LoomState.Fight)
+                {
+                    yield return DieAndCheck(label, Hk1Lobby.Workshop, Hk1Lobby.DeathReturnPrefix + statue, how, pause);
+                }
+            }
+            yield return StatueDeath("boss-kills", "lace_1", "boss");
+            yield return StatueDeath("after-win", "moss_mother", "afterwin");
+            yield return StatueDeath("outro", "moss_mother", "outro");
+            yield return StatueDeath("hazard", "moss_mother", "hazard");
+            yield return StatueDeath("bound-severed", "moss_mother", "hit", tier: 2, bind: Binding.All);
+            yield return StatueDeath("pause", "moss_mother", "hit", pause: true);
+            yield return StatueDeath("dlc", "captain_blueblood", "hit");
+            // 忆境场景（地图区 MEMORY / CLOVER）里死：游戏换成忆境的死亡演出（HeroController.GetHeroDeathPrefab 的 heroDeathMemoryPrefab）。
+            foreach (string memoryBoss in new[] { "karmelita", "crust_king_khann", "nyleth", "clover_dancers", "palestag" })
+            {
+                yield return StatueDeath("memory-" + memoryBoss, memoryBoss, "hit");
+            }
+            // 万神殿第二场里死（第一场打赢、换场以后）：回到门前。
+            if (Same() && pDie != null)
+            {
+                yield return Until(() => HubReady() && !SaveGuard.SaveQueueBusy(), 30f);
+                Try("万神殿开战 / StartPantheon(p1)", () => mc.StartPantheon(pDie, Binding.None));
+                mc.MarkAssisted("hk1 tour / 前作巡视");
+                yield return Until(() => mc.State == LoomState.Fight, 60f);
+                float winUntil = Time.unscaledTime + 60f;
+                while (Time.unscaledTime < winUntil && Same() && mc.Run != null && mc.Run.Index == 0 && mc.State is LoomState.Fight or LoomState.Won or LoomState.ToFight)
+                {
+                    if (mc.State == LoomState.Fight)
+                    {
+                        DebugTools.KillBoss(mc, false, out _);
+                    }
+                    yield return new WaitForSecondsRealtime(0.5f);
+                }
+                yield return Until(() => mc.State == LoomState.Fight || mc.Run == null, 60f);
+                Check(mc.State == LoomState.Fight && mc.Run?.Def == pDie && mc.Run.Index == 1,
+                    $"万神殿第二场（要死一次）/ second pantheon fight to die in: {mc.CurrentBoss?.Id} index {mc.Run?.Index}（{Scene()}）");
+                if (mc.State == LoomState.Fight && mc.Run != null)
+                {
+                    yield return DieAndCheck("pantheon-2nd", Hk1Lobby.Atrium, Hk1Lobby.DeathReturnPrefix + ModeController.DoorSpot("p1"));
                 }
             }
             completed = true;

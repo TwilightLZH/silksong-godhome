@@ -84,6 +84,7 @@ BEPINEX_NAME='BepInExPack_Silksong'
 BEPINEX_VER='1.0.3'
 BEPINEX_SHA256='a343275c6953ff12233e059d6d406fbdb9faf795fa695f12d5e7ad5c70fb6da7'
 
+# UnitySceneRepacker：没装《空洞骑士》也必须有，缺了、装不上就停下，不装织忆圣所（PR #17）。
 DEP_NAMES=(
     'silksong_modding|DataManager|1.2.2|Silksong.DataManager.dll||d196a270b08a9ac2a63d9f07a8d48fcd72adc87a7d348833e234c31cc0eae47c'
     'silksong_modding|I18N|1.1.1|Silksong.I18N.dll||b189681dda159edd8d8cabd5a71bc39ef165efea6f120f8b150a7f5898ce9e20'
@@ -922,7 +923,7 @@ expand_package() {
     local name="$1" ver="$2" zip="$3"
     ensure_work_dir
     local dir
-    dir="$(mktemp -d "${WORK_DIR}/${name}.XXXXXX")"
+    dir="$(mktemp -d "${WORK_DIR}/${name}.XXXXXX")" || fail "建不了临时文件夹（磁盘满了？）。" "cannot create a temp folder"
     # 解压前先查符号链接与路径穿越（Zip-Slip）。
     local detail_listing entries entry
     detail_listing="$(unzip -Z -l "$zip")" \
@@ -1101,7 +1102,7 @@ plugin_ok() {
     local game="$1" spec="$2"
     local ns name ver dll companions sha256
     IFS='|' read -r ns name ver dll companions sha256 <<< "$spec"
-    local f v
+    local f v need_files
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         # plugins/Godhome 要整个换掉时（不是直接解压在游戏里），里面的不算（Codex 审查）。
@@ -1109,9 +1110,14 @@ plugin_ok() {
             case "$f" in "$game/BepInEx/plugins/Godhome/"*) continue ;; esac
         fi
         v="$(get_installed_version "$f" "$name")"
-        if [ -n "$v" ] && ver_ge "$v" "$ver" && plugin_files_ok "$(dirname "$f")" "$companions"; then
-            printf '%s|%s' "${f#"$game"/}" "$v"
-            return 0
+        if [ -n "$v" ] && ver_ge "$v" "$ver"; then
+            # 配套文件只核对同版本的：更新的版本文件组成可能不一样，不能因此换回旧版。
+            need_files="$companions"
+            ver_ge "$ver" "$v" || need_files=''
+            if plugin_files_ok "$(dirname "$f")" "$need_files"; then
+                printf '%s|%s' "${f#"$game"/}" "$v"
+                return 0
+            fi
         fi
     done <<< "$(find_installed "$game/BepInEx/plugins" "$dll")"
     return 1
@@ -1133,7 +1139,7 @@ install_plugin() {
         return 0
     fi
     local dir
-    dir="$(expand_package "$name" "$ver" "$zip")"
+    dir="$(expand_package "$name" "$ver" "$zip")" || exit 1
     local new="$backup/new-${ns}-${name}" old="$backup/old-${ns}-${name}"
     mkdir -p "$new" || fail "建不了暂存文件夹 ${new}（权限？磁盘满了？）。${name} 没有改。" "cannot create the staging folder"
 

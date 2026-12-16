@@ -811,6 +811,9 @@ internal sealed partial class DebugTools : MonoBehaviour
         /// <summary>入场点专项（DebugTools.Entry.cs：落点、危险复活、死亡重试）。没测是 null。</summary>
         public bool? EntryCheck;
 
+        /// <summary>单挑黑寡妇收尾照旧回满丝（只有万神殿里停用那 100 丝，PR #17）。别的 Boss、没测到是 null。</summary>
+        public bool? SilkRefill;
+
         /// <summary>万神殿自检在这一场放弃（测放弃流程）：开战、找到、击杀、干净都没测，报告写 N/A；只看进场和回到大厅。</summary>
         public bool Abandon;
         public string Scene = "";
@@ -1163,6 +1166,17 @@ internal sealed partial class DebugTools : MonoBehaviour
         return paused > 0f ? paused : Mathf.Max(0f, Time.unscaledDeltaTime - 1f);
     }
 
+    /// <summary>黑寡妇收尾的丝：开打期间压在这么多，打完才看得出原版那 100 丝给没给（万神殿里停用，单挑照旧，PR #17）。</summary>
+    private const int WidowSilk = 2;
+
+    private void KeepWidowSilkLow(BossDef b)
+    {
+        if (b.Id == "widow" && !PromoRunning && HeroController.SilentInstance is HeroController hero && PlayerData.instance.silk > WidowSilk)
+        {
+            hero.TakeSilk(PlayerData.instance.silk - WidowSilk);
+        }
+    }
+
     /// <summary>
     /// 打一场（单个 Boss 自检和万神殿自检共用）：用普通大小的伤害打（每击最多四分之一血），让 Boss 走正常的换阶段和死亡流程；
     /// 条件反应每帧查，其余每 0.25 秒一轮。打到不在战斗状态、超时或调试被关掉为止。结果写进 row（Found、Note）。
@@ -1209,6 +1223,7 @@ internal sealed partial class DebugTools : MonoBehaviour
             {
                 reacts += RunReacts(b, scenes, reactAt, reactSeen);
             }
+            KeepWidowSilkLow(b);
             if (Time.unscaledTime < nextSlow)
             {
                 yield return null;
@@ -1500,7 +1515,23 @@ internal sealed partial class DebugTools : MonoBehaviour
                     // 从判胜那一刻就开始看（第三轮 #5：先等半秒截图，胜利转场可能已经走了，一次没看到就不能写“干净”）。
                     var cleanWatch = new CleanWatch(hadHms);
                     cleanWatch.Sample(mc, b);
-                    yield return WaitFor(() => { cleanWatch.Sample(mc, b); return false; }, 0.5f);
+                    int silkAtEnd = -1;
+                    yield return WaitFor(() =>
+                    {
+                        cleanWatch.Sample(mc, b);
+                        // 只在还没离开这一场时看：回大厅会按快照把丝恢复，那时是满的也说明不了什么。
+                        if (mc.State == LoomState.Won && mc.CurrentBoss == b)
+                        {
+                            silkAtEnd = PlayerData.instance.silk;
+                        }
+                        return false;
+                    }, 0.5f);
+                    if (b.Id == "widow")
+                    {
+                        int silkMax = PlayerData.instance.CurrentSilkMax;
+                        row.SilkRefill = silkAtEnd >= silkMax;
+                        row.Note += $"; {(row.SilkRefill == true ? "PASS" : "FAIL")} 收尾照旧回满丝 / silk refilled at the end: {WidowSilk}→{silkAtEnd}/{silkMax}";
+                    }
                     yield return Shots.Capture(shot + "-3-win.jpg", row.Shots);
                     float end = Time.unscaledTime + 5f;
                     while (mc.State == LoomState.Won && Time.unscaledTime < end)
@@ -1661,7 +1692,7 @@ internal sealed partial class DebugTools : MonoBehaviour
 
     private static bool Passed(Row r) => r.Abandon
         ? r.Entered && r.Return
-        : r.Entered && r.Start && r.Found && r.Kill && r.Clean != false && r.Return && r.Fall != false && r.EntryCheck != false;
+        : r.Entered && r.Start && r.Found && r.Kill && r.Clean != false && r.Return && r.Fall != false && r.EntryCheck != false && r.SilkRefill != false;
 
     /// <summary>
     /// “打完干净”：胜利后（这一场还在 Won）还有没有活着的本体（有就是可能提前判赢）。只看 Boss 的血量组件。
@@ -1932,7 +1963,8 @@ internal sealed partial class DebugTools : MonoBehaviour
             }
         }
         // 开着前作神居、前作和打包插件都在：大厅必须是前作神居（打包失败时会退回织忆圣所，其余检查照样能过，这里要报出来）。
-        if (abort == null && GodhomeConfig.Hk1Enabled.Value && Hk1Probe.Available)
+        // 0.22.0 起没装前作的人也有打包插件，所以还要看找不找得到前作。
+        if (abort == null && GodhomeConfig.Hk1Enabled.Value && Hk1Probe.Available && Hk1Probe.FindGame() != null)
         {
             Check("大厅是前作神居 / the lobby is the hk1 godhome", hk1, hk1 ? GameManager.instance.GetSceneNameString() : $"没用上 / not in use: {Hk1Assets.Failure}");
             if (hk1)
@@ -2131,6 +2163,8 @@ internal sealed partial class DebugTools : MonoBehaviour
         int blueSet = -1;
         int blueOk = 0, blueChecks = 0;
         int heroOk = 0, heroChecks = 0;
+        // 黑寡妇打完剩的丝（PR #17）：收尾不补丝，剩多少带多少进下一场。-1 = 没在等着看。
+        int widowLeft = -1;
         for (int i = 0; abort == null && i < p.Bosses.Count; i++)
         {
             BossDef b = p.Bosses[i];
@@ -2213,6 +2247,21 @@ internal sealed partial class DebugTools : MonoBehaviour
                 break;
             }
             PlayerData pd = PlayerData.instance;
+            if (widowLeft >= 0)
+            {
+                // 丝会自己慢慢回（丝心），从换场到落地容许多 3 格；原版补丝会是满的。
+                string silkNote = $"{b.Id}：打完 / after Widow {widowLeft}，进场 / on arrival {pd.silk}/{pd.CurrentSilkMax}";
+                if (rested)
+                {
+                    GodhomePlugin.Log.LogInfo($"[Godhome]   中间去了休息点，黑寡妇剩下的丝不看 / rested in between, Widow's silk not checked: {silkNote}");
+                }
+                else
+                {
+                    Check("黑寡妇剩下的丝带到下一场 / Widow's leftover silk carried over",
+                        pd.silk >= widowLeft && pd.silk <= widowLeft + 3 && pd.silk < pd.CurrentSilkMax, silkNote);
+                }
+                widowLeft = -1;
+            }
             Check($"织针等级与针伤 / needle level and damage ({b.Id})", pd.nailUpgrades == runNeedle && pd.nailDamage == RawNeedle(runNeedle),
                 $"level {pd.nailUpgrades}/{runNeedle}, damage {pd.nailDamage}/{RawNeedle(runNeedle)}");
             if (latePending)
@@ -2470,10 +2519,20 @@ internal sealed partial class DebugTools : MonoBehaviour
             yield return WaitFor(() =>
             {
                 cleanWatch.Sample(mc, b);
+                if (b.Id == "widow" && mc.State == LoomState.Won)
+                {
+                    widowLeft = PlayerData.instance.silk;
+                }
                 return mc.State != LoomState.Won;
             }, ModeController.WonTimeout + 5f);
             row.Clean = cleanWatch.Result;
             row.Note += cleanWatch.Note;
+            if (b.Id == "widow")
+            {
+                // 收尾没补丝和带到下一场分开查。没采到（胜利转场已经推进到下一场）记失败：这一项没测成，不能悄悄跳过。
+                Check("万神殿里黑寡妇收尾不补丝 / no silk refill after Widow in pantheons", widowLeft >= 0 && widowLeft <= WidowSilk + 3,
+                    $"{WidowSilk}→{(widowLeft >= 0 ? widowLeft.ToString() : "没采到 / not sampled")}/{PlayerData.instance.CurrentSilkMax}");
+            }
             if (lateArmed)
             {
                 // 记下了要带过去的数、旧场景还在：照玩家赶在换场前缚丝，回 1 格血、花 1 丝、现场打造一次。

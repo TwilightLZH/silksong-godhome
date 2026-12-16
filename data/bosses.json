@@ -747,7 +747,7 @@
         "scene": "Coral_11"
       },
       "arena": {
-        "$comment": "两只螺蝇共用 Driller A 的血量，Driller B 受到的伤害转给它。Boss AI 在 Idle Pause 读剩余血量，低于 180/400 时缩短招式间隔。神居按相同比例改为低于 270/600。",
+        "$comment": "两只螺蝇共用 Driller A 的血量，Driller B 受到的伤害转给它。Boss AI 在 Idle Pause 用 180 的血线算 P2 和 Idle Time，但原版没有地方读 Idle Time（停顿固定 0.75 秒），所以不用跟着血量改。",
         "health": {
           "Driller A": 600
         },
@@ -766,17 +766,6 @@
             "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene",
             "fsm": "Control",
             "state": "Kill Final Driller"
-          }
-        ],
-        "patch": [
-          {
-            "type": "hpCheck",
-            "path": "Black Thread States Thread Only Variant/Normal World/Boss Scene",
-            "fsm": "Boss AI",
-            "state": "Idle Pause",
-            "name": "HP remaining",
-            "threshold": 270,
-            "required": true
           }
         ]
       },

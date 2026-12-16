@@ -272,7 +272,7 @@ internal sealed class FsmRef
 /// "activate" / "deactivate"（开关 path 物体）、"actionLast" / "actionFirst"（把 state 里类型名是 name 的动作挪到最后 / 最前）、
 /// "actionDisable"（停用 state 里唯一一个类型名是 name 的动作，保留其他动作和跳转）、
 /// "holdInput"（state 里的开场状态期间锁住玩家输入，多个状态用 | 分隔，见 ArenaIntroInput）、
-/// "hpCheck"（改 state 里 CompareHP 或 GetHP + IntTestToBool 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
+/// "hpCheck"（改 state 里 CompareHP 的血线 threshold，配合 arena.health 用；写了 heal 就一起改同一状态里 AddHP 的回复量）。
 /// 字段的写法见 docs/arena.md。
 /// </summary>
 internal sealed class ArenaPatch
