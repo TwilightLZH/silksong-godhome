@@ -285,7 +285,11 @@ internal static class SaveGuard
     /// 到了大厅再用 RestoreAndClear 拷一次、丢掉快照。核对不一致或出错就抛异常。返回拍快照时的运行时复活点。
     /// </summary>
     /// <param name="leaving">离开战场的这一次（回程开始、万神殿下一场）：顺带清掉 Boss 演出关掉的暂停等。到达时那次传 false。</param>
-    internal static RespawnState? RestoreKeep(GameManager gm, string when, bool leaving = true)
+    /// <param name="beforeEvents">
+    /// 核对完、下面几步发装备事件之前调（万神殿下一场先放回实战血量）。装备事件会让 HUD 按当时的血量重排深海珍珠的护盾，
+    /// 这时 health 还是快照里的满血，面具束缚下护盾会先跑到藏起来的那格（例如离开苍白苜鹿的记忆区域）。
+    /// </param>
+    internal static RespawnState? RestoreKeep(GameManager gm, string when, bool leaving = true, Action<PlayerData>? beforeEvents = null)
     {
         RequireOwner(gm, "还原 / restore (" + when + ")");
         SaveGameData fresh = Fresh();
@@ -316,6 +320,7 @@ internal static class SaveGuard
         {
             gm.playerData.ResetCutsceneBools();
         }
+        beforeEvents?.Invoke(gm.playerData);
         // 记忆区域的工具弹药覆盖（PlayerData.toolAmountsOverride，NonSerialized）：进记忆区域时游戏抓一份，
         // 离开时（EnteredNewMapZone 里 HasStoredMemoryState 为真的分支）清掉。快照把 HasStoredMemoryState 拷回成 false，
         // 那个分支就不会走，覆盖会一直留着（读弹药读到覆盖值、改弹药只改覆盖）。快照里不在记忆状态，就照游戏的做法清掉（Codex 审查 0.8.0）。

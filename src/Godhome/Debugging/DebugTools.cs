@@ -1690,6 +1690,18 @@ internal sealed partial class DebugTools : MonoBehaviour
         }
     }
 
+    /// <summary>自检用：给身上的纹章装上深海珍珠（和物品栏一样发配装改变事件）。开殿前那次在自检结束时换回去，休息点那次回大厅时跟着快照还原。</summary>
+    private static void EquipPearlForTest()
+    {
+        ToolItem pearl = GlobalSettings.Gameplay.DeepPearlTool;
+        if (pearl != null && !Bindings.EquippedNatively(pearl))
+        {
+            ToolItemManager.AutoEquip(pearl);
+            ToolItemManager.SendEquippedChangedEvent(force: true);
+        }
+        GodhomePlugin.Log.LogInfo($"[Godhome] 自检装深海珍珠 / self-test equips Deep Pearl: {PlayerData.instance.CurrentCrestID}，{(PearlHud.Equipped ? "装上了 / on" : "没装上或被束缚 / not on")}");
+    }
+
     private static bool Passed(Row r) => r.Abandon
         ? r.Entered && r.Return
         : r.Entered && r.Start && r.Found && r.Kill && r.Clean != false && r.Return && r.Fall != false && r.EntryCheck != false && r.SilkRefill != false;
@@ -1989,6 +2001,16 @@ internal sealed partial class DebugTools : MonoBehaviour
         {
             PlayerData.instance.ShellShards = 17;
         }
+        // 面具束缚时带着深海珍珠打：看护盾会不会挂到藏起来的面具上（PR #18）。没有蓝槽的纹章装不上，就不查。
+        bool pearlTest = abort == null && (bindings & Binding.Mask) != 0;
+        RunGear? gearBeforePearl = null;
+        int pearlOk = 0, pearlChecks = 0;
+        string pearlBad = "";
+        if (pearlTest)
+        {
+            gearBeforePearl = RunGear.Copy(PlayerData.instance);
+            EquipPearlForTest();
+        }
 
         // 1. 前厅：从圣所的丝门走过去，每扇门前截图。
         if (abort == null && hk1)
@@ -2214,6 +2236,10 @@ internal sealed partial class DebugTools : MonoBehaviour
                 }
                 // 像玩家在长椅上那样换个纹章（第一次休息点换一次），看之后每一场都还是它。
                 expectCrest ??= SwapCrestForTest();
+                if (pearlTest)
+                {
+                    EquipPearlForTest();
+                }
                 expectGear = RunGear.Copy(PlayerData.instance);
                 if (GameManager.instance.GetSceneNameString() == Hk1Lobby.Spa)
                 {
@@ -2370,11 +2396,13 @@ internal sealed partial class DebugTools : MonoBehaviour
                 if (!rested)
                 {
                     blueChecks++;
-                    if (pd.healthBlue == blueSet)
+                    // 进场后排队的蓝血还在一格一格入账：合起来看。
+                    int blueNow = pd.healthBlue + GameManager.instance.QueuedBlueHealth;
+                    if (blueNow == blueSet)
                     {
                         blueOk++;
                     }
-                    row.Note += (row.Note.Length > 0 ? "; " : "") + $"蓝血 / blue {pd.healthBlue}（上一场结束 / end of last {blueSet}）";
+                    row.Note += (row.Note.Length > 0 ? "; " : "") + $"蓝血 / blue {blueNow}（上一场结束 / end of last {blueSet}）";
                 }
                 blueSet = -1;
             }
@@ -2384,6 +2412,34 @@ internal sealed partial class DebugTools : MonoBehaviour
             // 这一场的场次号：挑战位要打完才知道开没开战，那时 Arena 可能已经换成下一场了（按场次号查，Codex 审查 0.9.0 #13）。
             int fightNo = mc.FightSerial;
             yield return Wait(1.2f);
+            if (i == 0 && pearlTest && pd.CurrentMaxHealth >= 3 && HeroController.SilentInstance is HeroController healHero)
+            {
+                // 原版 AddHealth 回满时写成没束缚的 maxHealth（10/5），护盾跟着挂到第 10 格（BindMaskHealPatch）。
+                healHero.TakeHealth(2);
+                yield return Wait(0.4f);
+                int hurt = pd.health;
+                healHero.AddHealth(2);
+                yield return Wait(0.6f);
+                Check("面具束缚下回满血停在上限 / healing to full stops at the bound maximum", hurt == pd.CurrentMaxHealth - 2 && pd.health == pd.CurrentMaxHealth,
+                    $"{hurt}→{pd.health}/{pd.CurrentMaxHealth}（没束缚 / unbound {pd.maxHealth}）");
+            }
+            if (pearlTest && PearlHud.Equipped && HeroController.SilentInstance is HeroController pearlHero && GameManager.instance.QueuedBlueHealth == 0)
+            {
+                switch (PearlHud.Placed(pd, pearlHero.IsDeepPearlActive()))
+                {
+                    case true:
+                        pearlChecks++;
+                        pearlOk++;
+                        break;
+                    case false:
+                        pearlChecks++;
+                        pearlBad += (pearlBad.Length > 0 ? "；" : "") + $"{b.Id}（血 / hp {pd.health}/{pd.CurrentMaxHealth}，蓝血 / blue {pd.healthBlue}）：{PearlHud.Describe()}";
+                        break;
+                    default:
+                        GodhomePlugin.Log.LogInfo($"[Godhome]   {b.Id}：HUD 收着或没找到面具，护盾位置没查 / HUD hidden or masks not found, shield not checked");
+                        break;
+                }
+            }
             yield return Shots.Capture(shot + "-1-arena.jpg", row.Shots);
             GodhomePlugin.Log.LogInfo($"[Godhome]   画面 / view {b.Id}: {ViewInfo.Darkness()}；{ViewInfo.Covering(8)}{ViewInfo.MaskOwners()}");
             if (!b.Arena.Challenge)
@@ -2480,10 +2536,14 @@ internal sealed partial class DebugTools : MonoBehaviour
             carried = PlayerData.instance.health;
             // 蓝血：赢了、还没离开这一场时给 2 格，看下一场还在不在（下一场前是休息点的不看：长椅照游戏的规矩清掉）。
             // 胜利转场已经把连战推到下一场的不给（那就是在下一场里给的，测不出东西）。
-            // 直接改数，不发 UPDATE BLUE HEALTH：丝之歌里那个事件是“清零”（HUD 的 Blue Health Control → GameManager.UpdateBlueHealth）。
+            // 走游戏自己的加蓝血（HUD 一格一格加），这样 HUD 上有真的蓝面具，护盾的位置才查得准（PR #18；以前直接写 healthBlue = 2）。
             if (!advanced && mc.State == LoomState.Won && i < p.Bosses.Count - 1)
             {
-                PlayerData.instance.healthBlue = 2;
+                GameManager blueGm = GameManager.instance;
+                for (int have = PlayerData.instance.healthBlue + blueGm.QueuedBlueHealth; have < 2; have++)
+                {
+                    blueGm.AddBlueHealthQueued();
+                }
                 blueSet = 2;
             }
             // 换场黑屏里缚丝（0.13.2）：记下以前先扣血、用掉一次工具，留出回血和打造的余地。
@@ -2587,6 +2647,12 @@ internal sealed partial class DebugTools : MonoBehaviour
         if (blueChecks > 0)
         {
             Check("蓝血带到下一场 / blue health carried", blueOk == blueChecks, $"{blueOk}/{blueChecks}");
+        }
+        if (pearlTest && (pearlChecks > 0 || (bindings & Binding.Charm) == 0))
+        {
+            // 第三种束缚也套着时珍珠不算装备，没东西可查。
+            Check("深海珍珠的护盾只在最后一格血上 / the Deep Pearl shield sits on the last mask only", pearlChecks > 0 && pearlOk == pearlChecks,
+                $"{pearlOk}/{pearlChecks}{(pearlBad.Length > 0 ? "，" + pearlBad : "")}");
         }
         if (heroChecks > 0)
         {
@@ -2713,6 +2779,11 @@ internal sealed partial class DebugTools : MonoBehaviour
         if (abort == null && mc.State == LoomState.Lobby && Allowed())
         {
             yield return WaitFor(() => !SaveGuard.SaveQueueBusy(), 15f);
+            // 开殿前为了查护盾装上的深海珍珠换回原来的，不留在存档里。中途中止的不管（配装是测试槽的，链条脚本会整个还原）。
+            if (gearBeforePearl != null && gearBeforePearl.PutBack(PlayerData.instance, "self-test end / 自检结束"))
+            {
+                RunGear.Refresh("self-test end / 自检结束");
+            }
             mc.SaveNow("self-test end / 自检结束");
             yield return WaitFor(() => mc.LastSaveResult != null, 60f);
             if (mc.LastSaveResult != true)

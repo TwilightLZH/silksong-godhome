@@ -39,7 +39,7 @@ Screenshots are from the Chinese version of the game. All but the last one show 
   - **Plain Weave**: the original difficulty.
   - **Double Weave**: you take double damage.
   - **Severed Thread**: one hit and you die.
-- **Five pantheons**: the Needle, the Performer, the Singer and the Watcher have 12 fights each, with a rest stop after the sixth. Clear all four to open the fifth, the Pantheon of Pharloom: 48 fights with a rest stop every six. A results screen at the end records your time, the bindings you used and whether you got through without being hit.
+- **Five pantheons**: the Needle, the Performer, the Singer and the Watcher have 12 fights each, with a rest stop after the sixth. Clear all four to open the fifth, the Pantheon of Pharloom: 48 fights with a rest stop every six. A results screen at the end shows the crest from your last fight, the bindings you used and your time, with a mark for a hitless run.
 - **Four bindings**, as in Hollow Knight's Godhome:
   - **Needle**: the needle's level is capped.
   - **Masks**: your masks are capped.

@@ -288,6 +288,7 @@ internal static class PantheonResultScreen
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int SystemParametersInfoW(uint action, uint param, out int value, uint flags);
 
+    /// <summary>Windows 设置里关掉了“动画效果”：不逐个点亮，直接显示结果，展示时间不变。</summary>
     private static bool ReduceMotion()
     {
         if (Application.platform != RuntimePlatform.WindowsPlayer)
@@ -335,7 +336,8 @@ internal static class PantheonResultScreen
             }
             if (t >= finish)
             {
-                if (!reduced && previous < finish)
+                // 关了系统动画的也放这一声，不然整个结算都没有声音。
+                if (previous < finish)
                 {
                     MenuClone.Sound(1);
                 }

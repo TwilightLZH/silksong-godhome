@@ -1314,7 +1314,7 @@
         "scene": "Shadow_18"
       },
       "arena": {
-        "$comment": "原版 Battle Scene 前 5 波是小怪（泥沼怪、蚊子，第 3、5 波还有摆锤陷阱），第 6 波才是格洛：神居版跳过前 5 波（skipWaves），开战直接打格洛。第 6 波仍会进入 Fake Battle End，停用小怪战胜利时的 FreezeMoment（EnemyBattleEndSlow）和 PlayAudioEvent（slow_motion_effect_tone_with_texture），保留 3.3 秒后响起的 Groal_leap_out_intro 和出场时序。第 1 波顺带打开的 CamLock BellSequence 和战斗自己的镜头锁（CamLocks/CameraLockArea Battle）位置、大小一样，不用补。",
+        "$comment": "原版 Battle Scene 前 5 波是小怪（泥沼怪、蚊子，第 3、5 波还有摆锤陷阱），第 6 波才是格洛：神居版跳过前 5 波（skipWaves），开战直接打格洛。第 6 波仍会进入 Fake Battle End，停用小怪战胜利时的 FreezeMoment（EnemyBattleEndSlow）和 PlayAudioEvent（slow_motion_effect_tone_with_texture），保留 3.3 秒后响起的 Groal_leap_out_intro 和 4 秒的等待（按游戏时间算，没了慢动作实际少等约 1 秒）。第 1 波顺带打开的 CamLock BellSequence 和战斗自己的镜头锁（CamLocks/CameraLockArea Battle）位置、大小一样，不用补。",
         "health": {
           "Swamp Shaman": 800
         },

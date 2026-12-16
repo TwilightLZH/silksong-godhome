@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.23.0 (2026-12-17)
+
+A new pantheon results screen, a fix for Deep Pearl with the Mask binding, and no more slow motion before Groal the Great appears. Based on a community contribution (PR #18 by TwilightLZH). Saves need no changes; pantheon records carry over.
+
+- **New results screen.** It shows the crest you wore in the last fight, with the four bindings arranged above it like on the door. Only the bindings from this run light up. A hitless run gets a golden glow and its own mark. The screen stays for four seconds before a key press closes it. Bindings you earned earlier still show on the door itself.
+- **Deep Pearl with the Mask binding.** The shield could appear on a mask hidden by the binding, so you saw an extra empty shield or none at all. This happened between fights, after benches and after healing to full. It now always sits on your last mask.
+- **Groal the Great.** The slow motion and sound that end the skipped enemy waves no longer play before Groal appears, so the fight starts about a second sooner.
+
+万神殿换了新的结算画面，修好面具束缚下的深海珍珠，伟大的格洛出场前不再有慢动作。基于社区贡献（PR #18，TwilightLZH）。存档不用动，万神殿纪录照常保留。
+
+- **新的结算画面。** 中间是最后一战装着的纹章，四种束缚照门顶的样子排在上方，只亮这一次带上的。无伤通关有金色光晕，另外标出“无伤”。画面停留 4 秒后才能按键关掉。以前拿到过的束缚，照旧在门顶上看。
+- **面具束缚下的深海珍珠。** 护盾会跑到被束缚藏起来的面具上，看起来多出一个空护盾，或者护盾不见了。换场、坐长椅和回满血后都可能出现。现在护盾总在最后一格血上。
+- **伟大的格洛。** 前面的小怪已经跳过，但小怪战结束的慢动作和音效还会在格洛出场前放一遍。现在去掉了，开场少等大约 1 秒。
+
 ## 0.22.0 (2026-12-16)
 
 Pantheons II–V have a new order, ten fights have more health, and the shortcut to the rooftop hot spring opens. Based on a community contribution (PR #17 by TwilightLZH). Saves need no changes; pantheon records carry over.

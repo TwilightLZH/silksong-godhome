@@ -321,6 +321,25 @@ internal static class BindMaskValuePatch
 }
 
 /// <summary>
+/// 面具束缚下回满血，血量停在束缚的上限（0.23.0）。原版 PlayerData.AddHealth 回到上限时写的是没束缚的 maxHealth
+/// （前作留下的写法，受伤时 TakeHealth 再压回来），10 格血的档在 5 格束缚下就成了 10/5。血条看不出来，
+/// 但深海珍珠的护盾按这个数找最后一格，会挂到藏起来的第 10 格上。开战、长椅（PlayerData.MaxHealth）和温泉回血
+/// 本来就停在束缚的上限，这里和它们一致。排在 CarryLateHealPatch 前面，那边按压过的数记回血。
+/// </summary>
+[HarmonyPatch(typeof(PlayerData), nameof(PlayerData.AddHealth), new[] { typeof(int) })]
+internal static class BindMaskHealPatch
+{
+    [HarmonyPriority(Priority.First)]
+    private static void Postfix(PlayerData __instance)
+    {
+        if (Bindings.HasFor(__instance, Binding.Mask))
+        {
+            __instance.health = Math.Min(__instance.health, __instance.CurrentMaxHealth);
+        }
+    }
+}
+
+/// <summary>
 /// 物品栏照真实配装判断“装没装”（两种第三束缚都要）：InventoryItemToolManager.IsToolEquipped 只在物品栏里用
 /// （按工具：装了就卸、没装就拿起来找槽；先选空槽再挑工具：只给挑没装的；列表的“已装备”标记），
 /// 它读 ToolItemManager.IsToolEquipped(Hud)，被下面工具束缚、CrestBinding 纹章束缚的补丁改成“没装”以后，

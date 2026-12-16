@@ -1543,7 +1543,12 @@ internal sealed class ModeController : MonoBehaviour
             supply = new RunToolSupply(pd);
             // 直连下一场（!rest）或进入前作温泉时都要在进场后重申剩余工具弹药，防止记忆区 EnteredNewMapZone 覆盖掉剩余次数。
             run.CarrySupply = (!rest || Hk1Spa.Usable) ? supply : null;
-            SaveGuard.RestoreKeep(GameManager.instance, "pantheon next / 万神殿下一场");
+            SaveGuard.RestoreKeep(GameManager.instance, "pantheon next / 万神殿下一场", beforeEvents: live =>
+            {
+                // 装备事件会同步检查深海珍珠的位置。先放回实战血量，避免把护盾挂到开门快照的第 10 格。
+                live.health = Mathf.Clamp(hp, 1, Mathf.Max(1, live.CurrentMaxHealth));
+                live.healthBlue = Mathf.Max(0, blue);
+            });
             Bindings.ReapplyNeedleLevel(pd);
         }
         catch (Exception e)
@@ -1562,9 +1567,6 @@ internal sealed class ModeController : MonoBehaviour
         bool gearChanged = gear.PutBack(pd, "pantheon next / 万神殿下一场");
         if (gearChanged)
         {
-            // TOOL EQUIPS CHANGED 会同步检查深海珍珠的位置。先放回实战血量，避免把护盾挂到开门快照的第 10 格。
-            pd.health = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
-            pd.healthBlue = Mathf.Max(0, blue);
             RunGear.Refresh("pantheon next / 万神殿下一场");
         }
         supply.Restore(pd);
@@ -1668,7 +1670,7 @@ internal sealed class ModeController : MonoBehaviour
 
     internal void RequestPearlHudSync() => pearlHudPending = true;
 
-    /// <summary>进场或坐下清掉蓝血后，让每格的珍珠护盾按最终血量重选位置。正常战斗中的受击、充能动画交给原版。</summary>
+    /// <summary>进场或坐下清掉蓝血后，让放错格的珍珠护盾按最终血量重选位置（PearlHud.Sync）。正常战斗中的受击、充能动画交给原版。</summary>
     private void CheckPearlHud(GameManager gm)
     {
         if (!pearlHudPending || gm.IsInSceneTransition || gm.QueuedBlueHealth > 0)
@@ -1683,29 +1685,7 @@ internal sealed class ModeController : MonoBehaviour
         pearlHudPending = false;
         try
         {
-            Transform? health = gc.hudCanvasSlideOut.transform.Find("Health");
-            if (health == null || !GlobalSettings.Gameplay.DeepPearlTool.Status.IsEquipped)
-            {
-                return;
-            }
-            foreach (Transform mask in health)
-            {
-                Transform? pearl = mask.Find("Deep Pearl Effect");
-                if (pearl == null || !pearl.gameObject.activeInHierarchy)
-                {
-                    continue;
-                }
-                // 只通知这一格的护盾。该监听器会按原版规则唤醒 FSM 并转发 HERO HEALTH CHANGE。
-                // 不能广播 UPDATE BLUE HEALTH：那个事件会清掉玩家的蓝血。
-                foreach (EventRegister receiver in pearl.GetComponents<EventRegister>())
-                {
-                    if (receiver.SubscribedEvent == "BLUE HEALTH UPDATE")
-                    {
-                        receiver.ReceiveEvent();
-                        break;
-                    }
-                }
-            }
+            PearlHud.Sync(PlayerData.instance);
         }
         catch (Exception e)
         {
