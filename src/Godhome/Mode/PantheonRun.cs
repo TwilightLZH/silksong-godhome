@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace Godhome;
 
@@ -77,9 +78,8 @@ internal sealed class PantheonResult
     /// <summary>这一次的第三种束缚是工具还是纹章（套上时定的；结算时束缚已解开，不能再看 Bindings.ThirdMode）。</summary>
     internal ThirdBindingMode ThirdMode;
 
-    /// <summary>这次之前这扇门已经有的完成情况（结算里已经有的图标直接亮，新的逐个闪出来，照前作）。</summary>
-    internal bool WasCompleted;
-    internal bool WasAllBindings;
-    internal bool WasNoHits;
-    internal Binding WasBound;
+    /// <summary>最后一战开场时装备的纹章，回大厅恢复配装后仍用这枚。</summary>
+    internal string? CrestId;
+
+    internal int BindingCount => PantheonMenu.Order.Count(b => (Bindings & b) != 0);
 }

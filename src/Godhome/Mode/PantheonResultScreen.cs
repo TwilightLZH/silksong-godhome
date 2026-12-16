@@ -1,39 +1,39 @@
 using System;
 using System.Collections;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Godhome;
 
-/// <summary>
-/// [Godhome] 万神殿完成后的结算（照前作 BossDoorChallengeCompleteUI.Sequence）：
-/// 中间一枚纹章（前作的“核心”，这里用丝之歌猎者纹章 Crest__0014_hunter_lvl4），四角四个束缚标记，底下用时 mm:ss。
-/// 以前就有的标记一开始就亮着；这次新得的逐个闪出来（每个隔 0.5 秒），四个都用上时一起变金、镜头中震；
-/// 然后纹章闪出（四种束缚全用 → 金色；没受伤 → 身后一圈光），用时淡入，最后等任意键，淡出。
-/// 界面是游戏“模式选择”界面的复制品（MenuClone），只留标题和花饰，不开界面输入（自己读按键）。
-/// </summary>
+/// <summary>单次通关的结算。中央显示最后一战的纹章，四种束缚按门顶的样式环绕上方。</summary>
 internal static class PantheonResultScreen
 {
-    private const string CrestAtlas = "crest";
-    private const string CoreSprite = "Crest__0014_hunter_lvl4";
-    private const string CoreGlowSprite = "Crest__0014_hunter_lvl4_equip_glow";
-    private const string FlashAtlas = "core_glows";
-    private const string FlashSprite = "white_light";
+    // 前作 GG_End_Sequence 的纹章出现后，计时延迟、淡入和停留各为 1、2、1 秒。
+    // 本作将亮锁动画放在这段时间内，锁的数量和减少动态效果设置都不缩短展示。
+    internal const float DisplaySeconds = 4f;
 
-    private static readonly Vector2[] CapPos = { new(-430f, 210f), new(430f, 210f), new(-430f, -110f), new(430f, -110f) };
+    private static readonly Vector2 Center = new(0f, 0f);
+
+    // 与门顶一致。织针、面具在内侧高处，第三锁和灵丝在外侧低处。
+    private static readonly Vector2[] SlotPositions =
+    {
+        new(-258f, 244f), new(258f, 244f), new(-444f, 112f), new(444f, 112f),
+    };
     private static readonly Color Gold = new(1f, 0.84f, 0.5f, 1f);
     private static readonly Color Silver = new(0.92f, 0.93f, 1f, 1f);
+    private static readonly Color Dim = new(0.60f, 0.62f, 0.69f, 0.7f);
 
     private static readonly MenuClone clone = new("Pantheon Result Screen");
-    private static readonly Image?[] caps = new Image?[4];
-    private static readonly Image?[] capFlash = new Image?[4];
+    private static readonly Slot[] slots = new Slot[PantheonMenu.Order.Length];
     private static Image? core;
     private static Image? coreGlow;
     private static Image? radiance;
-    private static Image? coreFlash;
+    private static Text? crestFallback;
+    private static Text? summary;
     private static Text? timer;
+    private static Text? hitless;
     private static Text? keyHint;
-    private static CanvasGroup? timerGroup;
     private static Coroutine? sequence;
     private static Action? onDone;
     private static bool legacyInputOk = true;
@@ -60,50 +60,66 @@ internal static class PantheonResultScreen
     internal static string TimerText => timer != null ? timer.text : "";
 
     /// <summary>巡视用：在等按键时当作按了一下。</summary>
-    internal static bool SkipForTest { get; set; }
+    internal static bool ContinueForTest { get; set; }
 
     /// <summary>打开结算，放完、按键关掉后调 done。打不开返回 false（调用方退回简易结算）。</summary>
-    internal static bool Show(MonoBehaviour runner, PantheonResult r, Action done)
+    internal static bool Show(MonoBehaviour runner, PantheonResult r, Action done, out string crestLabel)
     {
+        crestLabel = r.CrestId ?? "";
         if (clone.Busy || runner == null)
         {
             return false;
         }
-        if (!clone.Ensure(Build, out string note))
-        {
-            Note = note;
-            return false;
-        }
-        Note = note;
         try
         {
-            clone.Title!.text = r.Def.DisplayName;
-            bool wasAll = r.WasAllBindings;
-            for (int i = 0; i < 4; i++)
+            ToolCrest? crest = string.IsNullOrEmpty(r.CrestId) ? null : ToolItemManager.GetCrestByName(r.CrestId);
+            if (crest != null && crest.DisplayName.Exists)
             {
-                var (atlas, sprite) = PantheonMenu.IconsFor(r.ThirdMode)[i];
-                SetSprite(caps[i], atlas, sprite);
-                SetSprite(capFlash[i], FlashAtlas, FlashSprite);
-                bool already = (r.WasBound & PantheonMenu.Order[i]) != 0;
-                Show(caps[i], already);
-                if (caps[i] != null)
-                {
-                    caps[i]!.color = wasAll ? Gold : Silver;
-                }
-                Show(capFlash[i], false);
+                crestLabel = crest.DisplayName.ToString();
             }
-            SetSprite(core, CrestAtlas, CoreSprite);
-            SetSprite(coreGlow, CrestAtlas, CoreGlowSprite);
-            SetSprite(radiance, FlashAtlas, FlashSprite);
-            SetSprite(coreFlash, FlashAtlas, FlashSprite);
-            // 以前就完成过：纹章一开始就在（照前作，以前得过的全束缚、无伤也一开始就亮）。
-            StyleCore(r.WasCompleted, r.WasAllBindings, r.WasNoHits);
-            Show(coreFlash, false);
+            if (!clone.Ensure(Build, out string note))
+            {
+                Note = note;
+                return false;
+            }
+            Note = note;
+            clone.Title!.text = r.Def.DisplayName;
+            Sprite? emblem = crest != null ? crest.CrestSprite : null;
+            if (emblem == null && crest != null)
+            {
+                emblem = crest.CrestSilhouette;
+            }
+            bool all = r.Bindings == Binding.All;
+            Bind(core!, emblem, all ? Gold : Color.white);
+            Bind(coreGlow!, crest != null ? crest.CrestGlow : null, all ? Gold : WithAlpha(Silver, 0.65f));
+            CenterCrest(core!, Center);
+            CenterCrest(coreGlow!, Center);
+            Bind(radiance!, !r.Damaged && emblem != null ? SanctumArt.Get("core_glows", "white_light") : null, Color.clear);
+            crestFallback!.text = emblem == null ? crestLabel : "";
+            crestFallback.color = all ? Gold : Silver;
+
+            var icons = PantheonMenu.IconsFor(r.ThirdMode);
+            Sprite? silk = SanctumArt.Get(PantheonMenu.IconAtlas, PantheonMenu.SealSprite);
+            Sprite? glow = SanctumArt.Get(PantheonMenu.IconAtlas, PantheonMenu.GlowSprite);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Binding b = PantheonMenu.Order[i];
+                var (atlas, sprite) = icons[i];
+                // 纹章束缚用物品栏分类图标，避免在中央之外重复展示玩家的纹章。
+                Sprite? icon = b == Binding.Charm && r.ThirdMode == ThirdBindingMode.Crest
+                    ? SanctumArt.Get(PantheonMenu.IconAtlas, "Hornet_Inv_pane_icons_0001_crest")
+                    : SanctumArt.Get(atlas, sprite);
+                slots[i].Set(r, b, icon, silk, glow);
+            }
+            summary!.text = Summary(r);
+            summary.color = Color.clear;
             int s = Mathf.RoundToInt(r.Seconds);
             timer!.text = $"{s / 60:00}:{s % 60:00}";
-            timerGroup!.alpha = 0f;
+            timer.color = Color.clear;
+            hitless!.text = r.Damaged ? "" : L.Get("PAN_RESULT_HITLESS");
+            hitless.color = Color.clear;
             keyHint!.text = L.Get("PAN_RESULT_KEY");
-            keyHint.color = new Color(1f, 1f, 1f, 0f);
+            keyHint.color = Color.clear;
         }
         catch (Exception e)
         {
@@ -119,59 +135,119 @@ internal static class PantheonResultScreen
         }
         onDone = done;
         Waiting = false;
-        SkipForTest = false;
         sequence = runner.StartCoroutine(GuardedSequence(r, id));
         return true;
     }
 
-    private static void SetSprite(Image? img, string atlas, string name)
+    /// <summary>自检读取面板实际显示的图和丝封，防止数据正确但界面仍用固定图标。</summary>
+    internal static Sprite? ShownCrest => core != null && core.enabled ? core.sprite : null;
+
+    internal static bool ShownHitless => hitless != null && hitless.text.Length > 0 && hitless.color.a > 0.99f;
+
+    internal static Binding ShownBindings
     {
-        if (img != null)
+        get
         {
-            img.sprite = SanctumArt.Get(atlas, name);
+            Binding shown = Binding.None;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i]?.Sealed == true)
+                {
+                    shown |= PantheonMenu.Order[i];
+                }
+            }
+            return shown;
         }
     }
 
-    private static void Show(Image? img, bool on)
+    internal static string Summary(PantheonResult r)
     {
-        if (img != null)
+        string text = r.Bindings switch
         {
-            img.enabled = on && img.sprite != null;
+            Binding.None => L.Get("PAN_RESULT_NONE"),
+            Binding.All => L.Get("PAN_RESULT_ALL"),
+            _ => L.F("PAN_RESULT_COUNT", r.BindingCount, slots.Length),
+        };
+        return r.Assisted ? text + "   ·   " + L.Get("PAN_RESULT_ASSISTED") : text;
+    }
+
+    private static Color WithAlpha(Color c, float alpha) => new(c.r, c.g, c.b, alpha);
+
+    private static void Bind(Image image, Sprite? sprite, Color tint)
+    {
+        image.sprite = sprite;
+        image.enabled = sprite != null;
+        image.color = tint;
+    }
+
+    // 部分纹章（尤其猎手各阶段）下方有大块透明留白。跟 Image.useSpriteMesh 一样按网格坐标换算，
+    // 始终从槽位中心计算，避免连续通关或换纹章时积累上一次的偏移。
+    private static void CenterCrest(Image image, Vector2 center)
+    {
+        RectTransform rect = image.rectTransform;
+        rect.anchoredPosition = center;
+        Sprite? sprite = image.sprite;
+        if (sprite == null || sprite.vertices is not { Length: > 0 } vertices)
+        {
+            return;
+        }
+        Vector2 min = vertices[0], max = vertices[0];
+        foreach (Vector2 v in vertices)
+        {
+            min = Vector2.Min(min, v);
+            max = Vector2.Max(max, v);
+        }
+        Vector2 size = sprite.rect.size;
+        Vector2 bounds = sprite.bounds.size;
+        if (bounds.x > 0f && bounds.y > 0f && size.x > 0f && size.y > 0f)
+        {
+            float scale = Mathf.Min(rect.sizeDelta.x / size.x, rect.sizeDelta.y / size.y);
+            rect.anchoredPosition = center - (min + max) * 0.5f / bounds * size * scale;
         }
     }
 
-    /// <summary>纹章的样子：完成 → 银白；全束缚 → 金色；无伤 → 身后一圈光（前作的四种核心）。</summary>
-    private static void StyleCore(bool shown, bool allBindings, bool noHits)
+    /// <summary>只有本次套上的锁才亮起并织上丝封。</summary>
+    private sealed class Slot
     {
-        Show(core, shown);
-        Show(coreGlow, shown);
-        Show(radiance, shown && noHits);
-        if (core != null)
+        private readonly Image icon;
+        private readonly Image seal;
+        private readonly Image glow;
+
+        internal Slot(Transform root, int layer, int i)
         {
-            core.color = allBindings ? Gold : Silver;
+            Vector2 pos = SlotPositions[i];
+            string name = PantheonMenu.Order[i].ToString();
+            glow = MenuClone.AddImage(root, name + " Glow", pos, new Vector2(306f, 306f), layer);
+            icon = MenuClone.AddImage(root, name, pos, new Vector2(174f, 174f), layer);
+            seal = MenuClone.AddImage(root, name + " Seal", pos, new Vector2(204f, 220f), layer);
         }
-        if (coreGlow != null)
+
+        internal void Set(PantheonResult r, Binding b, Sprite? sprite, Sprite? silk, Sprite? light)
         {
-            coreGlow.color = allBindings ? new Color(1f, 0.8f, 0.4f, 0.9f) : new Color(0.85f, 0.9f, 1f, 0.6f);
+            bool on = (r.Bindings & b) != 0;
+            Bind(icon, sprite, Dim);
+            Bind(seal, on ? silk : null, Color.clear);
+            Bind(glow, on ? light : null, Color.clear);
         }
-        if (radiance != null)
+
+        internal bool Sealed => seal != null && seal.enabled && seal.color.a > 0.99f;
+
+        internal void Reveal(float progress)
         {
-            radiance.color = new Color(1f, 0.86f, 0.55f, 0.55f);
+            icon.color = Color.Lerp(Dim, Color.white, progress);
+            seal.color = WithAlpha(Gold, progress);
+            glow.color = WithAlpha(Gold, 0.8f * progress);
+        }
+
+        internal void Clear()
+        {
+            Unbind(icon);
+            Unbind(seal);
+            Unbind(glow);
         }
     }
 
     private static bool Alive(int id) => clone.Session == id && clone.Open;
-
-    /// <summary>等 seconds 秒（真实时间）。被撤掉就返回 false。</summary>
-    private static IEnumerator Wait(float seconds, int id)
-    {
-        float t = 0f;
-        while (t < seconds && Alive(id))
-        {
-            t += Time.unscaledDeltaTime;
-            yield return null;
-        }
-    }
 
     /// <summary>安全包裹结算协程：任何一步抛异常或意外终止时都确保关闭面板并触发回调，绝不让 disablePause / 控制占用永久死锁。</summary>
     private static IEnumerator GuardedSequence(PantheonResult r, int id)
@@ -208,79 +284,91 @@ internal static class PantheonResultScreen
         }
     }
 
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+
+    private static bool ReduceMotion()
+    {
+        if (Application.platform != RuntimePlatform.WindowsPlayer)
+        {
+            return false;
+        }
+        try
+        {
+            const uint SpiGetClientAreaAnimation = 0x1042;
+            return SystemParametersInfoW(SpiGetClientAreaAnimation, 0, out int enabled, 0) != 0 && enabled == 0;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static IEnumerator Sequence(PantheonResult r, int id)
     {
-        // 前作：appearAnimDelay（2 秒）里界面出现；这里界面淡入约 0.3 秒，再停一下。
-        yield return Wait(1.0f, id);
-        for (int i = 0; i < 4 && Alive(id); i++)
+        // 纹章随原生面板淡入。只让本局选中的锁逐个显色，空位不占时间，不移动图标或震动镜头。
+        const float lead = 0.35f, interval = 0.26f, fade = 0.22f;
+        bool reduced = ReduceMotion();
+        float finish = lead + r.BindingCount * interval;
+        float previous = -1f;
+        float elapsed = 0f;
+        for (; Alive(id); elapsed += Time.unscaledDeltaTime)
         {
-            if ((r.Bindings & PantheonMenu.Order[i]) == 0)
+            float t = reduced ? finish + fade : elapsed;
+            float start = lead;
+            for (int i = 0; i < slots.Length; i++)
             {
-                continue;
-            }
-            // 照前作 BindingIcon.DoAppearAnim：闪光，0.2 秒后图标出现；每个之间 0.5 秒。
-            clone.Host!.StartCoroutine(Flash(capFlash[i], 0.45f, id, 340f));
-            MenuClone.Sound(1);
-            yield return Wait(0.2f, id);
-            Show(caps[i], Alive(id));
-            yield return Wait(0.3f, id);
-        }
-        if (!Alive(id))
-        {
-            yield break;
-        }
-        bool allNow = r.Bindings == Binding.All;
-        if (allNow)
-        {
-            // 照前作 DoAllAppearAnim：四个一起再闪一次，变成“全解锁”的样子（这里是金色）。
-            for (int i = 0; i < 4; i++)
-            {
-                clone.Host!.StartCoroutine(Flash(capFlash[i], 0.45f, id, 380f));
-            }
-            MenuClone.Shake(true);
-            MenuClone.Sound(1);
-            yield return Wait(0.2f, id);
-            for (int i = 0; i < 4; i++)
-            {
-                if (caps[i] != null)
+                if ((r.Bindings & PantheonMenu.Order[i]) == 0)
                 {
-                    caps[i]!.color = Gold;
+                    continue;
+                }
+                if (t >= start)
+                {
+                    if (!reduced && previous < start)
+                    {
+                        MenuClone.Sound(0);
+                    }
+                    slots[i].Reveal(Fade((t - start) / fade));
+                }
+                start += interval;
+            }
+            if (t >= finish)
+            {
+                if (!reduced && previous < finish)
+                {
+                    MenuClone.Sound(1);
+                }
+                float alpha = t >= finish + fade ? 1f : Fade((t - finish) / fade);
+                summary!.color = WithAlpha(r.Bindings == Binding.None ? Silver : Gold, alpha);
+                timer!.color = WithAlpha(Color.white, alpha);
+                if (!r.Damaged)
+                {
+                    hitless!.color = WithAlpha(Gold, alpha);
+                    radiance!.color = WithAlpha(Gold, 0.78f * alpha);
+                }
+                if (alpha >= 1f)
+                {
+                    break;
                 }
             }
-        }
-        // completionCapAppearDelay 0.75 秒后纹章闪出。
-        yield return Wait(0.75f, id);
-        if (!Alive(id))
-        {
-            yield break;
-        }
-        clone.Host!.StartCoroutine(Flash(coreFlash, 0.6f, id, 820f));
-        MenuClone.Sound(1);
-        yield return Wait(0.2f, id);
-        StyleCore(true, allNow || r.WasAllBindings, !r.Damaged || r.WasNoHits);
-        // 用时：timerFadeDelay 1 秒后淡入（timerFadeTime 2 秒）。
-        yield return Wait(1f, id);
-        for (float t = 0f; t <= 1.5f && Alive(id); t += Time.unscaledDeltaTime)
-        {
-            timerGroup!.alpha = t / 1.5f;
+            previous = t;
             yield return null;
         }
-        if (timerGroup != null)
+
+        // 亮锁和停留都不读输入。提示出现后再等一帧，只接收之后新按下的键。
+        for (; Alive(id) && elapsed < DisplaySeconds; elapsed += Time.unscaledDeltaTime)
         {
-            timerGroup.alpha = 1f;
+            yield return null;
         }
-        // endAnimDelay 后等任意键。
-        yield return Wait(1f, id);
         if (!Alive(id))
         {
             yield break;
         }
+        keyHint!.color = WithAlpha(Silver, 0.62f);
         Waiting = true;
-        if (keyHint != null)
-        {
-            keyHint.color = new Color(1f, 1f, 1f, 0.45f);
-        }
-        while (Alive(id) && !AnyKey())
+        yield return null;
+        while (Alive(id) && !ContinuePressed())
         {
             yield return null;
         }
@@ -298,35 +386,18 @@ internal static class PantheonResultScreen
         }
     }
 
-    /// <summary>一团白光：放大、淡出（前作的 flashEffects）。</summary>
-    private static IEnumerator Flash(Image? img, float seconds, int id, float size)
+    private static float Fade(float progress)
     {
-        if (img == null || img.sprite == null)
-        {
-            yield break;
-        }
-        img.enabled = true;
-        RectTransform r = img.rectTransform;
-        for (float t = 0f; t < seconds && Alive(id) && img != null; t += Time.unscaledDeltaTime)
-        {
-            float k = t / seconds;
-            float s = size * Mathf.Lerp(0.5f, 1.4f, k);
-            r.sizeDelta = new Vector2(s, s);
-            img.color = new Color(1f, 0.95f, 0.85f, 0.95f * (1f - k));
-            yield return null;
-        }
-        if (img != null)
-        {
-            img.enabled = false;
-        }
+        float remaining = 1f - Mathf.Clamp01(progress);
+        return 1f - remaining * remaining;
     }
 
     /// <summary>任意键（照前作：手柄任意键或者键盘任意键；旧输入系统不可用时看游戏的确认、取消、跳、攻击）。</summary>
-    private static bool AnyKey()
+    internal static bool ContinuePressed()
     {
-        if (SkipForTest)
+        if (ContinueForTest)
         {
-            SkipForTest = false;
+            ContinueForTest = false;
             return true;
         }
         InputHandler? ih = InputHandler.Instance;
@@ -388,22 +459,23 @@ internal static class PantheonResultScreen
         sequence = null;
     }
 
+    private static void Unbind(Image? image)
+    {
+        if (image != null)
+        {
+            image.enabled = false;
+            image.sprite = null;
+        }
+    }
+
     private static void Unbind()
     {
-        foreach (Image? img in new[] { core, coreGlow, radiance, coreFlash, caps[0], caps[1], caps[2], caps[3], capFlash[0], capFlash[1], capFlash[2], capFlash[3] })
+        Unbind(core);
+        Unbind(coreGlow);
+        Unbind(radiance);
+        foreach (Slot? slot in slots)
         {
-            try
-            {
-                if (img != null)
-                {
-                    img.sprite = null;
-                    img.enabled = false;
-                }
-            }
-            catch
-            {
-                // 物体已经没了。
-            }
+            slot?.Clear();
         }
     }
 
@@ -418,14 +490,9 @@ internal static class PantheonResultScreen
         ForceClose(why);
         Unbind();
         clone.Destroy(why);
-        for (int i = 0; i < 4; i++)
-        {
-            caps[i] = null;
-            capFlash[i] = null;
-        }
-        core = coreGlow = radiance = coreFlash = null;
-        timer = keyHint = null;
-        timerGroup = null;
+        Array.Clear(slots, 0, slots.Length);
+        core = coreGlow = radiance = null;
+        crestFallback = summary = timer = hitless = keyHint = null;
     }
 
     private static bool Build(GameObject go, MenuScreen ms)
@@ -442,28 +509,18 @@ internal static class PantheonResultScreen
         }
         int layer = go.layer;
         Transform root = go.transform;
-        Vector2 c = new(0f, 40f);
-        radiance = MenuClone.AddImage(root, "Core Radiance", c, new Vector2(820f, 820f), layer);
-        coreGlow = MenuClone.AddImage(root, "Core Glow", c, new Vector2(400f, 550f), layer);
-        core = MenuClone.AddImage(root, "Core", c, new Vector2(320f, 440f), layer);
-        coreFlash = MenuClone.AddImage(root, "Core Flash", c, new Vector2(820f, 820f), layer);
-        for (int i = 0; i < 4; i++)
+        radiance = MenuClone.AddImage(root, "Core Radiance", Center, new Vector2(720f, 720f), layer);
+        coreGlow = MenuClone.AddImage(root, "Core Glow", Center, new Vector2(410f, 410f), layer);
+        core = MenuClone.AddImage(root, "Core", Center, new Vector2(320f, 320f), layer);
+        crestFallback = MenuClone.CloneText(descTpl, root, "Crest Fallback", Center, new Vector2(420f, 110f), 38, TextAnchor.MiddleCenter);
+        for (int i = 0; i < slots.Length; i++)
         {
-            capFlash[i] = MenuClone.AddImage(root, "Cap Flash " + i, CapPos[i], new Vector2(340f, 340f), layer);
-            caps[i] = MenuClone.AddImage(root, "Cap " + PantheonMenu.Order[i], CapPos[i], new Vector2(170f, 170f), layer);
+            slots[i] = new Slot(root, layer, i);
         }
-        var tg = new GameObject("Timer", typeof(RectTransform), typeof(CanvasGroup));
-        tg.layer = layer;
-        var tgr = (RectTransform)tg.transform;
-        tgr.SetParent(root, false);
-        tgr.anchorMin = tgr.anchorMax = new Vector2(0.5f, 0.5f);
-        tgr.anchoredPosition = Vector2.zero;
-        tgr.sizeDelta = new Vector2(1000f, 1000f);
-        timerGroup = tg.GetComponent<CanvasGroup>();
-        timerGroup.interactable = false;
-        timerGroup.blocksRaycasts = false;
-        timer = MenuClone.CloneText(title, tg.transform, "Timer Text", new Vector2(0f, -340f), new Vector2(900f, 120f), 72, TextAnchor.MiddleCenter);
-        keyHint = MenuClone.CloneText(descTpl, root, "Key Hint", new Vector2(0f, -520f), new Vector2(1400f, 70f), 32, TextAnchor.MiddleCenter);
+        summary = MenuClone.CloneText(descTpl, root, "Bindings", new Vector2(0f, -213f), new Vector2(1400f, 72f), 42, TextAnchor.MiddleCenter);
+        timer = MenuClone.CloneText(title, root, "Timer", new Vector2(0f, -308f), new Vector2(900f, 128f), 84, TextAnchor.MiddleCenter);
+        hitless = MenuClone.CloneText(title, root, "Hitless", new Vector2(0f, -415f), new Vector2(900f, 110f), 76, TextAnchor.MiddleCenter);
+        keyHint = MenuClone.CloneText(descTpl, root, "Key Hint", new Vector2(0f, -515f), new Vector2(1400f, 70f), 32, TextAnchor.MiddleCenter);
         content.gameObject.SetActive(false);
         if (controls != null)
         {

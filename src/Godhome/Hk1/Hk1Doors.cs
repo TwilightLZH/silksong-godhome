@@ -126,7 +126,7 @@ internal static class Hk1Doors
 
     internal static void OnArrive(string scene)
     {
-        // 束缚图标、锁门提示上的万神殿图标、打完回到门前的结算（中间的纹章 crest、闪光 core_glows）要借本作的图集
+        // 束缚图标、锁门提示上的万神殿图标、打完回到门前的结算（束缚图标、丝封、无伤光效）要借本作的图集
         // （离开大厅进战场时统一还，见 ModeController.ReleaseSanctum）。
         // 门本身照前作的样子，不挂本作的徽记（你要求：门上的图标用前作的；前作五扇门一样，只有门顶的完成标记、束缚标记）。
         ModeController? host = ModeController.Instance;

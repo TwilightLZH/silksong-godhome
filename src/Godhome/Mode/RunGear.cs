@@ -21,6 +21,8 @@ internal sealed class RunGear
     private ToolCrestsData? equips;
     private FloatingCrestSlotsData? extra;
 
+    internal string? CrestId => crest;
+
     /// <summary>记下身上的配装（拿的是对象本身：拷回快照时游戏数据里换成新对象，这几个旧对象不会被改）。</summary>
     internal static RunGear Take(PlayerData pd) => new()
     {

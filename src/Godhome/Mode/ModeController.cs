@@ -1235,9 +1235,9 @@ internal sealed class ModeController : MonoBehaviour
             // 别的交互（门前、雕像的挑战面板）开着时一直等，超时也不弹（Codex 审查 0.8.0）：
             // 结算会接管操控和暂停，和面板抢着还原就会把暂停一直关着。
             bool otherUi = LoomUI.Instance == null || LoomUI.Instance.ChallengeBusy || LoomUI.Instance.ResultBusy;
-            // 前作神居：结算中间的纹章、闪光借的图集（Hk1Doors.OnArrive 异步加载）到了再弹，最多等 5 秒；
-            // 结算面板只在打开时取一次图（Codex 审查）。
-            bool art = !Hk1Lobby.Active || waited >= 5f || (SanctumArt.Has("crest") && SanctumArt.Has("core_glows"));
+            // 前作神居异步加载图集。结算只在打开时取一次束缚图标、丝封和无伤光效，最多等 5 秒。
+            bool art = !Hk1Lobby.Active || waited >= 5f || (SanctumArt.Has("inventory") && SanctumArt.Has("ui")
+                && (r.Damaged || SanctumArt.Has("core_glows")));
             bool ready = !otherUi && art && Lobby.Ready && LoomUI.Instance!.CoverAlpha < 0.02f
                 && hero != null && hero.isHeroInPosition && hero.acceptingInput && !hero.controlReqlinquished
                 && !GameManager.instance.IsGamePaused();
@@ -1838,10 +1838,7 @@ internal sealed class ModeController : MonoBehaviour
             Seconds = run.Elapsed,
             Assisted = run.Assisted,
             ThirdMode = Bindings.ThirdMode,
-            WasCompleted = rec.Completed,
-            WasAllBindings = rec.AllBindings,
-            WasNoHits = rec.NoHits,
-            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Charm : 0) | (rec.BoundSilk ? Binding.Silk : 0),
+            CrestId = run.FightGear?.CrestId ?? PlayerData.instance?.CurrentCrestID,
         };
         if (!run.Assisted)
         {

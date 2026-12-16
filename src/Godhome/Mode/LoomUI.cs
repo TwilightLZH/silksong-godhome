@@ -732,18 +732,22 @@ internal sealed class LoomUI : MonoBehaviour
     private bool resultOpen;
     private bool resultNative;
     private PantheonResult? result;
+    private string resultCrest = "";
     private PlayerData? resultPd;
     private bool resultPausePrev;
     private HeroController? resultHero;
     private int resultControl;
     private bool resultWasRelinquished;
     private float resultSince;
+    private bool fallbackPrompt;
 
     /// <summary>结算开着（大厅的交互要等它）。</summary>
     internal bool ResultBusy => resultOpen;
 
     /// <summary>结算是游戏界面做的那个（不是退回的简易结算）。</summary>
     internal bool ResultNative => resultOpen && resultNative;
+
+    internal bool ResultWaiting => resultOpen && (resultNative ? PantheonResultScreen.Waiting : fallbackPrompt);
 
     /// <summary>回到门前以后弹出结算（照前作 BossDoorChallengeCompleteUI）。按任意键关掉。</summary>
     internal void ShowResult(PantheonResult r)
@@ -760,6 +764,8 @@ internal sealed class LoomUI : MonoBehaviour
         resultOpen = true;
         result = r;
         resultSince = Time.unscaledTime;
+        fallbackPrompt = false;
+        PantheonResultScreen.ContinueForTest = false;
         // 打开前操作已经在别人手里（例如游戏让大黄蜂坐在长椅上）：不再收一次、关结算时也不替别人交还（审查）。
         // RelinquishControl 每调一次都会把 ControlVersion 加一，原来拿着操作的那方再交还时版本对不上，就交还不了（Codex 复查）。
         resultWasRelinquished = hero.controlReqlinquished;
@@ -772,7 +778,7 @@ internal sealed class LoomUI : MonoBehaviour
         resultPd = PlayerData.instance;
         resultPausePrev = resultPd.disablePause;
         resultPd.disablePause = true;
-        resultNative = PantheonResultScreen.Show(this, r, () => FinishResult("closed / 关闭"));
+        resultNative = PantheonResultScreen.Show(this, r, () => FinishResult("closed / 关闭"), out resultCrest);
         if (!resultNative)
         {
             GodhomePlugin.Log.LogWarning("[Godhome] 游戏界面做的结算打不开，退回简易结算 / native result screen unavailable, using the fallback");
@@ -859,31 +865,14 @@ internal sealed class LoomUI : MonoBehaviour
             }
             return;
         }
-        // 简易结算：1.5 秒后任意键关。
-        if (Time.unscaledTime - resultSince < 1.5f)
+        // 和原生结算一样，提示出现的下一帧才接收新按键。
+        if (!fallbackPrompt)
         {
+            fallbackPrompt = Time.unscaledTime - resultSince >= PantheonResultScreen.DisplaySeconds;
             return;
         }
-        bool any = false;
-        HeroActions? ia = InputHandler.Instance != null ? InputHandler.Instance.inputActions : null;
-        if (ia != null)
+        if (PantheonResultScreen.ContinuePressed())
         {
-            any = ia.MenuSubmit.WasPressed || ia.MenuCancel.WasPressed || ia.Jump.WasPressed || ia.Attack.WasPressed;
-        }
-        if (!any && legacyInputOk)
-        {
-            try
-            {
-                any = Input.anyKeyDown;
-            }
-            catch (InvalidOperationException)
-            {
-                legacyInputOk = false;
-            }
-        }
-        if (any || PantheonResultScreen.SkipForTest)
-        {
-            PantheonResultScreen.SkipForTest = false;
             FinishResult("key / 按键", deferInput: true);
         }
     }
@@ -895,16 +884,26 @@ internal sealed class LoomUI : MonoBehaviour
         var panel = new Rect((w - pw) / 2f, (RefHeight - ph) / 2f, pw, ph);
         GUI.DrawTexture(panel, panelTex);
         GUI.Label(new Rect(panel.x, panel.y + 24, pw, 60), r.Def.DisplayName, titleStyle);
-        string marks = "";
-        foreach (Binding b in PantheonMenu.Order)
+        GUI.Label(new Rect(panel.x, panel.y + 90, pw, 50), $"<size=32>{resultCrest}</size>", titleStyle);
+        float cell = pw / PantheonMenu.Order.Length;
+        for (int i = 0; i < PantheonMenu.Order.Length; i++)
         {
-            bool on = (r.Bindings & b) != 0;
-            marks += (on ? "<color=#f0c75a>" : "<color=#555560>") + Bindings.Label(b, r.ThirdMode) + "</color>　";
+            Binding b = PantheonMenu.Order[i];
+            string tint = (r.Bindings & b) != 0 ? "#ffda82" : "#777785";
+            float x = panel.x + i * cell;
+            GUI.Label(new Rect(x, panel.y + 156, cell, 50), $"<size=34><color={tint}>{Bindings.Label(b, r.ThirdMode)}</color></size>", titleStyle);
         }
-        GUI.Label(new Rect(panel.x, panel.y + 150, pw, 60), "<size=34>" + marks + "</size>", titleStyle);
+        GUI.Label(new Rect(panel.x, panel.y + 216, pw, 46), $"<size=30>{PantheonResultScreen.Summary(r)}</size>", titleStyle);
         int s = Mathf.RoundToInt(r.Seconds);
-        GUI.Label(new Rect(panel.x, panel.y + 250, pw, 90), $"<size=64>{s / 60:00}:{s % 60:00}</size>", titleStyle);
-        GUI.Label(new Rect(panel.x, panel.y + ph - 90, pw, 50), $"<size=26><color=#aaaaaa>{L.Get("PAN_RESULT_KEY")}</color></size>", titleStyle);
+        GUI.Label(new Rect(panel.x, panel.y + 266, pw, 86), $"<size=64>{s / 60:00}:{s % 60:00}</size>", titleStyle);
+        if (!r.Damaged)
+        {
+            GUI.Label(new Rect(panel.x, panel.y + 352, pw, 70), $"<size=52><color=#ffda82>{L.Get("PAN_RESULT_HITLESS")}</color></size>", titleStyle);
+        }
+        if (fallbackPrompt)
+        {
+            GUI.Label(new Rect(panel.x, panel.y + ph - 80, pw, 50), $"<size=26><color=#aaaaaa>{L.Get("PAN_RESULT_KEY")}</color></size>", titleStyle);
+        }
     }
 
     // ───────────────────────────── 绘制 ─────────────────────────────
