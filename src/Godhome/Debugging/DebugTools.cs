@@ -2631,17 +2631,33 @@ internal sealed partial class DebugTools : MonoBehaviour
             {
                 Check("结算数据 / result data", mc.LastPantheonResult != null && mc.LastPantheonResult.Def == p && mc.LastPantheonResult.Bindings == bindings && mc.LastPantheonResult.Assisted,
                     mc.LastPantheonResult == null ? "null" : $"{L.Time(mc.LastPantheonResult.Seconds)}，{(mc.LastPantheonResult.Damaged ? "受过伤 / damaged" : "无伤 / no hits")}，assisted={mc.LastPantheonResult.Assisted}");
+                string expectedCrest = expectCrest ?? crestAtStart;
+                Check("结算记住最后一战的纹章 / final fight crest", mc.LastPantheonResult?.CrestId == expectedCrest,
+                    $"{mc.LastPantheonResult?.CrestId} (expected {expectedCrest})");
                 yield return WaitFor(() => LoomUI.Instance != null && LoomUI.Instance.ResultBusy, 30f);
                 bool shown = LoomUI.Instance != null && LoomUI.Instance.ResultBusy;
                 Check("结算弹出 / result shown", shown, LoomUI.Instance != null && LoomUI.Instance.ResultNative ? "原版界面 / native" : "简易 / fallback");
                 if (shown)
                 {
-                    yield return Wait(1.5f);
+                    yield return Wait(0.45f);
                     yield return Shots.Capture(Path.Combine(shotDir, "80-result-mid.jpg"), junk);
-                    yield return WaitFor(() => PantheonResultScreen.Waiting || !LoomUI.Instance!.ResultNative, 20f);
+                    yield return WaitFor(() => LoomUI.Instance!.ResultWaiting || !LoomUI.Instance.ResultBusy, 20f);
                     yield return Shots.Capture(Path.Combine(shotDir, "81-result.jpg"), junk);
-                    Check("结算放完 / result sequence finished", !LoomUI.Instance!.ResultNative || PantheonResultScreen.Waiting, $"计时 / timer {PantheonResultScreen.TimerText}");
-                    PantheonResultScreen.SkipForTest = true;
+                    Check("结算放完 / result sequence finished", LoomUI.Instance!.ResultWaiting, $"计时 / timer {PantheonResultScreen.TimerText}");
+                    if (LoomUI.Instance.ResultNative)
+                    {
+                        ToolCrest? expected = ToolItemManager.GetCrestByName(expectedCrest);
+                        Sprite? expectedIcon = expected != null ? expected.CrestSprite : null;
+                        if (expectedIcon == null && expected != null)
+                        {
+                            expectedIcon = expected.CrestSilhouette;
+                        }
+                        Check("结算纹章图标 / result crest sprite", expectedIcon != null && PantheonResultScreen.ShownCrest == expectedIcon, expectedCrest);
+                        Check("结算无伤标记 / hitless result", mc.LastPantheonResult != null && PantheonResultScreen.ShownHitless == !mc.LastPantheonResult.Damaged);
+                        Check("结算只亮本次束缚 / current run seals", PantheonResultScreen.ShownBindings == bindings,
+                            $"{PantheonResultScreen.ShownBindings} (expected {bindings})");
+                    }
+                    PantheonResultScreen.ContinueForTest = true;
                     yield return WaitFor(() => !LoomUI.Instance.ResultBusy, 10f);
                     Check("结算关掉 / result closed", !LoomUI.Instance.ResultBusy);
                 }

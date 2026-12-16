@@ -111,7 +111,7 @@
 | Boss | 原版 Boss 前 | 神居版 |
 |---|---|---|
 | 卢戈利 | 第 1 波两只小蟑螂厨子 | `skipWaves` 第 1 波 |
-| 格洛 | 前 5 波泥沼怪、蚊子、摆锤陷阱 | `skipWaves` 第 1–5 波 |
+| 格洛 | 前 5 波泥沼怪、蚊子、摆锤陷阱 | `skipWaves` 第 1–5 波，停用格洛 `Fake Battle End` 中的 `FreezeMoment` 和播放时缓音效的 `PlayAudioEvent`，保留跃出水面的音效和等待 |
 | 鸦虫教父 | 前 5 波鸦人陪审员 | `skipWaves` 第 1–5 波 |
 | 育母 | 前 3 波石板蝇 | `skipWaves` 第 1–3 波 |
 | 失缚怨魂 | `Boss Scene::Control` 先打尸壳（First Slasher → P2） | `goto`：`Encountered Start` / `Boss Title` 的 FINISHED → `P3 Pause` |

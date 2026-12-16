@@ -163,6 +163,8 @@ internal sealed class PantheonRestBench : MonoBehaviour
                 hero.MaxHealth();
             }
             RunToolSupply.RefillAtRest(pd);
+            // Rest Burst 已经清掉蓝血。坐稳后让护盾重查一次，以免停在原来最后一格蓝血的位置。
+            mode!.RequestPearlHudSync();
             StartCoroutine(RefillShardsAfterRest(pd));
             if (hero != null && hero.cState.isMaggoted)
             {

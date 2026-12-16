@@ -23,7 +23,7 @@ internal static class PantheonMenu
     /// <summary>
     /// 四个束缚的图标（图集, 精灵）：物品栏里的织针、完整的面具（ui 图集；inventory 里的 mask_1 只是一块碎片）、
     /// 第三种束缚、丝轴。_0007_nail_upgrade_icon 带左右箭头，第一次实机截图里像碎掉的图，换掉了。
-    /// 第三种按设置（Bindings.ThirdMode）：工具束缚是工具包，纹章束缚是猎者纹章。“crest” 图集照旧一直加载（结算界面的纹章也用它）。
+    /// 第三种按设置（Bindings.ThirdMode）：工具束缚是工具包，纹章束缚是猎者纹章。结算界面的第三锁使用物品栏的通用纹章图标。
     /// </summary>
     internal static (string Atlas, string Sprite)[] Icons => IconsFor(Bindings.ThirdMode);
 

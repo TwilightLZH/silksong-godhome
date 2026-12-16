@@ -566,6 +566,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         CheckFightHud();
         CheckSilkHud();
+        CheckPearlHud(gm);
 
         switch (State)
         {
@@ -1234,9 +1235,9 @@ internal sealed class ModeController : MonoBehaviour
             // 别的交互（门前、雕像的挑战面板）开着时一直等，超时也不弹（Codex 审查 0.8.0）：
             // 结算会接管操控和暂停，和面板抢着还原就会把暂停一直关着。
             bool otherUi = LoomUI.Instance == null || LoomUI.Instance.ChallengeBusy || LoomUI.Instance.ResultBusy;
-            // 前作神居：结算中间的纹章、闪光借的图集（Hk1Doors.OnArrive 异步加载）到了再弹，最多等 5 秒；
-            // 结算面板只在打开时取一次图（Codex 审查）。
-            bool art = !Hk1Lobby.Active || waited >= 5f || (SanctumArt.Has("crest") && SanctumArt.Has("core_glows"));
+            // 前作神居异步加载图集。结算只在打开时取一次束缚图标、丝封和无伤光效，最多等 5 秒。
+            bool art = !Hk1Lobby.Active || waited >= 5f || (SanctumArt.Has("inventory") && SanctumArt.Has("ui")
+                && (r.Damaged || SanctumArt.Has("core_glows")));
             bool ready = !otherUi && art && Lobby.Ready && LoomUI.Instance!.CoverAlpha < 0.02f
                 && hero != null && hero.isHeroInPosition && hero.acceptingInput && !hero.controlReqlinquished
                 && !GameManager.instance.IsGamePaused();
@@ -1558,17 +1559,19 @@ internal sealed class ModeController : MonoBehaviour
         // 从这一刻到进下一个战场，不把旧战场（或休息点）的场景状态写进拷回的数据（下一场可能还是同一个场景）。
         SaveGuard.SuppressLevelState = true;
         run.Index++;
-        // 配装先放回去并刷新装备事件：工具绑定、血、丝的上限都可能跟着纹章与装备变，然后再写回剩余弹药与裁剪血丝。
         bool gearChanged = gear.PutBack(pd, "pantheon next / 万神殿下一场");
         if (gearChanged)
         {
+            // TOOL EQUIPS CHANGED 会同步检查深海珍珠的位置。先放回实战血量，避免把护盾挂到开门快照的第 10 格。
+            pd.health = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
+            pd.healthBlue = Mathf.Max(0, blue);
             RunGear.Refresh("pantheon next / 万神殿下一场");
         }
         supply.Restore(pd);
+        // 配装刷新后仍按最终上限裁剪。排队的蓝血由原版逐格入账，长椅已清掉的蓝血不带回。
         pd.health = Mathf.Clamp(hp, 1, Mathf.Max(1, pd.CurrentMaxHealth));
-        pd.silk = Mathf.Clamp(silk, 0, Mathf.Max(0, pd.CurrentSilkMax));
-        // 蓝血一直带（Codex 审计 0.10.3 F04：以前拷回快照时变回开殿时的值，用掉的补回来、途中得到的丢掉）。去休息点时长椅照游戏的规矩清。
         pd.healthBlue = Mathf.Max(0, blue);
+        pd.silk = Mathf.Clamp(silk, 0, Mathf.Max(0, pd.CurrentSilkMax));
         // 仍在旧场景、仍是旧场次：下一场 BeginBoss 会换编号并登记新的角色所有权。
         // 不能挪到新场景 FinishedEnteringScene 后，那时新 Boss 的开场可能已经拿走控制。
         heroRecovery.LeaveFight(GameManager.instance, fightSerial, "pantheon next / 万神殿下一场");
@@ -1660,6 +1663,55 @@ internal sealed class ModeController : MonoBehaviour
     }
 
     private static readonly HarmonyLib.AccessTools.FieldRef<SilkSpool, Transform> SpoolCapR = HarmonyLib.AccessTools.FieldRefAccess<SilkSpool, Transform>("capR");
+
+    private bool pearlHudPending;
+
+    internal void RequestPearlHudSync() => pearlHudPending = true;
+
+    /// <summary>进场或坐下清掉蓝血后，让每格的珍珠护盾按最终血量重选位置。正常战斗中的受击、充能动画交给原版。</summary>
+    private void CheckPearlHud(GameManager gm)
+    {
+        if (!pearlHudPending || gm.IsInSceneTransition || gm.QueuedBlueHealth > 0)
+        {
+            return;
+        }
+        GameCameras gc = GameCameras.SilentInstance;
+        if (gc == null || gc.hudCanvasSlideOut == null || !gc.IsHudVisible)
+        {
+            return;
+        }
+        pearlHudPending = false;
+        try
+        {
+            Transform? health = gc.hudCanvasSlideOut.transform.Find("Health");
+            if (health == null || !GlobalSettings.Gameplay.DeepPearlTool.Status.IsEquipped)
+            {
+                return;
+            }
+            foreach (Transform mask in health)
+            {
+                Transform? pearl = mask.Find("Deep Pearl Effect");
+                if (pearl == null || !pearl.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+                // 只通知这一格的护盾。该监听器会按原版规则唤醒 FSM 并转发 HERO HEALTH CHANGE。
+                // 不能广播 UPDATE BLUE HEALTH：那个事件会清掉玩家的蓝血。
+                foreach (EventRegister receiver in pearl.GetComponents<EventRegister>())
+                {
+                    if (receiver.SubscribedEvent == "BLUE HEALTH UPDATE")
+                    {
+                        receiver.ReceiveEvent();
+                        break;
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 刷新深海珍珠显示失败 / Deep Pearl HUD refresh failed: {e.Message}");
+        }
+    }
 
     /// <summary>HUD 收着时等它出来再对齐丝轴：(哪一场, 原因)。场次变了就作废（新的一场到时自己会再对）。</summary>
     private (int Serial, string Why)? pendingSilkHud;
@@ -1786,10 +1838,7 @@ internal sealed class ModeController : MonoBehaviour
             Seconds = run.Elapsed,
             Assisted = run.Assisted,
             ThirdMode = Bindings.ThirdMode,
-            WasCompleted = rec.Completed,
-            WasAllBindings = rec.AllBindings,
-            WasNoHits = rec.NoHits,
-            WasBound = (rec.BoundNeedle ? Binding.Needle : 0) | (rec.BoundMask ? Binding.Mask : 0) | (rec.BoundTools ? Binding.Charm : 0) | (rec.BoundSilk ? Binding.Silk : 0),
+            CrestId = run.FightGear?.CrestId ?? PlayerData.instance?.CurrentCrestID,
         };
         if (!run.Assisted)
         {
@@ -2900,6 +2949,7 @@ internal sealed class ModeController : MonoBehaviour
             wonLeaving = false;
         }
         State = s;
+        pearlHudPending = s is LoomState.Fight or LoomState.Rest or LoomState.Lobby;
         stateSince = Time.unscaledTime;
         // 赢了离开战场（下一场、休息点、回大厅，包括改道游戏自己的转场）：Boss 倒下的演出收起的 HUD 叫回来。
         // 只在从 Won 走的时候：从大厅开战（面板、雕像的选难度界面自己会收、会放）、战斗中放弃、死亡都不在这里管（Codex 审查第七轮 #1、#4）。
