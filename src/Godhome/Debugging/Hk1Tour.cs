@@ -1045,6 +1045,7 @@ internal static class Hk1Tour
                 if (Scene() == Hk1Lobby.Roof)
                 {
                     yield return Shot("roof-arrive");
+                    yield return RoofSpringWall();
                     yield return SpringFloatCheck.Run("屋顶 / roof", "roof", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
                     BossSequenceDoor? fifth = Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(d => Hk1Doors.DefOf(d) != null);
                     Check(fifth != null && Hk1Doors.DefOf(fifth)!.Id == "p5", $"第五扇门 / fifth door: {fifth?.name ?? "-"}");
@@ -1060,6 +1061,46 @@ internal static class Hk1Tour
                         yield return ShaftRoundTrip();
                     }
                 }
+            }
+
+            // level473：左侧通道地面 y=18，墙在 x=74，Camera Locks 下另有一道实心碰撞延伸到 x=78。
+            bool RoofSpringClear() => !Physics2D.OverlapBoxAll(new Vector2(75f, 19.25f), new Vector2(6f, 2f), 0f,
+                1 << (int)PhysLayers.TERRAIN).Any(c => !c.isTrigger);
+
+            IEnumerator RoofSpringWall()
+            {
+                var wall = Object.FindFirstObjectByType<Hk1RoofSpringWall>();
+                PlayMakerFSM? control = wall?.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "breakable_wall_v2");
+                var hits = control?.FsmVariables.FindFsmInt("Hits");
+                var opened = control?.FsmVariables.FindFsmBool("Activated");
+                if (hits == null || opened == null)
+                {
+                    Check(false, "找不到屋顶温泉暗墙的受击计数或开启记录 / missing roof spring wall state");
+                    yield break;
+                }
+                if (opened.Value)
+                {
+                    Check(RoofSpringClear(), "屋顶温泉左侧已打通 / roof spring shortcut already open");
+                    yield break;
+                }
+                // 从竖井侧进入唤醒区域，实际挥针。每次重新站好，免得后退到够不着墙。
+                HeroController h = Hero();
+                for (int n = 1; n <= 4; n++)
+                {
+                    Sanctum.StandAt(h, 72.3f, 18f);
+                    h.FaceRight();
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    Try("敲温泉暗墙 / strike spring wall", () => HeroAttack.Invoke(h, new object[] { AttackDirection.normal }));
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    bool clear = RoofSpringClear();
+                    Check(hits.Value == 4 - n && clear == (n == 4) && opened.Value == clear,
+                        $"屋顶温泉暗墙第 {n} 针 / roof spring wall hit {n}: remaining={hits.Value}, open={opened.Value}, clear={clear}");
+                    if (clear)
+                    {
+                        break;
+                    }
+                }
+                yield return Shot("roof-spring-wall");
             }
 
             // 0.13.2 玩家报“从四门进五门的那里没有转换场景的判定”：竖井顶上的 top1 开着以后，
@@ -1100,6 +1141,7 @@ internal static class Hk1Tour
                 Check(onRoof && standing, $"从竖井上到屋顶、站在平台上 / up the shaft onto the roof ledge: {Where()}，着地 / on ground {(hr != null && hr.cState.onGround)}");
                 if (onRoof)
                 {
+                    Check(RoofSpringClear(), "重进屋顶后温泉左侧仍能通过 / roof spring shortcut stays open on return");
                     yield return Shot("roof-from-shaft");
                 }
             }

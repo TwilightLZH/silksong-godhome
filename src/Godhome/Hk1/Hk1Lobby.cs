@@ -321,6 +321,7 @@ internal static class Hk1Lobby
         if (scene.name == Roof)
         {
             Hk1RoofPlatform.Prepare(roots);
+            Hk1RoofSpringWall.Prepare(roots);
         }
         // 前作的“离开神居”（前厅左边的梦境出口）：织忆圣所没有出口。
         foreach (GameObject r in roots.Where(r => r.name == "Dream Exit Warp"))
