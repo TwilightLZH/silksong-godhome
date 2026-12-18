@@ -36,6 +36,7 @@
     "CH_KEYS":  "↑↓ 选择织法　Enter 开始　Esc 离开　（也可以用鼠标）",
     "CH_CANCEL":  "离开",
     "PAN_BEGIN":  "开始",
+    "HALL_SUMMARY":  "挑战记录",
     "HALL_BINDINGS":  "束缚",
     "HALL_BINDINGS_UNAVAILABLE":  "暂时无法打开束缚面板，请再试一次",
     "HALL_BINDINGS_DESC":  "选中的束缚只在这次到访期间的 Boss 挑战中生效",

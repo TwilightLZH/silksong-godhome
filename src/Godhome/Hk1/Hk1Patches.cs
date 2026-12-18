@@ -119,6 +119,7 @@ internal static class Hk1PauseAudioPatch
     {
         try
         {
+            Hk1Battle.MuteChime(value);
             Hk1Audio.OnPaused(__instance, value);
         }
         catch (Exception e)
@@ -431,9 +432,19 @@ internal static class StatueChallengeSetupPatch
                 {
                     continue;
                 }
-                foreach (Text t in tiers[i].button.GetComponentsInChildren<Text>(true))
+                MenuSelectable button = tiers[i].button;
+                Animator description = button.descriptionText;
+                if (description != null && description.transform != button.transform && description.transform.IsChildOf(button.transform))
                 {
-                    Hk1Text.Set(t, L.Get("TIER_" + i));
+                    button.descriptionText = null;
+                    description.gameObject.SetActive(false);
+                }
+                foreach (Text t in button.GetComponentsInChildren<Text>(true))
+                {
+                    if (t.name.IndexOf("Description", StringComparison.OrdinalIgnoreCase) >= 0)
+                        t.enabled = false;
+                    else
+                        Hk1Text.Set(t, L.Get("TIER_" + i));
                 }
             }
             Hk1Text.FixMissing(__instance);

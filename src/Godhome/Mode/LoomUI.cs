@@ -209,6 +209,8 @@ internal sealed class LoomUI : MonoBehaviour
     // 万神殿的门：同一套挑战面板流程（打开、淡出、交还、开始），面板换成万神殿的（PantheonMenu），选的是束缚。
     private PantheonDoor? challengeDoor;
     private Hk1BindingStand? bindingStand;
+    private SanctumBoard? board;
+    private bool BindingPanel => challengePantheon != null || bindingStand != null;
     private PantheonDef? challengePantheon;
     private Hk1WorkshopMenu? workshopMenu;
     private Binding bindSel;
@@ -250,7 +252,9 @@ internal sealed class LoomUI : MonoBehaviour
 
     internal void OpenWorkshopBindings(Hk1BindingStand stand, Binding selected) => OpenBindingMenu(null, stand, selected);
 
-    private void OpenBindingMenu(PantheonDoor? door, Hk1BindingStand? stand, Binding selected)
+    internal void OpenSummary(SanctumBoard source) => OpenBindingMenu(null, null, Binding.None, source);
+
+    private void OpenBindingMenu(PantheonDoor? door, Hk1BindingStand? stand, Binding selected, SanctumBoard? summary = null)
     {
         if (challengeOpen || challengeClosing)
         {
@@ -261,9 +265,9 @@ internal sealed class LoomUI : MonoBehaviour
         challengeBoss = null;
         challengeDoor = door;
         bindingStand = stand;
+        board = summary;
         challengePantheon = door != null ? door.Def : null;
         challengePd = PlayerData.instance;
-        SaveCursorState();
         challengeFrame = Time.frameCount;
         challengeHero = HeroController.instance;
         challengeControl = HeroController.ControlVersion;
@@ -273,22 +277,30 @@ internal sealed class LoomUI : MonoBehaviour
         challengePausePrev = challengePd.disablePause;
         challengePd.disablePause = true;
         SaveCursorState();
-        if (stand != null)
+        if (board != null)
+        {
+            nativeSession = board.Show(this, () => CloseChallenge(false));
+            nativeOpen = nativeSession > 0;
+            return;
+        }
+        if (stand != null && Hk1Lobby.Active)
         {
             nativeSession = 0;
             workshopMenu = new Hk1WorkshopMenu(selected, OnWorkshopBindingsChanged, OnWorkshopHidden);
             nativeOpen = true;
             return;
         }
-        GodhomeSaveData rec = GodhomePlugin.Instance.Records;
-        rec.Pantheons.TryGetValue(challengePantheon!.Id, out PantheonRecord? pr);
-        nativeSession = PantheonMenu.Show(this, challengePantheon, pr, b => ChooseBindings(b, true), () => CloseChallenge(false));
+        PantheonRecord? pr = null;
+        if (challengePantheon != null)
+            GodhomePlugin.Instance.Records.Pantheons.TryGetValue(challengePantheon.Id, out pr);
+        nativeSession = PantheonMenu.Show(this, challengePantheon, pr, b => ChooseBindings(b, true), () => CloseChallenge(false),
+            selected, stand != null ? OnWorkshopBindingsChanged : null);
         nativeOpen = nativeSession > 0;
         if (!nativeOpen)
         {
             GodhomePlugin.Log.LogWarning("[Godhome] 游戏界面做的万神殿面板打不开，退回简易面板 / native pantheon menu unavailable, using the fallback panel");
         }
-        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿门 / pantheon door {challengePantheon.Id}{(nativeOpen ? "（原版界面 / native menu）" : "")}");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 万神殿门 / pantheon door {challengePantheon?.Id ?? "workshop"}{(nativeOpen ? "（原版界面 / native menu）" : "")}");
     }
 
     private void OnWorkshopHidden()
@@ -301,8 +313,9 @@ internal sealed class LoomUI : MonoBehaviour
     private void OnWorkshopBindingsChanged(Binding selected)
     {
         if (challengeOpen && bindingStand != null && ModeController.Instance is { State: LoomState.Lobby } mc
-            && GameManager.instance.GetSceneNameString() == Hk1Lobby.Workshop)
+            && GameManager.instance.GetSceneNameString() == (Hk1Lobby.Active ? Hk1Lobby.Workshop : Lobby.SanctumScene))
         {
+            bindSel = selected;
             mc.WorkshopBindings = selected;
             bindingStand.Refresh(selected);
         }
@@ -315,9 +328,9 @@ internal sealed class LoomUI : MonoBehaviour
         CloseChallenge(start);
     }
 
-    private bool MenuOpenNow => challengePantheon != null ? PantheonMenu.Open && PantheonMenu.Session == nativeSession : ChallengeMenu.Open && ChallengeMenu.Session == nativeSession;
+    private bool MenuOpenNow => board != null ? board.Menu.Open : BindingPanel ? PantheonMenu.Open && PantheonMenu.Session == nativeSession : ChallengeMenu.Open && ChallengeMenu.Session == nativeSession;
 
-    private bool MenuHide(Action closed) => challengePantheon != null ? PantheonMenu.Hide(closed) : ChallengeMenu.Hide(closed);
+    private bool MenuHide(Action closed) => board != null ? board.Menu.Hide(closed) : BindingPanel ? PantheonMenu.Hide(closed) : ChallengeMenu.Hide(closed);
 
     internal void OpenChallenge(Statue s)
     {
@@ -373,6 +386,7 @@ internal sealed class LoomUI : MonoBehaviour
         pendingStart = false;
         ChallengeMenu.ForceClose(why);
         PantheonMenu.ForceClose(why);
+        board?.Menu.ForceClose(why);
         FinishChallenge();
     }
 
@@ -438,6 +452,7 @@ internal sealed class LoomUI : MonoBehaviour
         challengePd = null;
         RestoreCursorState();
         ReleaseControl(s, door, stand);
+        board = null;
         // 雕像（门）已经不在（大厅卸载了）、已经不在大厅就不开战。
         ModeController? mc = ModeController.Instance;
         if (start && pantheon != null && door != null && mc != null && mc.State == LoomState.Lobby)
@@ -461,6 +476,11 @@ internal sealed class LoomUI : MonoBehaviour
         PantheonDoorInteract? di = door != null ? door.Interact : null;
         HeroController? hero = challengeHero;
         challengeHero = null;
+        if (board != null)
+        {
+            board.Release();
+            return;
+        }
         if (it != null)
         {
             it.Release();
@@ -506,7 +526,7 @@ internal sealed class LoomUI : MonoBehaviour
             AbortChallenge("left the lobby state");
             return;
         }
-        if (challengeDoor == null && challengeStatue == null && bindingStand == null)
+        if (challengeDoor == null && challengeStatue == null && bindingStand == null && board == null)
         {
             AbortChallenge("interaction gone");
             return;
@@ -560,7 +580,9 @@ internal sealed class LoomUI : MonoBehaviour
         }
         if (nativeOpen)
         {
-            if (challengePantheon != null)
+            if (board != null)
+                board.Tick();
+            else if (BindingPanel)
             {
                 PantheonMenu.Tick();
             }
@@ -603,9 +625,15 @@ internal sealed class LoomUI : MonoBehaviour
                 legacyInputOk = false;
             }
         }
-        if (challengePantheon != null)
+        if (board != null)
         {
-            // 简易面板：五行（四个束缚、开始），上下选，确认套上 / 解开或开始。
+            if (cancel || ok)
+                CloseChallenge(false);
+            return;
+        }
+        if (BindingPanel)
+        {
+            int rows = bindingStand != null ? 4 : 5;
             if (cancel)
             {
                 CloseChallenge(false);
@@ -616,11 +644,11 @@ internal sealed class LoomUI : MonoBehaviour
             }
             else if (up)
             {
-                panRow = (panRow + 4) % 5;
+                panRow = (panRow + rows - 1) % rows;
             }
             else if (down)
             {
-                panRow = (panRow + 1) % 5;
+                panRow = (panRow + 1) % rows;
             }
             return;
         }
@@ -648,20 +676,22 @@ internal sealed class LoomUI : MonoBehaviour
         if (row < 4)
         {
             bindSel ^= PantheonMenu.Order[row];
+            if (bindingStand != null)
+                OnWorkshopBindingsChanged(bindSel);
             return;
         }
         CloseChallenge(true);
     }
 
-    private void DrawPantheon(float w, PantheonDoor d)
+    private void DrawPantheon(float w, PantheonDoor? d)
     {
         float pw = Mathf.Min(1100f, w - 80f);
         const float ph = 760f;
         var panel = new Rect((w - pw) / 2f, (RefHeight - ph) / 2f, pw, ph);
         GUI.DrawTexture(panel, panelTex);
-        GUI.Label(new Rect(panel.x, panel.y + 18, pw, 56), d.Def.DisplayName, titleStyle);
-        GUI.Label(new Rect(panel.x + 40, panel.y + 80, pw - 80, 90), $"<size=24>{d.Def.Description}</size>", rowStyle);
-        for (int r = 0; r < 5; r++)
+        GUI.Label(new Rect(panel.x, panel.y + 18, pw, 56), d?.Def.DisplayName ?? L.Get("HALL_BINDINGS"), titleStyle);
+        GUI.Label(new Rect(panel.x + 40, panel.y + 80, pw - 80, 90), $"<size=24>{d?.Def.Description ?? L.Get("HALL_BINDINGS_DESC")}</size>", rowStyle);
+        for (int r = 0; r < (d == null ? 4 : 5); r++)
         {
             var rect = new Rect(panel.x + 40, panel.y + 180 + r * 92, pw - 80, 80);
             string label;
@@ -699,7 +729,7 @@ internal sealed class LoomUI : MonoBehaviour
         for (int t = 0; t < 3; t++)
         {
             var r = new Rect(panel.x + 40, panel.y + 120 + t * 110, pw - 80, 96);
-            string label = $"<color={colors[t]}><size=34>{L.Get("TIER_" + t)}</size></color>　　{L.Get("TIER_DESC_" + t)}";
+            string label = $"<color={colors[t]}><size=34>{L.Get("TIER_" + t)}</size></color>";
             if (GUI.Button(r, label, t == tierSel ? rowSelStyle : rowStyle))
             {
                 tierSel = t;
@@ -958,7 +988,7 @@ internal sealed class LoomUI : MonoBehaviour
         {
             cover = 0f;
         }
-        bool fallbackPanel = (Challenge != null || DoorChallenge != null) && !nativeOpen;
+        bool fallbackPanel = challengeOpen && (Challenge != null || BindingPanel || board != null) && !nativeOpen;
         bool fallbackResult = resultOpen && !resultNative && result != null;
         bool showNotice = NoticeOn && !paused;
         if (!fallbackPanel && !fallbackResult && cover <= 0.001f && !showNotice)
@@ -982,7 +1012,12 @@ internal sealed class LoomUI : MonoBehaviour
             {
                 DrawChallenge(Screen.width / scale, Challenge);
             }
-            else if (DoorChallenge != null && !nativeOpen)
+            else if (board != null && fallbackPanel)
+            {
+                if (board.DrawFallback(Screen.width / scale, panelTex!, titleStyle!, rowStyle!, cancelStyle!))
+                    CloseChallenge(false);
+            }
+            else if (BindingPanel && fallbackPanel)
             {
                 DrawPantheon(Screen.width / scale, DoorChallenge);
             }

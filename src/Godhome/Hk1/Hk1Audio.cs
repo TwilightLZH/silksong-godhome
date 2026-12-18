@@ -257,6 +257,37 @@ internal static class Hk1Audio
 
     internal static AudioMixer? MusicOptions { get; private set; }
 
+    // 只从丝之歌的音源、快照和设置界面取引用。一代还有一套完全同名的混音器。
+    internal static AudioMixerGroup? TransitionOutput(bool acrossScenes)
+    {
+        GameManager gm = GameManager.UnsafeInstance;
+        if (gm == null)
+            return null;
+
+        AudioSource prefab = GlobalSettings.Audio.Default2DAudioSourcePrefab;
+        AudioMixerGroup? group = prefab != null ? prefab.outputAudioMixerGroup : null;
+        AudioMixer? actors = gm.actorSnapshotPaused != null ? gm.actorSnapshotPaused.audioMixer : null;
+        // 换场时 Actors 会被淡到 Off。跨场景的铃声从它的下一级进入，保留后面的音效、主音量。
+        if (acrossScenes && actors != null && group != null && group.audioMixer == actors)
+            group = actors.outputAudioMixerGroup;
+
+        MenuAudioSlider? slider = gm.ui != null ? gm.ui.soundSlider : null;
+        AudioMixer? sound = slider != null ? SliderMixer(slider) : null;
+        if (sound == null && Refresh(gm))
+            sound = SoundOptions;
+        if (sound == null)
+            return null;
+        AudioMixerGroup? cursor = group;
+        for (int i = 0; cursor != null && i < 32; i++)
+        {
+            if (cursor.audioMixer == sound)
+                return group;
+            cursor = cursor.audioMixer.outputAudioMixerGroup;
+        }
+        // 其他模组替换了默认音源，也不能绕过音效滑块直接输出。
+        return sound.FindMatchingGroups("Master").FirstOrDefault(g => g != null && g.name == "Master");
+    }
+
     /// <summary>认带滑块的混音器：读设置界面的滑块自己挂着的引用；读不到的按名字在丝之歌那一套里找。</summary>
     private static void FindSliders(GameManager gm)
     {

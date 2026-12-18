@@ -2,11 +2,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using BepInEx;
 using HutongGames.PlayMaker;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -15,12 +17,12 @@ namespace Godhome;
 
 /// <summary>
 /// [Godhome] 前作的连战转场特效和音效（gg_battle_transitions：前作 BossSceneController、雕像回程门生成的预制体）。
-/// 用前作神居时照前作放：
+/// 前作神居和织忆圣所共用同一预制体与事件：
 /// - 进战场、进温泉：场景加载时生成、马上盖住（GG TRANSITION OUT INSTANT），人放进来后揭开（GG TRANSITION IN，前作 BossSceneController.Start）；
 /// - 一场打完、切场景之前：GG TRANSITION OUT（万神殿中间）、GG TRANSITION FINAL（万神殿最后一场）、GG TRANSITION OUT STATUE（雕像单场），
 ///   等它发 GG TRANSITION END（最多几秒）再切（前作 BossSceneController.EndSceneDelayed）。
 /// 预制体从前作手办屋复仇蝇雕像回程门的 FSM 参数里取（Hk1Assets.TransitionsHolder：单独打包这个物体，不进手办屋也能用）。
-/// 取不到就不放，照旧是丝之歌的淡入淡出。特效只是盖在画面上的东西：放完、到时间都销毁（看门狗），不会一直盖着画面。
+/// 织忆圣所直接加载内嵌的同名预制体，不需要前作或重打包缓存。取不到就用丝之歌的淡入淡出。特效只是盖在画面上的东西：放完、到时间都销毁（看门狗），不会一直盖着画面。
 /// </summary>
 internal static class Hk1Battle
 {
@@ -57,6 +59,7 @@ internal static class Hk1Battle
 
     private static AsyncOperationHandle<GameObject>? handle;
     private static GameObject? template;
+    private static AssetBundle? bundledTransitions;
     private static bool loadStarted, searched, dumped;
     private static string failure = "";
 
@@ -69,33 +72,23 @@ internal static class Hk1Battle
 
     private static Runner? runner;
 
-    /// <summary>前作连战换场的铃声（转场特效 Out 状态里 PlayAudioEvent 放的那段音频的名字）。见 PlayRoomChime。</summary>
     private const string RoomChime = "gg_room_transition";
+    private const string FinalChime = "gg_room_transition_2_bit_shorter";
+    private static readonly Dictionary<string, AudioClip> chimeClips = new();
+    private static AudioSource? chimeSource;
+    private static (int Scene, string Event)? lastChime;
 
-    /// <summary>铃声的音频（第一次放时从转场特效的动作里记下，或者从已加载的音频里按名字找）。</summary>
-    private static AudioClip? roomClip;
-
-    /// <summary>放铃声的音源，挂在跨场景的宿主（Runner）上。</summary>
-    private static AudioSource? roomSource;
-
-    /// <summary>已经放过铃声的场景（场景句柄）：同一场只放一次。Clear 时清掉。</summary>
-    private static int? lastChimeScene;
-
-    /// <summary>能放：在用前作神居，预制体已经取到。</summary>
+    /// <summary>是否已经取到原版预制体，与大厅选择无关。</summary>
     internal static bool Usable
     {
         get
         {
-            if (!Hk1Lobby.Active)
-            {
-                return false;
-            }
             Resolve();
             return template != null;
         }
     }
 
-    /// <summary>开始在后台加载载体（Hk1Lobby.Decide 定下用前作神居时调；只做一次）。</summary>
+    /// <summary>开始在后台加载载体（Hk1Lobby.Decide 选好大厅时调；只做一次）。</summary>
     internal static void BeginLoad()
     {
         if (loadStarted)
@@ -103,12 +96,82 @@ internal static class Hk1Battle
             return;
         }
         loadStarted = true;
-        handle = Hk1Assets.LoadTransitionsHolder();
-        if (handle == null)
+        if (Hk1Lobby.Active)
         {
-            failure = "载体加载不了 / the holder could not be loaded";
-            GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场用不了，照旧用丝之歌的淡入淡出 / hk1 battle transitions unavailable, using the plain fade: {failure}");
+            handle = Hk1Assets.LoadTransitionsHolder();
+            if (handle != null)
+                return;
         }
+        BeginBundledLoad();
+    }
+
+    // AssetBundle 和预制体同寿命。标题画面重置只清场上实例，保留动画和流式音效。
+    private static void BeginBundledLoad()
+    {
+        try
+        {
+            using Stream source = typeof(Hk1Battle).Assembly.GetManifestResourceStream("Godhome.gg_battle_transitions.bundle.gz")
+                ?? throw new InvalidDataException("Missing embedded battle transitions");
+            // GZip 的末四字节是原始长度，直接解到目标缓冲区，避免缓存第二份大数组。
+            source.Seek(-4, SeekOrigin.End);
+            using var reader = new BinaryReader(source, Encoding.UTF8, leaveOpen: true);
+            int size = reader.ReadInt32();
+            if (size <= 0 || size > 64 * 1024 * 1024)
+                throw new InvalidDataException("Invalid battle bundle size");
+            source.Position = 0;
+            using var gzip = new GZipStream(source, CompressionMode.Decompress);
+            byte[] data = new byte[size];
+            for (int offset = 0; offset < size;)
+            {
+                int count = gzip.Read(data, offset, size - offset);
+                if (count == 0)
+                    throw new EndOfStreamException();
+                offset += count;
+            }
+            AssetBundle.LoadFromMemoryAsync(data).completed += BundleReady;
+        }
+        catch (Exception e)
+        {
+            BundleFailure(e);
+        }
+    }
+
+    private static void BundleReady(AsyncOperation op)
+    {
+        try
+        {
+            bundledTransitions = ((AssetBundleCreateRequest)op).assetBundle;
+            if (bundledTransitions == null)
+                throw new InvalidDataException("Unity could not open the battle bundle");
+            bundledTransitions.LoadAssetAsync<GameObject>("assets/godhome/" + PrefabName + ".prefab").completed += PrefabReady;
+        }
+        catch (Exception e)
+        {
+            BundleFailure(e);
+        }
+    }
+
+    private static void PrefabReady(AsyncOperation op)
+    {
+        try
+        {
+            GameObject? go = ((AssetBundleRequest)op).asset as GameObject;
+            if (go == null || go.name != PrefabName || MainOf(go) == null)
+                throw new InvalidDataException("Missing battle transition prefab or Transitions FSM");
+            template = go;
+            failure = "";
+            GodhomePlugin.Log.LogInfo($"[Godhome] 内置原版转场加载完成 / embedded battle transitions ready: {go.name}");
+        }
+        catch (Exception e)
+        {
+            BundleFailure(e);
+        }
+    }
+
+    private static void BundleFailure(Exception e)
+    {
+        failure = e.GetBaseException().Message;
+        GodhomePlugin.Log.LogWarning($"[Godhome] 内置转场加载失败，使用默认淡入淡出 / embedded transitions unavailable: {failure}");
     }
 
     /// <summary>载体加载好了就从它的 FSM 参数里找出特效的预制体（只找一次）。</summary>
@@ -319,6 +382,7 @@ internal static class Hk1Battle
         catch (Exception e)
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场：出去出错 / hk1 battle transitions: out failed: {e.GetBaseException().Message}");
+            PlayChime(SceneManager.GetActiveScene(), ev);
             Once();
         }
     }
@@ -389,6 +453,7 @@ internal static class Hk1Battle
             catch (Exception e)
             {
                 GodhomePlugin.Log.LogWarning($"[Godhome] 前作连战转场：放 {ev} 出错，不等了 / playing {ev} failed, not waiting: {e.GetBaseException().Message}");
+                PlayChime(go.scene, ev);
                 limit = 0f;
             }
             yield return Guarded(DebugShot(go, ev == EvFinal ? "final" : ev == EvOutStatue ? "statue" : "out"), "debug shot");
@@ -554,7 +619,27 @@ internal static class Hk1Battle
         {
             SceneManager.MoveGameObjectToScene(go, scene);
         }
-        // 特效的动画不许被剔除：温泉里实测揭开的动画间歇地几乎不动（进度 1.2 秒才 0.01），白底一直盖在界面上。
+        // battle_enter 起初未启用，揭开时它的子音源才播放 gg_transition_out。
+        // 在激活前换掉前作的 Actors，保留原动画的触发时机。
+        foreach (AudioSource source in go.GetComponentsInChildren<AudioSource>(true))
+        {
+            bool muted = source.mute;
+            source.mute = true;
+            try
+            {
+                AudioMixerGroup? group = Hk1Audio.TransitionOutput(acrossScenes: false);
+                if (group != null)
+                {
+                    source.outputAudioMixerGroup = group;
+                    source.mute = muted;
+                }
+            }
+            catch (Exception e)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 进场声静音 / entry sound muted: {e.Message}");
+            }
+        }
+        // 特效的动画不许被剔除。
         foreach (Animator a in go.GetComponentsInChildren<Animator>(true))
         {
             if (!loggedCulling)
@@ -613,15 +698,20 @@ internal static class Hk1Battle
     /// <summary>照前作 EventRegister.SendEvent 发事件，只发给这个特效：它自己订了这个事件的 EventRegister 收；一个都没有就直接发给它的 FSM。</summary>
     private static void Send(GameObject go, string ev)
     {
-        if (ev == EvOut)
+        string? state = ev switch
         {
-            // 只换当前转场实例的房间提示音，最终战和雕像回程各自保留原来的声音动作。
-            PlayAudioEvent? cue = MainOf(go)?.Fsm.GetState("Out")?.Actions.OfType<PlayAudioEvent>()
-                .FirstOrDefault(a => a.audioClip?.Value is AudioClip clip && clip.name == RoomChime);
-            if (cue != null && PlayRoomChime(go.scene, cue))
-            {
+            EvOut => "Out",
+            EvFinal => "Final",
+            EvOutStatue => "Out Statue",
+            _ => null,
+        };
+        if (state != null)
+        {
+            // 每个退出状态各有一个 PlayAudioEvent。只关本次实例的动作，避免原版音源叠播或绕过设置。
+            PlayAudioEvent? cue = MainOf(go)?.Fsm.GetState(state)?.Actions.OfType<PlayAudioEvent>().FirstOrDefault();
+            if (cue != null)
                 cue.Enabled = false;
-            }
+            PlayChime(go.scene, ev, cue);
         }
         int byRegister = 0;
         foreach (EventRegister er in go.GetComponentsInChildren<EventRegister>(true))
@@ -651,65 +741,54 @@ internal static class Hk1Battle
         go = null;
     }
 
-    /// <summary>
-    /// 放一次连战换场的铃声（0.10.8，PR #2）。前作是转场特效的 Out 状态自己放的，音源在特效物体上，有两个问题：
-    /// 特效跟着旧场景卸掉，铃声放到一半就断；有的 Boss 倒下后是游戏自己发起转场（ModeController.FilterTransition 改道），
-    /// 不经过 Out，这一场就没有铃声。这里改由自己的音源放：音源挂在跨场景的宿主上，能放完；同一个场景只放一次。
-    /// 两处调：发 Out 事件前（Send，带着原来那个动作 cue，用它的音高、音量；放成了就把原动作停掉，不放两遍）、
-    /// 游戏自己转场被改道去下一场时（没有 cue，音高 1、音量 1）。返回放没放成（已经放过也算成）。
-    /// </summary>
-    internal static bool PlayRoomChime(Scene scene, PlayAudioEvent? cue = null)
+    // 通关、普通连战、雕像回程使用原版各自的音频。演出改道与正常发送事件可能撞在同一帧。
+    internal static bool PlayChime(Scene scene, string ev, PlayAudioEvent? cue = null)
     {
         try
         {
             if (!Usable)
-            {
                 return false;
-            }
-            if (lastChimeScene == scene.handle)
-            {
+            if (lastChime == (scene.handle, ev))
                 return true;
-            }
-            if (cue?.audioClip?.Value is AudioClip clip)
+            string name = ev == EvFinal ? FinalChime : RoomChime;
+            AudioClip? clip = cue?.audioClip?.Value as AudioClip;
+            if (clip == null || clip.name != name)
             {
-                roomClip = clip;
+                if (!chimeClips.TryGetValue(name, out clip) || clip == null)
+                    clip = Resources.FindObjectsOfTypeAll<AudioClip>().FirstOrDefault(c => c != null && c.name == name);
             }
-            if (roomClip == null)
+            if (clip == null)
+                throw new InvalidOperationException($"Missing {name}");
+            chimeClips[name] = clip;
+
+            AudioMixerGroup? group = Hk1Audio.TransitionOutput(acrossScenes: true);
+            if (group == null)
+                throw new InvalidOperationException("No Silksong SFX mixer group");
+            if (chimeSource == null)
             {
-                // 即便 Boss 自己先发起转场、Out 状态还没跑过，已加载的转场预制体里也有这段音频。
-                roomClip = Resources.FindObjectsOfTypeAll<AudioClip>().FirstOrDefault(c => c != null && c.name == RoomChime);
+                chimeSource = Run().gameObject.AddComponent<AudioSource>();
+                chimeSource.playOnAwake = false;
+                chimeSource.spatialBlend = 0f;
             }
-            if (roomClip == null)
-            {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: {RoomChime} was not loaded");
-                return false;
-            }
-            // 混音组每次都重新接：音源跨场景一直留着，回标题时游戏会把混音器换成新的一套，
-            // 还接着旧的就成了没有混音组的声源，不管音量设置、直接满音量出声（0.23.1）。
-            AudioSource prefab = GlobalSettings.Audio.Default2DAudioSourcePrefab;
-            if (prefab == null || prefab.outputAudioMixerGroup == null)
-            {
-                GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: no 2D audio source prefab or mixer group");
-                return false;
-            }
-            if (roomSource == null)
-            {
-                roomSource = Run().gameObject.AddComponent<AudioSource>();
-                roomSource.playOnAwake = false;
-                roomSource.spatialBlend = 0f;
-            }
-            roomSource.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
-            roomSource.pitch = cue == null ? 1f : UnityEngine.Random.Range(cue.pitchMin.Value, cue.pitchMax.Value);
-            roomSource.PlayOneShot(roomClip, cue?.volume.Value ?? 1f);
-            lastChimeScene = scene.handle;
-            GodhomePlugin.Log.LogInfo($"[Godhome] 播放转场铃声 / room chime: {scene.name} / {roomClip.name}");
+            chimeSource.outputAudioMixerGroup = group;
+            chimeSource.mute = GameManager.UnsafeInstance.IsGamePaused();
+            chimeSource.pitch = cue == null ? 1f : UnityEngine.Random.Range(cue.pitchMin.Value, cue.pitchMax.Value);
+            chimeSource.PlayOneShot(clip, cue?.volume.Value ?? 1f);
+            lastChime = (scene.handle, ev);
+            GodhomePlugin.Log.LogInfo($"[Godhome] 转场铃声 / room chime: {scene.name} / {ev} / {clip.name} → {group.name}@{group.audioMixer.name}");
             return true;
         }
         catch (Exception e)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable: {e.GetBaseException().Message}");
+            GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / chime unavailable in {scene.name} ({ev}): {e.GetBaseException().Message}");
             return false;
         }
+    }
+
+    internal static void MuteChime(bool paused)
+    {
+        if (chimeSource != null)
+            chimeSource.mute = paused;
     }
 
     /// <summary>调试开着：第一次放的时候把特效的层级、FSM 写到 BepInEx\Godhome\hk1-battle-transitions.txt（调时间、核对事件用）。</summary>
@@ -819,7 +898,14 @@ internal static class Hk1Battle
         }
         DropOutListen();
         Drop(ref cover);
-        lastChimeScene = null;
+        StopChime();
+    }
+
+    internal static void StopChime()
+    {
+        lastChime = null;
+        if (chimeSource != null)
+            chimeSource.Stop();
     }
 
     private static Runner Run()

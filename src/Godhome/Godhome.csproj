@@ -55,6 +55,7 @@
   </Target>
 
   <ItemGroup>
+    <EmbeddedResource Include="Hk1/gg_battle_transitions.bundle.gz" LogicalName="Godhome.gg_battle_transitions.bundle.gz" />
     <Folder Remove="thunderstore/temp;thunderstore/dist" />
     <None Include="README.md" Pack="True" PackagePath="README.md" />
     <None Include="thunderstore/icon.png" Pack="True" PackagePath="icon.png" />

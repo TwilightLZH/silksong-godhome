@@ -97,6 +97,8 @@ internal static class PantheonMenu
     private static PantheonRecord? record;
     private static Action<Binding>? onBegin;
     private static Action? onCancel;
+    private static Action<Binding>? onChanged;
+    private static bool reduced;
 
     internal static bool Open => clone.Open;
 
@@ -139,7 +141,8 @@ internal static class PantheonMenu
     }
 
     /// <summary>打开面板，返回这次打开的编号（大于 0），失败返回 0（调用方退回简易面板）。</summary>
-    internal static int Show(MonoBehaviour runner, PantheonDef p, PantheonRecord? rec, Action<Binding> beginCb, Action cancelCb)
+    internal static int Show(MonoBehaviour runner, PantheonDef? p, PantheonRecord? rec, Action<Binding> beginCb, Action cancelCb,
+        Binding initial = Binding.None, Action<Binding>? changed = null)
     {
         if (clone.Busy)
         {
@@ -157,10 +160,16 @@ internal static class PantheonMenu
             record = rec;
             onBegin = beginCb;
             onCancel = cancelCb;
-            chosen = Binding.None;
-            allBefore = false;
-            clone.Title!.text = p.DisplayName;
-            desc!.text = p.Description + "\n" + L.F("PAN_COUNT", p.Bosses.Count);
+            onChanged = changed;
+            chosen = initial & Binding.All;
+            allBefore = chosen == Binding.All;
+            reduced = PantheonResultScreen.ReduceMotion();
+            clone.Title!.text = p?.DisplayName ?? L.Get("HALL_BINDINGS");
+            desc!.text = p == null ? L.Get("HALL_BINDINGS_DESC") : p.Description + "\n" + L.F("PAN_COUNT", p.Bosses.Count);
+            begin!.gameObject.SetActive(p != null);
+            for (int i = 0; i < 4; i++)
+                MenuClone.Link(binds[i]!, back, p == null ? back : begin, binds[(i + 3) % 4], binds[(i + 1) % 4]);
+            MenuClone.Link(back!, p == null ? binds[0] : begin, binds[0]);
             if (beginText != null)
             {
                 beginText.text = L.Get("PAN_BEGIN");
@@ -209,6 +218,7 @@ internal static class PantheonMenu
     {
         onBegin = null;
         onCancel = null;
+        onChanged = null;
         return clone.Hide(closed);
     }
 
@@ -216,6 +226,7 @@ internal static class PantheonMenu
     {
         onBegin = null;
         onCancel = null;
+        onChanged = null;
         clone.ForceClose(why);
     }
 
@@ -238,7 +249,7 @@ internal static class PantheonMenu
                 s.rectTransform.localScale = new Vector3(k, k, 1f);
             }
             Image? g = glows[i];
-            if (g != null && g.enabled && g.gameObject.activeSelf)
+            if (!reduced && g != null && g.enabled && g.gameObject.activeSelf)
             {
                 Color c = g.color;
                 c.a = 0.55f + 0.25f * Mathf.Sin(Time.unscaledTime * 3f + i * 0.6f);
@@ -261,7 +272,7 @@ internal static class PantheonMenu
 
     private static void UpdateHint(Selectable? sel)
     {
-        if (hint == null || def == null)
+        if (hint == null)
         {
             return;
         }
@@ -273,7 +284,7 @@ internal static class PantheonMenu
                 text = Description(Order[i]);
             }
         }
-        if (begin != null && sel == begin)
+        if (def != null && begin != null && sel == begin)
         {
             string rec = record != null && record.Completed ? L.F("PAN_DONE", record.Clears, L.Time(record.BestTime)) : L.Get("PAN_NONE");
             text = chosen == Binding.None ? rec : rec + "　·　" + L.F("PAN_BOUND_N", Bindings.Describe(chosen));
@@ -292,6 +303,13 @@ internal static class PantheonMenu
             return;
         }
         chosen ^= Order[i];
+        onChanged?.Invoke(chosen);
+        if (reduced)
+        {
+            allBefore = chosen == Binding.All;
+            Refresh();
+            return;
+        }
         bool on = (chosen & Order[i]) != 0;
         if (seals[i] != null && on)
         {
@@ -391,6 +409,7 @@ internal static class PantheonMenu
     /// <summary>图标是大厅借来的图集精灵：关面板、离开大厅前解开（见 ChallengeMenu.UnbindIcons）。</summary>
     private static void Unbind()
     {
+        onChanged = null;
         foreach (Image?[] arr in new[] { icons, seals, glows })
         {
             for (int i = 0; i < arr.Length; i++)
@@ -485,13 +504,7 @@ internal static class PantheonMenu
         hint.color = new Color(0.86f, 0.86f, 0.88f, 1f);
         // 原来的三个大按钮不要了（模板已经复制过）。
         content!.gameObject.SetActive(false);
-        // 左右在四个束缚之间循环，下到“开始”，再下到“返回”。
-        for (int i = 0; i < 4; i++)
-        {
-            MenuClone.Link(binds[i]!, back, begin, binds[(i + 3) % 4], binds[(i + 1) % 4]);
-        }
         MenuClone.Link(begin, binds[0], back);
-        MenuClone.Link(back, begin, binds[0]);
         ms.defaultHighlight = binds[0];
         ms.backButton = back;
         clone.FirstSelect = () => binds[0];

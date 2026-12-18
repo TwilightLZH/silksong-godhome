@@ -80,7 +80,14 @@ internal static class Hk1Lobby
             return Active;
         }
         decided = true;
-        Active = false;
+        Active = ChooseHub();
+        // 两套大厅使用同一套战斗转场，在首次挑战前加载。
+        Hk1Battle.BeginLoad();
+        return Active;
+    }
+
+    private static bool ChooseHub()
+    {
         if (!GodhomeConfig.Hk1Enabled.Value)
         {
             GodhomePlugin.Log.LogInfo("[Godhome] 前作神居已关（Experimental.Hk1Godhome = false），用织忆圣所 / hk1 godhome disabled, using the Loom sanctum");
@@ -98,10 +105,7 @@ internal static class Hk1Lobby
                 return false;
             }
         }
-        Active = true;
         GodhomePlugin.Log.LogInfo($"[Godhome] 大厅用前作的神居 / the lobby is Hollow Knight's Godhome ({Hk1Assets.GameDir})");
-        // 前作的连战转场特效：现在就开始在后台加载（进第一场之前早就好了）。
-        Hk1Battle.BeginLoad();
         return true;
     }
 
@@ -162,7 +166,7 @@ internal static class Hk1Lobby
     /// 位置用回程门下面的危险复活点（站人的高度），没有就用门本身；回程门也没有就放在雕像、门本身那里
     /// （DeathReturn 照样会按这个名字找复活点，找不到 HeroController.Respawn 会空引用，Codex 审查）。物体放进这个场景，跟着场景卸载。
     /// </summary>
-    internal static void AddDeathMarker(Scene scene, string spot, GameObject? gate, Transform fallback)
+    internal static void AddDeathMarker(Scene scene, string spot, GameObject? gate, Transform fallback, Transform? parent = null)
     {
         Vector3 pos;
         if (gate != null)
@@ -177,6 +181,8 @@ internal static class Hk1Lobby
         }
         var go = new GameObject(DeathReturnPrefix + spot);
         SceneManager.MoveGameObjectToScene(go, scene);
+        if (parent != null)
+            go.transform.SetParent(parent, false);
         go.transform.position = pos;
         RespawnMarker m = go.AddComponent<RespawnMarker>();
         // 运行时加的组件序列化字段是空的，复活时会读这两个（HeroController.cs:7237、GameManager.cs:3331）。

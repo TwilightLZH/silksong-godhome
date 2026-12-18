@@ -3522,7 +3522,7 @@
         "scene": "Bellway_Centipede_Arena"
       },
       "arena": {
-        "$comment": "左右两面虫墙之间偏左入场。人站好后给 Centipede Control 的 Dormant 发 ENTER，原版照常执行 Set HP 和出场。来历：到 0.10.7 门在 Start Range（x 140.2–153.4，y 3.1–23.1）里的 146.5，靠场景自己的触发区发 ENTER；0.10.8（PR #2）门挪到 138.75（Start Range 左边外面），进场后自己发 ENTER，场景的触发器抢先发了就跳过（skipWhen）。头尾都离场后进 Wait For Both Left 收尾（arena.end）。",
+        "$comment": "左右两面虫墙之间偏左入场。人站好后给 Centipede Control 的 Dormant 发 ENTER，原版照常执行 Set HP 和出场。来历：到 0.10.7 门在 Start Range（x 140.2–153.4，y 3.1–23.1）里的 146.5，靠场景自己的触发区发 ENTER；0.10.8（PR #2）门挪到 138.75（Start Range 左边外面），进场后自己发 ENTER，场景的触发器抢先发了就跳过（skipWhen）。Wait For Both Left 仍在等头尾结束攻击并离场。两边 Has Left 都为真后才进 Death Pause，在这里判胜并截断通往 Death Head Antic 的处决演出。",
         "door": [
           138.75,
           8.0
@@ -3537,7 +3537,8 @@
           {
             "path": "Boss Scene/Centipede Control",
             "fsm": "Control",
-            "state": "Wait For Both Left"
+            "state": "Death Pause",
+            "terminal": true
           }
         ],
         "enter": [

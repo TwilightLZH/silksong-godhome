@@ -13,10 +13,19 @@ internal sealed class Hk1BindingStand : InteractableBase
     internal static void Prepare(GameObject entrance, SpriteRenderer plinth)
     {
         // left1 在 (2, 9)，门内地面 y=5。束缚台在原有记录牌与第一尊雕像之间。
-        var go = new GameObject("Godhome Binding Stand") { layer = (int)GlobalEnums.PhysLayers.HERO_DETECTOR };
-        SceneManager.MoveGameObjectToScene(go, entrance.scene);
         Vector3 pos = entrance.transform.position;
-        go.transform.position = new Vector3(pos.x + 18.5f, pos.y - 4f, 0f);
+        Create(entrance.scene, new Vector3(pos.x + 18.5f, pos.y - 4f, 0f), plinth, null);
+    }
+
+    internal static void PrepareSanctum(Transform parent, float x, float floor) =>
+        Create(parent.gameObject.scene, new Vector3(x, floor, 0f), null, parent);
+
+    private static void Create(Scene scene, Vector3 at, SpriteRenderer? plinth, Transform? parent)
+    {
+        var go = new GameObject("Godhome Binding Stand") { layer = parent != null ? Sanctum.InteractLayer : (int)GlobalEnums.PhysLayers.HERO_DETECTOR };
+        SceneManager.MoveGameObjectToScene(go, scene);
+        go.transform.SetParent(parent, false);
+        go.transform.position = at;
         BoxCollider2D box = go.AddComponent<BoxCollider2D>();
         box.isTrigger = true;
         box.size = new Vector2(3.2f, 4f);
@@ -28,14 +37,19 @@ internal sealed class Hk1BindingStand : InteractableBase
         stand.InteractLabel = PromptLabels.Inspect;
 
         // 石台与束缚图标必须在主角（z ≈ 0.004）之后渲染，否则经过四锁台时大黄蜂会被底座挡住。
-        float plinthZ = Mathf.Max(0.1f, plinth.transform.position.z);
+        float plinthZ = plinth != null ? Mathf.Max(0.1f, plinth.transform.position.z) : 0.85f;
         SpriteRenderer? stone = null;
-        if (plinth.sprite != null)
+        if (plinth != null && plinth.sprite != null)
         {
             stone = stand.Put(plinth.sprite, "Plinth", 0f, 0f, 4.4f, z: plinthZ);
             stone.sharedMaterial = plinth.sharedMaterial;
             stone.sortingLayerID = plinth.sortingLayerID;
             stone.sortingOrder = plinth.sortingOrder;
+        }
+        else if (SanctumArt.Get("weave", "weaver_shrine_statues_0001_1") is Sprite baseSprite)
+        {
+            stone = stand.Put(baseSprite, "Plinth", 0f, 0f, 4.4f, z: plinthZ);
+            stone.color = new Color(0.56f, 0.55f, 0.61f);
         }
         float top = stone != null ? stone.bounds.max.y - go.transform.position.y : 1.25f;
         marker.transform.localPosition = new Vector3(0f, top + 2f, 0f);
@@ -51,6 +65,8 @@ internal sealed class Hk1BindingStand : InteractableBase
         float scale = Mathf.Min(width / bw, height / bh);
         go.transform.localScale = Vector3.one * scale;
         go.transform.localPosition = new Vector3(x - sprite.bounds.center.x * scale, bottom - sprite.bounds.min.y * scale, z);
+        if (!Hk1Lobby.Active)
+            return Sanctum.Paint(go, sprite, Color.white);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;
         return sr;
@@ -59,7 +75,7 @@ internal sealed class Hk1BindingStand : InteractableBase
     private IEnumerator LoadMarks(SpriteRenderer? stone, float top, float plinthZ)
     {
         // 从远处的雕像回馆时，等玩家走回门口再借图集。
-        while (stone != null && !stone.isVisible)
+        while (Hk1Lobby.Active && stone != null && !stone.isVisible)
         {
             yield return null;
         }
@@ -67,8 +83,11 @@ internal sealed class Hk1BindingStand : InteractableBase
         {
             yield break;
         }
-        Hk1WorkshopMenu.BeginLoad();
-        yield return SanctumArt.Load(new[] { "inventory", "ui", "crest" }, () => this != null);
+        if (Hk1Lobby.Active)
+        {
+            Hk1WorkshopMenu.BeginLoad();
+            yield return SanctumArt.Load(new[] { "inventory", "ui", "crest" }, () => this != null);
+        }
         if (this == null)
         {
             yield break;
@@ -154,7 +173,8 @@ internal sealed class Hk1BindingStand : InteractableBase
         {
             return;
         }
-        Hk1WorkshopMenu.BeginLoad();
+        if (Hk1Lobby.Active)
+            Hk1WorkshopMenu.BeginLoad();
         DisableInteraction();
         RecordControlVersion();
         LoomUI.Instance.OpenWorkshopBindings(this, mc.WorkshopBindings);

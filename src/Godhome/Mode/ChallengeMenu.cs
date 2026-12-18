@@ -14,7 +14,7 @@ namespace Godhome;
 ///
 /// 照前作神居的挑战面板（反编译里还留着 BossChallengeUI：Boss 名字、三个难度按钮、返回），
 /// 拿丝之歌主菜单的“模式选择”界面（UIManager.playModeMenuScreen）复制一份：
-/// 大标题和顶上的花饰、三个大按钮（选中时的光、左右花饰光标、闪光、名字和一行说明）、底下的“返回”。
+/// 大标题和顶上的花饰、三个大按钮（选中时的光、左右花饰光标、闪光、难度名）、底下的“返回”。
 /// 这个界面里本来就留着前作的神居按钮（GGButton），三个按钮正好对应三档难度。
 /// 按钮的选中音、确认音、取消音都是游戏的 MenuSelectable 自己放的。
 /// 复制品挂在 UIManager 的 UICanvas 下（和原界面同一个画布、同样的缩放），复制时去掉会开新游戏、改菜单状态的组件。
@@ -62,7 +62,6 @@ internal static class ChallengeMenu
     private static Text? title;
     private static readonly MenuButton?[] tiers = new MenuButton?[3];
     private static readonly Text?[] names = new Text?[3];
-    private static readonly Text?[] descs = new Text?[3];
     private static readonly Image?[] icons = new Image?[3];
     private static MenuButton? back;
 
@@ -195,10 +194,6 @@ internal static class ChallengeMenu
                 if (names[i] != null)
                 {
                     names[i]!.text = L.Get("TIER_" + i);
-                }
-                if (descs[i] != null)
-                {
-                    descs[i]!.text = L.Get("TIER_DESC_" + i);
                 }
                 if (icons[i] != null)
                 {
@@ -640,7 +635,6 @@ internal static class ChallengeMenu
                 found[i] = b != null ? b.GetComponent<MenuButton>() : null;
                 tiers[i] = found[i];
                 names[i] = null;
-                descs[i] = null;
                 icons[i] = null;
                 if (b == null || found[i] == null)
                 {
@@ -653,11 +647,20 @@ internal static class ChallengeMenu
                 Unlocalize(nt);
                 Unlocalize(dt);
                 names[i] = nt != null ? nt.GetComponent<Text>() : null;
-                descs[i] = dt != null ? dt.GetComponent<Text>() : null;
+                found[i]!.descriptionText = null;
+                if (dt != null)
+                    dt.gameObject.SetActive(false);
+                if (nt is RectTransform label)
+                {
+                    float center = dt is RectTransform description
+                        ? (label.anchoredPosition.y + description.anchoredPosition.y) * 0.5f
+                        : label.anchoredPosition.y;
+                    label.anchoredPosition = new Vector2(label.anchoredPosition.x, center);
+                }
                 icons[i] = it != null ? it.GetComponent<Image>() : null;
                 if (icons[i] != null)
                 {
-                    // 原来那张大图（540×217，在按钮中间偏左）在游戏里只在主菜单加载，这里换成小图标，放在名字左边、名字和说明之间的高度。
+                    // 原来那张大图（540×217，在按钮中间偏左）在游戏里只在主菜单加载，这里换成小图标，和难度名垂直对齐。
                     RectTransform ir = icons[i]!.rectTransform;
                     icons[i]!.preserveAspect = true;
                     icons[i]!.useSpriteMesh = true;
@@ -671,7 +674,7 @@ internal static class ChallengeMenu
                     {
                         float textW = brt.sizeDelta.x * (nrt.anchorMax.x - nrt.anchorMin.x) + nrt.sizeDelta.x;
                         left = nrt.anchoredPosition.x - textW / 2f;
-                        y = dt is RectTransform drt ? (nrt.anchoredPosition.y + drt.anchoredPosition.y) / 2f : nrt.anchoredPosition.y;
+                        y = nrt.anchoredPosition.y;
                     }
                     ir.anchoredPosition = new Vector2(left - 80f, y);
                 }
@@ -834,7 +837,6 @@ internal static class ChallengeMenu
         {
             tiers[i] = null;
             names[i] = null;
-            descs[i] = null;
             icons[i] = null;
         }
     }

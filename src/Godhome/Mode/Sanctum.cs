@@ -34,7 +34,7 @@ internal static class Sanctum
     internal const float AltarX = 31f;
     internal const float HallLeft = 120f;
     internal const float Spacing = 7.5f;
-    internal const float FirstStatue = 16f;
+    internal const float FirstStatue = 30f;
     internal const float UpperRise = 15f;
     internal const float SlabThick = 1.5f;
     internal const float CamAbove = 5.8f;
@@ -102,7 +102,7 @@ internal static class Sanctum
     private static Transform? art;
     private static Sprite? white;
     private static SpriteRenderer? reference;
-    private static int interactLayer;
+    internal static int InteractLayer { get; private set; }
     private static int hitLayer;
     private static int lockLayer;
     private static GameObject? bench;
@@ -256,6 +256,11 @@ internal static class Sanctum
         return (HallLeft + FirstStatue + k * Spacing, up ? UpperY : FloorY, up);
     }
 
+    internal static bool IsStatueSpot(string? spot) => spot != null && StatueCatalog.All.Any(s => s.Id == spot);
+
+    internal static bool HasReturnSpot(string spot) =>
+        IsStatueSpot(spot) || PantheonCatalog.All.Any(p => DoorPrefix + p.Id == spot);
+
     /// <summary>
     /// 回程门（前作打完回到雕像前用的就是这个）：每尊雕像、每扇万神殿的门前各一个门型 TransitionPoint，
     /// 名字带 door、不能交互、没有碰撞体，子物体是危险复活点。站的位置和以前回程站的一样：雕像左边 2 格、门左边 3.6 格，朝右。
@@ -268,18 +273,19 @@ internal static class Sanctum
         for (int i = 0; i < StatueCatalog.All.Count; i++)
         {
             (float x, float floor, _) = StatueSpot(i);
-            ReturnGate(parent, ReturnGateName(StatueCatalog.All[i].Id)!, new Vector2(x - 2f, floor + 1f));
+            ReturnGate(parent, StatueCatalog.All[i].Id, new Vector2(x - 2f, floor + 1f));
         }
         for (int i = 0; i < PantheonCatalog.All.Count; i++)
         {
             (float x, int level) = AtriumLayout.Spot(i);
             float size = level >= 2 ? 1.2f : 1f;
-            ReturnGate(parent, ReturnGateName(DoorPrefix + PantheonCatalog.All[i].Id)!, new Vector2(x - 3.6f * size, FloorY + level * AtriumRise + 1f));
+            ReturnGate(parent, DoorPrefix + PantheonCatalog.All[i].Id, new Vector2(x - 3.6f * size, FloorY + level * AtriumRise + 1f));
         }
     }
 
-    private static void ReturnGate(Transform parent, string name, Vector2 at)
+    private static void ReturnGate(Transform parent, string spot, Vector2 at)
     {
+        string name = ReturnGateName(spot)!;
         var go = new GameObject(name);
         go.SetActive(false);
         go.transform.SetParent(parent, false);
@@ -298,6 +304,7 @@ internal static class Sanctum
         tp.entryPoint = "";
         go.SetActive(true);
         ReturnGates[name] = tp;
+        Hk1Lobby.AddDeathMarker(go.scene, spot, go, go.transform, parent);
     }
 
     /// <summary>
@@ -532,7 +539,7 @@ internal static class Sanctum
     private static void PickReferences(List<GameObject> all)
     {
         reference = bench != null ? bench.GetComponent<SpriteRenderer>() : null;
-        interactLayer = bench != null ? bench.layer : 0;
+        InteractLayer = bench != null ? bench.layer : 0;
         GameObject? br = all.FirstOrDefault(g => g.GetComponent<Breakable>() != null);
         hitLayer = br != null ? br.layer : 19;
         GameObject? la = all.FirstOrDefault(g => g.GetComponent<CameraLockArea>() != null);
@@ -781,6 +788,8 @@ internal static class Sanctum
         }
         Section("hub", () => SanctumLayout.BuildHub(artRoot, FloorY));
         Section("hall", () => SanctumLayout.BuildHall(artRoot, FloorY));
+        Section("summary", () => SanctumBoard.Prepare(artRoot, HallLeft + 16f, FloorY));
+        Section("bindings", () => Hk1BindingStand.PrepareSanctum(artRoot, HallLeft + 23f, FloorY));
 
         // 雕像：一半在下层，一半在上层，按幕排列（位置和回程门一样按 StatueSpot 算）。
         int n = StatueCatalog.All.Count;
@@ -808,7 +817,7 @@ internal static class Sanctum
         float f = FloorY;
         int gates = 0;
         void Gate(string name, Vector2 at, InteractableBase.PromptLabels label, Vector2 target, bool faceRight)
-            => Section(name, () => { SilkGate.Make(artRoot, name, at, label, target, faceRight, interactLayer); gates++; });
+            => Section(name, () => { SilkGate.Make(artRoot, name, at, label, target, faceRight, InteractLayer); gates++; });
         Gate("Gate Hub→Hall", new Vector2(HubGateX, f), InteractableBase.PromptLabels.Enter, new Vector2(HallLeft + HallGateOffset + 2.5f, f), true);
         Gate("Gate Hall→Hub", new Vector2(HallLeft + HallGateOffset, f), InteractableBase.PromptLabels.Enter, new Vector2(HubGateX - 3f, f), false);
         Gate("Lift Up", new Vector2(HallLeft + LiftOffset, f), InteractableBase.PromptLabels.Ascend, new Vector2(HallLeft + LiftOffset + LiftLanding, UpperY), true);
@@ -948,7 +957,7 @@ internal static class Sanctum
             d.Size = level >= 2 ? 1.2f : 1f;
             AtriumLayout.DressDoor(d, go.transform);
             // 交互（“挑战”），和雕像一样：加完组件再设提示文字。
-            var trig = new GameObject("Challenge") { layer = interactLayer };
+            var trig = new GameObject("Challenge") { layer = InteractLayer };
             trig.transform.SetParent(go.transform, false);
             trig.transform.position = new Vector3(x, floor + 2f, 0f);
             BoxCollider2D tc = trig.AddComponent<BoxCollider2D>();
@@ -1002,7 +1011,7 @@ internal static class Sanctum
         SanctumLayout.DressStatue(s, go.transform, x, floor);
 
         // 交互（“挑战”）。InteractableBase.Awake 里的 OnValidate 会改提示文字，所以加完组件再设。
-        var trig = new GameObject("Challenge") { layer = interactLayer };
+        var trig = new GameObject("Challenge") { layer = InteractLayer };
         trig.transform.SetParent(go.transform, false);
         trig.transform.position = new Vector3(x, floor + 2f, 0f);
         BoxCollider2D tc = trig.AddComponent<BoxCollider2D>();
@@ -1400,6 +1409,11 @@ internal static class Sanctum
                 yield break;
             }
             StandAt(hero, gate.Target.x, gate.Target.y);
+            if ((gate.Target.x < HallLeft || gate.Target.x > HallRight) && ModeController.Instance is { } mc)
+            {
+                mc.WorkshopBindings = Binding.None;
+                art?.GetComponentInChildren<Hk1BindingStand>()?.Refresh(Binding.None);
+            }
             if (gate.FaceRight)
             {
                 hero.FaceRight();

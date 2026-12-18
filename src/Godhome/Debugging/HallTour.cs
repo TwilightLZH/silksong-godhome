@@ -353,6 +353,70 @@ internal static class HallTour
                 Check(bad == 0 && ok == Sanctum.Statues.Count + Sanctum.Doors.Count, $"回程门 / return gates: {ok} 个对 / ok, {bad} 个不对 / bad（雕像 / statues {Sanctum.Statues.Count} + 门 / doors {Sanctum.Doors.Count}）");
             }
 
+            // 在当前存档里只预览两块牌子。四锁按一轮再撤回，异常退出也还原。
+            var roots = Sanctum.LobbySceneRef.GetRootGameObjects();
+            var markers = roots.SelectMany(r => r.GetComponentsInChildren<RespawnMarker>())
+                .Where(m => m.name.StartsWith(Hk1Lobby.DeathReturnPrefix, StringComparison.Ordinal)).ToList();
+            var spots = Sanctum.Statues.Select(s => s.Def.Id).Concat(Sanctum.Doors.Select(d => ModeController.DoorSpot(d.Def.Id)));
+            foreach (string spot in spots)
+            {
+                var match = markers.Where(m => m.name == Hk1Lobby.DeathReturnPrefix + spot).ToList();
+                Check(match.Count == 1 && match[0].respawnFacingRight
+                    && Sanctum.ReturnGates.TryGetValue(Sanctum.ReturnGateName(spot)!, out var gate)
+                    && Vector3.Distance(match[0].transform.position, gate.transform.position) < 0.05f, $"复活点 / death return {spot}");
+            }
+            var board = roots.SelectMany(r => r.GetComponentsInChildren<SanctumBoard>()).FirstOrDefault();
+            var stand = roots.SelectMany(r => r.GetComponentsInChildren<Hk1BindingStand>()).FirstOrDefault();
+            Check(board != null && stand != null, "挑战记录和四锁台 / challenge records and binding stand");
+            if (board != null && stand != null && LoomUI.Instance != null)
+            {
+                yield return Stand(board.transform.position.x, f, "records");
+                if (!Same() || board == null || mc.State != LoomState.Lobby)
+                    yield break;
+                board.Interact();
+                yield return new WaitForSecondsRealtime(0.8f);
+                if (!Same() || board == null || mc.State != LoomState.Lobby)
+                    yield break;
+                Check(board.Menu.Open && board.RowCount == StatueCatalog.All.Sum(s => s.Variants.Count),
+                    $"总览包含所有形态 / summary rows {board.RowCount}");
+                yield return Shot("records-ui", ui: true);
+                if (!Same() || board == null || mc.State != LoomState.Lobby)
+                    yield break;
+                LoomUI.Instance.CloseChallenge(false);
+                yield return new WaitForSecondsRealtime(0.8f);
+                yield return Stand(stand.transform.position.x, f, "binding-stand");
+                if (!Same() || stand == null || mc.State != LoomState.Lobby)
+                    yield break;
+                Binding saved = mc.WorkshopBindings;
+                try
+                {
+                    stand.Interact();
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    int session = PantheonMenu.Session;
+                    if (!Same() || stand == null || mc.State != LoomState.Lobby)
+                        yield break;
+                    Check(PantheonMenu.Open && PantheonMenu.TitleText == L.Get("HALL_BINDINGS"), "四锁面板 / binding menu");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Binding next = mc.WorkshopBindings ^ PantheonMenu.Order[i];
+                        Check(PantheonMenu.PressForTest(i, session) && mc.WorkshopBindings == next, $"切换束缚 / toggle {i}");
+                    }
+                    yield return Shot("binding-stand-ui", ui: true);
+                    if (!Same() || stand == null || mc.State != LoomState.Lobby || session != PantheonMenu.Session)
+                        yield break;
+                    LoomUI.Instance.CloseChallenge(false);
+                    yield return new WaitForSecondsRealtime(0.8f);
+                }
+                finally
+                {
+                    if (Same() && stand != null && mc.State == LoomState.Lobby)
+                    {
+                        mc.WorkshopBindings = saved;
+                        stand.Refresh(saved);
+                    }
+                }
+            }
+
             // 7. 挑战：第一尊雕像选重织。
             Statue target = Sanctum.Statues[0];
             yield return Stand(target.X - 1f, target.Floor, "before-challenge");

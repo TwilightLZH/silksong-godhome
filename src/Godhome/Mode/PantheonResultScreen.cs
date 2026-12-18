@@ -289,7 +289,7 @@ internal static class PantheonResultScreen
     private static extern int SystemParametersInfoW(uint action, uint param, out int value, uint flags);
 
     /// <summary>Windows 设置里关掉了“动画效果”：不逐个点亮，直接显示结果，展示时间不变。</summary>
-    private static bool ReduceMotion()
+    internal static bool ReduceMotion()
     {
         if (Application.platform != RuntimePlatform.WindowsPlayer)
         {

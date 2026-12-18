@@ -1935,7 +1935,7 @@ internal sealed partial class DebugTools : MonoBehaviour
         // 前作神居当大厅时（Hk1Lobby.Active）没有圣所：大厅就绪看 Lobby.Ready，门前的走动和挑战界面由前作巡视（Hk1Tour）测，这里直接开始连战。
         bool hk1 = Hk1Lobby.Active;
         // 前作的连战转场：每种放到一半截一张（tr-in / tr-out / tr-final.jpg）。
-        Hk1Battle.SetShotDir(hk1 ? shotDir : null);
+        Hk1Battle.SetShotDir(shotDir);
         void LogDoorView(string when)
         {
             HeroController? h = HeroController.SilentInstance;
@@ -1979,10 +1979,10 @@ internal sealed partial class DebugTools : MonoBehaviour
         if (abort == null && GodhomeConfig.Hk1Enabled.Value && Hk1Probe.Available && Hk1Probe.FindGame() != null)
         {
             Check("大厅是前作神居 / the lobby is the hk1 godhome", hk1, hk1 ? GameManager.instance.GetSceneNameString() : $"没用上 / not in use: {Hk1Assets.Failure}");
-            if (hk1)
-            {
-                Check("前作连战转场特效 / hk1 battle transitions", Hk1Battle.Usable, Hk1Battle.Usable ? Hk1Battle.PrefabName : Hk1Battle.Failure);
-            }
+        }
+        if (abort == null)
+        {
+            Check("前作连战转场特效 / hk1 battle transitions", Hk1Battle.Usable, Hk1Battle.Usable ? Hk1Battle.PrefabName : Hk1Battle.Failure);
         }
         PantheonRecord before = GodhomePlugin.Instance.Records.Pantheon(p.Id);
         int attemptsBefore = before.Attempts, clearsBefore = before.Clears;

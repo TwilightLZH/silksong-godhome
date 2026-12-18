@@ -208,7 +208,7 @@ internal sealed class VolumeProbe : MonoBehaviour
         adjusting = false;
     }
 
-    /// <summary>照玩家拖滑块那样依次把音效、音乐、主音量拉到 0 再拉回来，各量 1 秒最响的一刻，记一行。chime：两个都是 0 时再放一次换场铃声。</summary>
+    /// <summary>照玩家拖滑块那样依次把音效、音乐、主音量拉到 0 再拉回来，各量 1 秒最响的一刻，记一行。chime：单独检查换场、通关和雕像回程音量。</summary>
     private System.Collections.IEnumerator Measure(string scene, string label, bool chime)
     {
         GameManager gm = GameManager.instance;
@@ -234,12 +234,19 @@ internal sealed class VolumeProbe : MonoBehaviour
             ("音效音乐都 0 / both 0", soundSet.Append((music, "MusicVolume")).ToArray()),
             ("主音量 0 / master 0", new[] { (master, "MasterVolume") }),
         };
+        int normalSteps = steps.Count;
+        string[] events = { Hk1Battle.EvOut, Hk1Battle.EvFinal, Hk1Battle.EvOutStatue };
         if (chime)
         {
-            steps.Add(("都 0 时放换场铃声 / room chime with both at 0", soundSet.Append((music, "MusicVolume")).ToArray()));
+            foreach (string ev in events)
+            {
+                steps.Add(($"{ev} 音效 0 / SFX 0", soundSet));
+                steps.Add(($"{ev} 主音量 0 / master 0", new[] { (master, "MasterVolume") }));
+            }
         }
-        foreach (var step in steps)
+        for (int index = 0; index < steps.Count; index++)
         {
+            var step = steps[index];
             if (gm == null || gm.GetSceneNameString() != scene || gm.IsInSceneTransition)
             {
                 notes.Add("换场了 / scene changed");
@@ -254,17 +261,29 @@ internal sealed class VolumeProbe : MonoBehaviour
                     m.SetFloat(p, -80f);
                 }
             }
-            string extra = "";
-            if (step.Name.StartsWith("都 0", StringComparison.Ordinal))
+            bool playing = index >= normalSteps;
+            try
             {
-                yield return new WaitForSecondsRealtime(0.2f);
-                extra = Hk1Battle.PlayRoomChime(UnityEngine.SceneManagement.SceneManager.GetActiveScene()) ? "（放了 / played）" : "（没放成 / not played）";
+                string extra = "";
+                if (playing)
+                {
+                    yield return new WaitForSecondsRealtime(0.2f);
+                    string ev = events[(index - normalSteps) / 2];
+                    string parameter = (index - normalSteps) % 2 == 0 ? "SFXVolume" : "MasterVolume";
+                    extra = was.Any(item => item.P == parameter && item.M.GetFloat(parameter, out float value) && value <= -79f)
+                        && Hk1Battle.PlayChime(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), ev)
+                        ? "（放了 / played）" : "（没放成 / not played）";
+                }
+                yield return Loudest();
+                notes.Add($"{step.Name}{extra} {peak:0.0}");
             }
-            yield return Loudest();
-            notes.Add($"{step.Name}{extra} {peak:0.0}");
-            foreach ((AudioMixer m, string p, float v) in was)
+            finally
             {
-                m.SetFloat(p, v);
+                // 铃声有数秒的尾音，先停再还原音量，避免下一项测到上一项的声音。
+                if (playing)
+                    Hk1Battle.StopChime();
+                foreach ((AudioMixer m, string p, float v) in was)
+                    m.SetFloat(p, v);
             }
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 音量探针 {label}（{scene}，{ModeController.Instance?.State}，dBFS）：{string.Join("；", notes)}");

@@ -36,6 +36,7 @@
     "CH_KEYS":  "Up/Down choose  Enter begin  Esc leave  (mouse works too)",
     "CH_CANCEL":  "Leave",
     "PAN_BEGIN":  "Begin",
+    "HALL_SUMMARY":  "Challenge Records",
     "HALL_BINDINGS":  "Bindings",
     "HALL_BINDINGS_UNAVAILABLE":  "The bindings panel could not open. Please try again.",
     "HALL_BINDINGS_DESC":  "Selected bindings apply only to boss challenges during this visit.",
