@@ -111,6 +111,23 @@ internal static class Hk1SceneManagerAwakePatch
     }
 }
 
+/// <summary>暂停、开物品栏：前作的角色混音器跟着丝之歌的一起静音、恢复（Hk1Audio.OnPaused）。</summary>
+[HarmonyPatch(typeof(GameManager), "SetPausedState")]
+internal static class Hk1PauseAudioPatch
+{
+    private static void Postfix(GameManager __instance, bool value)
+    {
+        try
+        {
+            Hk1Audio.OnPaused(__instance, value);
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作的声音跟着暂停出错 / pausing the hk1 sounds failed: {e.Message}");
+        }
+    }
+}
+
 /// <summary>
 /// 场景粒子按地图区编号取（SceneParticlesController.EnableParticles 里 mapZoneParticles[(int)区]）。前作温泉的地图区是前作的编号，
 /// 超出丝之歌这张表，数组越界（实机日志），异常从镜头就位的协程（CameraController.DoPositionToHero）里抛出来，后面的步骤都跳过。

@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.23.1 (2026-12-18)
+
+Fixes sounds in Godhome that still ignored the volume settings. Saves need no changes.
+
+- **Sound effects volume.** In the Hollow Knight Godhome, some sounds followed the master volume but not the sound effects volume: the chime when you find a hidden area or break a hidden wall, the lock icons on the pantheon doors, and the map update at a bench. With sound effects turned down they still played at full volume. They now follow it like everything else.
+- **Music volume.** In the Voltvyrm fight, one layer of the music ignored the music volume and kept playing even at zero. This comes from the base game. In Godhome it now follows the music volume; the fight in a normal save is unchanged.
+- **Pausing.** The ambience in the Hollow Knight rooms kept playing while the game was paused or the inventory was open. It now stops, as the rest of the game's sounds do.
+
+修好神居里剩下几种不受音量设置管的声音。存档不用动。
+
+- **音效音量。** 前作神居里有几种声音只跟主音量走，不跟音效音量走：发现隐藏区域或打通暗墙的提示音、万神殿门上锁图标的声音、坐长椅更新地图的声音。把音效调低，它们还是满音量。现在都跟着音效音量走。
+- **音乐音量。** 伏特维姆那一战里有一层音乐不跟音乐音量走，拉到 0 还在响。这是游戏原本的问题，现在在神居里会跟着走，普通存档里的那一战没有改。
+- **暂停。** 暂停或者打开物品栏时，前作房间的环境声还一直响。现在和游戏里别的声音一样会停下。
+
 ## 0.23.0 (2026-12-17)
 
 A new pantheon results screen, a fix for Deep Pearl with the Mask binding, and no more slow motion before Groal the Great appears. Based on a community contribution (PR #18 by TwilightLZH). Saves need no changes; pantheon records carry over.

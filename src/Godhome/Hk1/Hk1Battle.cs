@@ -684,19 +684,21 @@ internal static class Hk1Battle
                 GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: {RoomChime} was not loaded");
                 return false;
             }
+            // 混音组每次都重新接：音源跨场景一直留着，回标题时游戏会把混音器换成新的一套，
+            // 还接着旧的就成了没有混音组的声源，不管音量设置、直接满音量出声（0.23.1）。
+            AudioSource prefab = GlobalSettings.Audio.Default2DAudioSourcePrefab;
+            if (prefab == null || prefab.outputAudioMixerGroup == null)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: no 2D audio source prefab or mixer group");
+                return false;
+            }
             if (roomSource == null)
             {
-                AudioSource prefab = GlobalSettings.Audio.Default2DAudioSourcePrefab;
-                if (prefab == null)
-                {
-                    GodhomePlugin.Log.LogWarning($"[Godhome] 转场铃声无法播放 / room chime unavailable in {scene.name}: no 2D audio source prefab");
-                    return false;
-                }
                 roomSource = Run().gameObject.AddComponent<AudioSource>();
                 roomSource.playOnAwake = false;
                 roomSource.spatialBlend = 0f;
-                roomSource.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
             }
+            roomSource.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
             roomSource.pitch = cue == null ? 1f : UnityEngine.Random.Range(cue.pitchMin.Value, cue.pitchMax.Value);
             roomSource.PlayOneShot(roomClip, cue?.volume.Value ?? 1f);
             lastChimeScene = scene.handle;

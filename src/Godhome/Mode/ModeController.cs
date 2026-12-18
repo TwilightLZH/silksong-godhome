@@ -242,6 +242,7 @@ internal sealed class ModeController : MonoBehaviour
             if (FightLoading && ScenesOf(CurrentBoss!).Contains(scene.name))
             {
                 Arena.Prepare(scene);
+                FightAudio.Route(scene);
                 // 前作神居：照前作，进战场时前作的连战转场先盖住画面，人进来后揭开（Hk1Battle）。
                 if (State == LoomState.ToFight && scene.name == CurrentBoss!.EntryScene)
                 {

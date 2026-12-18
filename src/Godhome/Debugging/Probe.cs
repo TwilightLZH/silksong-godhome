@@ -23,6 +23,7 @@ namespace Godhome;
 ///   神居战斗里每次混音快照切换（AudioMixerSnapshot.TransitionTo，包括不经过 AudioManager 的）记一行，带调用者。
 /// - arena=场景名前缀：进到这个场景后 10 秒内每 0.1 秒记大黄蜂的位置、速度、血量；0、1、3、6 秒各列一次大黄蜂附近的地面碰撞体和伤害区；
 ///   这些场景里所有 FSM 的状态变化（带事件名）。
+/// - volume、volume=master、volume=once、volume=adjust、volume=title：把音量滑块压到 0，看还有什么声音绕过它（VolumeProbe）。
 /// </summary>
 internal sealed class Probe : MonoBehaviour
 {
@@ -56,6 +57,10 @@ internal sealed class Probe : MonoBehaviour
             else if (part == "audio")
             {
                 p.audioOn = true;
+            }
+            else if (part == "volume" || part.StartsWith("volume=", StringComparison.Ordinal))
+            {
+                host.AddComponent<VolumeProbe>().Mode = part == "volume" ? "" : part.Substring("volume=".Length);
             }
             else if (part.StartsWith("arena=", StringComparison.Ordinal))
             {
@@ -152,7 +157,7 @@ internal sealed class Probe : MonoBehaviour
     /// <summary>
     /// 只在 Safety.EnabledSlots 里的神居存档、配置还开着时探（读了普通存档或别的槽、运行中清空了 Debug.Probe 都停，Codex 审查第七轮 #5、复查 #4 #5）。
     /// </summary>
-    private static bool Allowed(GameManager? gm) =>
+    internal static bool Allowed(GameManager? gm) =>
         gm != null && GodhomeSave.IsGodhome(gm) && GodhomeConfig.IsSlotEnabled(gm.profileID)
         && GodhomeConfig.DebugMode.Value && SameConfig();
 

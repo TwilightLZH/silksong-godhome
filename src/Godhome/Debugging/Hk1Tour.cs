@@ -202,6 +202,123 @@ internal static class Hk1Tour
             Check(quiet < -75f, $"主音量调到 -80 dB 时手办屋没声音了 / with our master at -80 dB the workshop goes silent: "
                 + $"平时 / normal {loud:0.0} dBFS → {quiet:0.0} dBFS（主音量调回 / restored {was:0.#} dB）");
         }
+        // 前作的声源（包括还没生成的预制体）都要经过丝之歌带滑块的混音器。三间屋子各看一次：预制体跟着场景读进来。
+        void CheckLoose(string room)
+        {
+            string loose = Hk1Audio.LooseSources(SceneManager.GetActiveScene());
+            Check(loose.Length == 0, $"{room}：前作的声音受丝之歌音量设置管 / hk1 sounds follow our volume settings{(loose.Length == 0 ? "" : "：没接上的 / not routed " + loose)}");
+        }
+        // 0.23.1：前作的声音跟不跟音效滑块、暂停时停不停。只改运行中的混音器参数（滑块改的那几个），量完调回。
+        // 音乐全程压掉，只听别的声音。1. 照前作放一声界面声（前作 UI 混音器，发现隐藏区域的提示音），音效滑块在原位、拉到 0 各量一次；
+        // 2. 照玩家按暂停，前作房间的环境声应该停，继续以后应该回来。
+        IEnumerator SliderAndPauseTest()
+        {
+            var samples = new float[2048];
+            float peak = -200f;
+            IEnumerator Loudest(float seconds)
+            {
+                peak = -200f;
+                float until = Time.unscaledTime + seconds;
+                while (Time.unscaledTime < until)
+                {
+                    AudioListener.GetOutputData(samples, 0);
+                    double sum = 0;
+                    foreach (float x in samples)
+                    {
+                        sum += x * x;
+                    }
+                    peak = Mathf.Max(peak, (float)(20 * Math.Log10(Math.Sqrt(sum / samples.Length) + 1e-9)));
+                    yield return null;
+                }
+            }
+            var was = new List<(UnityEngine.Audio.AudioMixer M, string P, float V)>();
+            bool Turn(UnityEngine.Audio.AudioMixer? m, string p)
+            {
+                if (m == null || !m.GetFloat(p, out float v))
+                {
+                    return false;
+                }
+                was.Add((m, p, v));
+                m.SetFloat(p, -80f);
+                return true;
+            }
+            void Back()
+            {
+                foreach ((UnityEngine.Audio.AudioMixer m, string p, float v) in was)
+                {
+                    m.SetFloat(p, v);
+                }
+                was.Clear();
+            }
+            AudioSource? prefab = Resources.FindObjectsOfTypeAll<AudioSource>().FirstOrDefault(a => a != null && Hk1Audio.IsHk1Ui(a.outputAudioMixerGroup));
+            AudioClip? clip = Resources.FindObjectsOfTypeAll<AudioClip>().FirstOrDefault(c => c != null && c.name == "secret_discovered_temp");
+            Check(prefab != null && clip != null, $"前作的界面声找得到 / hk1 ui sound found: {prefab?.name ?? "-"} {clip?.name ?? "-"}");
+            var go = new GameObject("Godhome tour ui sound");
+            GameManager gm = GameManager.instance;
+            try
+            {
+                AudioSource src = go.AddComponent<AudioSource>();
+                src.spatialBlend = 0f;
+                src.outputAudioMixerGroup = prefab != null ? prefab.outputAudioMixerGroup : null;
+                if (!Turn(Hk1Audio.MusicOptions, "MusicVolume"))
+                {
+                    Check(false, "音乐滑块的混音器找不到 / music slider mixer not found");
+                    yield break;
+                }
+                if (prefab != null && clip != null)
+                {
+                    // 先量背景：提示音要比它响得多才算真放出来了（接错到音乐滑块时听到的只是环境声，Codex 审查）。
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    yield return Loudest(1f);
+                    float background = peak;
+                    src.PlayOneShot(clip);
+                    yield return Loudest(1.5f);
+                    float loud = peak;
+                    src.Stop();
+                    bool turned = Turn(Hk1Audio.SoundOptions, "SFXVolume") & Turn(Hk1Audio.UiOptions, "UIVolume");
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    src.PlayOneShot(clip);
+                    yield return Loudest(1.5f);
+                    Check(turned && loud > -50f && loud > background + 10f && peak < -75f, $"前作的界面声跟着音效滑块走 / hk1 ui sounds follow the sound slider: 背景 / background {background:0.0}，原位 / normal {loud:0.0} dBFS → 拉到 0 / at zero {peak:0.0} dBFS");
+                    src.Stop();
+                    Back();
+                    Turn(Hk1Audio.MusicOptions, "MusicVolume");
+                }
+                if (!Same() || Scene() != Hk1Lobby.Workshop || PlayerData.instance.disablePause || gm.isPaused)
+                {
+                    Log("暂停静音没测：现在不能暂停 / pause test skipped: cannot pause now");
+                    yield break;
+                }
+                yield return new WaitForSecondsRealtime(0.4f);
+                yield return Loudest(1f);
+                float before = peak;
+                gm.StartCoroutine(gm.PauseGameToggle(false));
+                yield return new WaitForSecondsRealtime(1.2f);
+                bool paused = gm.isPaused;
+                yield return Loudest(1f);
+                float during = peak;
+                if (gm.isPaused)
+                {
+                    gm.StartCoroutine(gm.PauseGameToggle(false));
+                }
+                yield return new WaitForSecondsRealtime(1.2f);
+                yield return Loudest(1f);
+                if (before < -72f)
+                {
+                    Log($"暂停静音判断不了：平时就太安静 / pause test inconclusive, too quiet: {before:0.0} dBFS");
+                }
+                else
+                {
+                    Check(paused && !gm.isPaused && during < -75f && peak > -75f,
+                        $"暂停时前作房间的声音停了，继续后回来 / hk1 room sounds stop while paused and come back: 平时 / normal {before:0.0} → 暂停 / paused {during:0.0} → 继续 / resumed {peak:0.0} dBFS");
+                }
+            }
+            finally
+            {
+                Back();
+                Object.Destroy(go);
+            }
+        }
         IEnumerator Until(Func<bool> ok, float seconds)
         {
             float until = Time.unscaledTime + seconds;
@@ -512,6 +629,7 @@ internal static class Hk1Tour
             MeshRenderer? bpr = bp != null ? bp.GetComponent<MeshRenderer>() : null;
             Check(bpr == null || bpr.sortingOrder == short.MinValue, $"模糊背景板排在最底下 / blur plane sorted to the bottom: {(bpr != null ? bpr.sortingOrder.ToString() : "-")}");
             yield return Shot("atrium-arrive");
+                CheckLoose("前厅 / atrium");
             // 前厅的温泉：大黄蜂要浮在水面上（玩家反馈“大黄蜂不会浮起来”）。
             yield return SpringFloatCheck.Run("前厅 / atrium", "atrium", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
             yield return Shot("atrium-arrive-ui", ui: true);
@@ -634,11 +752,11 @@ internal static class Hk1Tour
                 bool sameNames = wantNames.SetEquals(all.Select(s => s.Name));
                 Check(sameNames, $"雕像 / statues: {all.Count}（要 / want {wantNames.Count}，雕像表 / catalog {StatueCatalog.All.Count}）{(sameNames ? "" : "，展位名对不上 / station names differ")}");
                 // 0.21.2：前作的声源都要走丝之歌那一套混音器（音量设置管得到；以前走前作自己的 Master，声音特别大）。
-                string loose = Hk1Audio.LooseSources(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
-                Check(loose.Length == 0, $"前作的声音受丝之歌音量设置管 / hk1 sounds follow our volume settings{(loose.Length == 0 ? "" : "：没接上的 / not routed " + loose)}");
+                CheckLoose("手办屋 / workshop");
                 // 实测：把丝之歌的主音量临时调到 -80 dB（只改运行中的混音器参数，不碰游戏设置，量完调回），
                 // 手办屋里的声音（前作的雕像、环境声和音乐）应该一起没了；有声音绕过丝之歌那一套就还听得见。
                 yield return MuteTest();
+                yield return SliderAndPauseTest();
                 int painted = all.Count(s => s.MainArt != null && s.MainArt.sprite != null);
                 Check(painted == all.Count, $"换成本作石像 / painted with our statues: {painted}/{all.Count}");
                 Check(all.Where(s => s.Def.Variants.Count > 1).All(s => s.AltArt != null && s.AltArt.sprite != null),
@@ -1055,6 +1173,7 @@ internal static class Hk1Tour
                 if (Scene() == Hk1Lobby.Roof)
                 {
                     yield return Shot("roof-arrive");
+                    CheckLoose("屋顶 / roof");
                     yield return RoofSpringWall();
                     yield return SpringFloatCheck.Run("屋顶 / roof", "roof", (n, ok, d) => Check(ok, $"{n}：{d}"), n => Shot(n));
                     BossSequenceDoor? fifth = Object.FindObjectsByType<BossSequenceDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(d => Hk1Doors.DefOf(d) != null);
