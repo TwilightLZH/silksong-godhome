@@ -753,6 +753,10 @@ find_game() {
         while IFS= read -r lib; do
             [ -n "$lib" ] || continue
             for sub in steamapps SteamApps; do
+                # macOS 默认文件系统不区分大小写，steamapps 与 SteamApps 指向同一目录时跳过重复项。
+                if [ "$sub" = "SteamApps" ] && [ -d "$lib/steamapps" ] && [ "$lib/steamapps" -ef "$lib/SteamApps" ]; then
+                    continue
+                fi
                 acf="$lib/$sub/appmanifest_${STEAM_APPID}.acf"
                 if [ -f "$acf" ]; then
                     idir="$(sed -nE 's/.*"installdir"[[:space:]]+"([^"]+)".*/\1/p' "$acf" | sed -n '1p')"
@@ -768,11 +772,23 @@ find_game() {
         raw+=("${HOME:-}/Games/$STEAM_FOLDER" "${HOME:-}/GOG Games/$STEAM_FOLDER" "${HOME:-}/GOG Games/$STEAM_FOLDER/game")
     fi
     local reg_list='' unreg_list=''
+    local seen_dirs=() prev dup
     for cand in "${raw[@]}"; do
         [ -n "$cand" ] || continue
         g="$(normalize_game_dir "$cand")" || continue
         [[ "$seen" == *"|$g|"* ]] && continue
+        dup=0
+        if [ "${#seen_dirs[@]}" -gt 0 ]; then
+            for prev in "${seen_dirs[@]}"; do
+                if [ "$g" -ef "$prev" ]; then
+                    dup=1
+                    break
+                fi
+            done
+        fi
+        [ "$dup" -eq 1 ] && continue
         seen="${seen}${g}|"
+        seen_dirs+=("$g")
         if steam_buildid "$g" >/dev/null; then reg_list="${reg_list}${g}"$'\n'; else unreg_list="${unreg_list}${g}"$'\n'; fi
     done
     while IFS= read -r cand; do
