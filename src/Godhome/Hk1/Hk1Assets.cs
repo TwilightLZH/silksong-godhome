@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using HutongGames.PlayMaker;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceLocations;
+using UnityEngine.ResourceManagement.ResourceProviders;
 using UnitySceneRepacker;
 using Object = UnityEngine.Object;
 
@@ -33,10 +36,18 @@ internal static class Hk1Assets
     /// 场景文件里回程门叫 door_dreamReturnGG（37 个，扫前作 level470 核实），雕像 Awake 时才接上雕像名（运行时的导出里是 door_dreamReturnGG_GG_Statue_Vengefly）。
     /// </summary>
     internal static readonly (string Scene, string Path) TransitionsHolder = (Hk1Lobby.Workshop, "GG_Statue_Vengefly/door_dreamReturnGG");
+    private const string BindingsHolderPath = "GG_Challenge_Door/Door/Unlocked Set/Inspect";
+    private const string PlatformSidecarSuffix = ".godhome-platform";
 
     private static object? assets;
     private static object? transitionsAsset;
     private static object? bindingsAsset;
+    private static object? cachedCatalogHandle;
+    private static string? cachedPackName;
+    private static string? cachedTransitionsKey;
+    private static string? cachedBindingsKey;
+    private static bool usingOfflineCache;
+    private static bool platformSidecarWritten;
 
     /// <summary>
     /// 带着载体打包失败过（插件找不到这个物体时整份包都失败）：已经不带它重新打包了。
@@ -57,12 +68,12 @@ internal static class Hk1Assets
 
     internal static bool Failed { get; private set; }
 
-    internal static bool Started => assets != null;
+    internal static bool Started => assets != null || cachedCatalogHandle != null;
 
     /// <summary>开始在后台打包（已经开始、或者已经失败就什么都不做）。要在第一次用到之前（标题画面）调。</summary>
     internal static void StartPrepare()
     {
-        if (assets != null || Failed)
+        if (assets != null || cachedCatalogHandle != null || Failed)
         {
             return;
         }
@@ -77,10 +88,21 @@ internal static class Hk1Assets
             Fail("前作的场景管理器没改绑 / the hk1 scene manager was not remapped (see the earlier log)");
             return;
         }
-        GameDir = Hk1Probe.FindGame();
+        GameDir = Hk1Probe.FindGame(out string? rejectReason);
         if (GameDir == null)
         {
-            Fail("找不到前作（空洞骑士）的安装目录 / Hollow Knight install not found");
+            if (TryBeginFromOfflineCache(rejectReason))
+            {
+                return;
+            }
+            if (!string.IsNullOrEmpty(rejectReason))
+            {
+                Fail($"没有兼容的 Unity 6 前作目录（{rejectReason}），且无可用本地缓存 / no compatible Unity 6 Hollow Knight install ({rejectReason}) and no usable local cache");
+            }
+            else
+            {
+                Fail("找不到前作（空洞骑士）的安装目录，且无可用本地缓存 / Hollow Knight install not found and no usable local cache");
+            }
             return;
         }
         try
@@ -108,10 +130,17 @@ internal static class Hk1Assets
             nextReq[s] = a.RequestScene(s);
         }
         object? trans = withHolder ? a.Request(TransitionsHolder.Scene, TransitionsHolder.Path) : null;
-        object? binds = a.Request(Hk1Lobby.Atrium, "GG_Challenge_Door/Door/Unlocked Set/Inspect");
+        object? binds = a.Request(Hk1Lobby.Atrium, BindingsHolderPath);
         a.Prepare();
         // Prepare 成功后再替换旧状态，并释放先前未加载的旧 RepackedAssets 句柄。
         DisposeQuietly(assets);
+        ReleaseCatalogQuietly(cachedCatalogHandle);
+        cachedCatalogHandle = null;
+        cachedPackName = null;
+        cachedTransitionsKey = null;
+        cachedBindingsKey = null;
+        usingOfflineCache = false;
+        platformSidecarWritten = false;
         requested.Clear();
         located.Clear();
         failedScenes.Clear();
@@ -122,6 +151,353 @@ internal static class Hk1Assets
         transitionsAsset = trans;
         bindingsAsset = binds;
         assets = a;
+    }
+
+    /// <summary>
+    /// 当前本机没有兼容的 Unity 6 前作目录时（例如玩家把 Steam 一代切回 1.5.78 / 1.4.3.2 玩一代 Mod，或卸载了一代），
+    /// 扫描 UnitySceneRepacker 缓存目录，若存在之前由本机正版 Unity 6 一代打包好的完整缓存，则直接通过 RepackedCatalog.Load 复用。
+    /// </summary>
+    private static bool TryBeginFromOfflineCache(string? rejectReason)
+    {
+        string? cacheRoot;
+        uint formatVersion;
+        try
+        {
+            cacheRoot = GetRepackerCacheDir();
+            formatVersion = GetRepackerFormatVersion();
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 检查前作本地缓存失败 / checking local hk1 cache failed: {e.GetBaseException().Message}");
+            return false;
+        }
+        if (string.IsNullOrEmpty(cacheRoot) || !Directory.Exists(cacheRoot))
+        {
+            return false;
+        }
+
+        string currentPlatform = Application.platform.ToString();
+        (string CatalogPath, string CacheDir, string PackName, bool HasTrans, bool HasBinds, HashSet<string> CachedScenes, DateTime UpdatedUtc)? best = null;
+        string[] packCandidates = { PackName, PackName + "-scenes" };
+
+        string[] subDirs;
+        try
+        {
+            subDirs = Directory.GetDirectories(cacheRoot);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        foreach (string subDir in subDirs)
+        {
+            if (!ValidateCacheFingerprint(subDir, formatVersion, currentPlatform, out string? skipReason))
+            {
+                if (skipReason != null)
+                {
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 跳过不可复用的前作缓存 {Path.GetFileName(subDir)} / skipping cached hk1 pack {Path.GetFileName(subDir)}: {skipReason}");
+                }
+                continue;
+            }
+            string depsDir = Path.Combine(subDir, "deps");
+            if (!Directory.Exists(depsDir))
+            {
+                continue;
+            }
+            foreach (string pack in packCandidates)
+            {
+                string catalogPath = Path.Combine(subDir, pack + ".catalog.bin");
+                string scenesBundle = Path.Combine(subDir, pack + ".scenes.bundle");
+                string reqPath = Path.Combine(subDir, pack + ".requests.json");
+                if (!File.Exists(catalogPath) || !File.Exists(scenesBundle) || !File.Exists(reqPath))
+                {
+                    continue;
+                }
+                string sidecarPath = Path.Combine(subDir, pack + PlatformSidecarSuffix);
+                if (File.Exists(sidecarPath))
+                {
+                    string savedPlatform = File.ReadAllText(sidecarPath).Trim();
+                    if (!string.IsNullOrEmpty(savedPlatform) && !string.Equals(savedPlatform, currentPlatform, StringComparison.OrdinalIgnoreCase))
+                    {
+                        GodhomePlugin.Log.LogInfo($"[Godhome] 跳过跨平台前作缓存 {Path.GetFileName(subDir)}（缓存平台 {savedPlatform}，当前 {currentPlatform}）/ skipping cross-platform hk1 cache ({savedPlatform} vs {currentPlatform})");
+                        continue;
+                    }
+                }
+                if (!ValidateCacheRequests(reqPath, out bool hasTrans, out bool hasBinds, out HashSet<string> cachedScenes))
+                {
+                    continue;
+                }
+                bool hasBundle = File.Exists(Path.Combine(subDir, pack + ".bundle"));
+                if ((hasTrans || hasBinds) && !hasBundle)
+                {
+                    hasTrans = false;
+                    hasBinds = false;
+                }
+                DateTime updatedUtc = File.GetLastWriteTimeUtc(catalogPath);
+                // 优先选包含载体的完整包（godhome-hk1），同级别选最新打包的缓存。
+                bool better = best == null
+                    || (pack == PackName && best.Value.PackName != PackName)
+                    || (pack == best.Value.PackName && updatedUtc > best.Value.UpdatedUtc);
+                if (better)
+                {
+                    best = (catalogPath, subDir, pack, hasTrans, hasBinds, cachedScenes, updatedUtc);
+                }
+            }
+        }
+
+        if (best == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            object handle = BeginFromCatalog(best.Value.CatalogPath);
+            DisposeQuietly(assets);
+            ReleaseCatalogQuietly(cachedCatalogHandle);
+            assets = null;
+            transitionsAsset = null;
+            bindingsAsset = null;
+            cachedCatalogHandle = handle;
+            cachedPackName = best.Value.PackName;
+            cachedTransitionsKey = best.Value.HasTrans
+                ? $"{best.Value.PackName}/{TransitionsHolder.Scene}/{TransitionsHolder.Path}.prefab".ToLowerInvariant()
+                : null;
+            cachedBindingsKey = best.Value.HasBinds
+                ? $"{best.Value.PackName}/{Hk1Lobby.Atrium}/{BindingsHolderPath}.prefab".ToLowerInvariant()
+                : null;
+            usingOfflineCache = true;
+            platformSidecarWritten = true;
+            requested.Clear();
+            located.Clear();
+            failedScenes.Clear();
+            foreach (string s in Scenes)
+            {
+                if (best.Value.CachedScenes.Contains(s))
+                {
+                    requested[s] = $"{best.Value.PackName}/{s}";
+                }
+            }
+            GameDir = $"cache:{best.Value.CacheDir}";
+            string why = !string.IsNullOrEmpty(rejectReason) ? $"（当前前作不可用：{rejectReason}）" : "（未检测到当前安装的 Unity 6 前作）";
+            GodhomePlugin.Log.LogInfo($"[Godhome] 前作神居：复用本机已打包缓存 {best.Value.CacheDir}（{best.Value.PackName}）{why} / hk1 godhome: reusing local repacked cache {best.Value.CacheDir} ({best.Value.PackName})");
+            return true;
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 复用前作本地缓存失败 / reusing local hk1 cache failed ({best.Value.CatalogPath}): {e.GetBaseException().Message}");
+            return false;
+        }
+    }
+
+    private static bool ValidateCacheFingerprint(string cacheSubDir, uint expectedFormatVersion, string currentPlatform, out string? skipReason)
+    {
+        skipReason = null;
+        string fpPath = Path.Combine(cacheSubDir, "fingerprint");
+        if (!File.Exists(fpPath))
+        {
+            return false;
+        }
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(fpPath);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        if (lines.Length < 4)
+        {
+            skipReason = "fingerprint 格式不完整 / incomplete fingerprint";
+            return false;
+        }
+        if (lines[0].Trim() != expectedFormatVersion.ToString())
+        {
+            skipReason = $"缓存格式版本 {lines[0].Trim()} != {expectedFormatVersion} / format version mismatch";
+            return false;
+        }
+        string origPath = lines[1].Trim();
+        if (!IsCachedSourcePathCompatible(origPath, currentPlatform))
+        {
+            skipReason = $"来源路径疑似属于其他操作系统（{origPath}）/ cached source path appears to be from another OS";
+            return false;
+        }
+        string rules = lines[3];
+        if (!rules.Contains("\"script\":\"SceneManager\"") || !rules.Contains("\"script\":\"CustomSceneManager\"")
+            || !rules.Contains("fsm.preprocessed") || !rules.Contains("eventHandlerComponentsAdded"))
+        {
+            skipReason = "缓存缺少必需的脚本重写规则 / missing required script rewrite rules";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool IsCachedSourcePathCompatible(string origPath, string currentPlatform)
+    {
+        if (string.IsNullOrEmpty(origPath))
+        {
+            return true;
+        }
+        bool looksWindows = (origPath.Length >= 2 && origPath[1] == ':') || origPath.StartsWith("\\\\", StringComparison.Ordinal);
+        bool looksPosix = origPath.StartsWith("/", StringComparison.Ordinal);
+        bool looksMac = origPath.StartsWith("/Users/", StringComparison.Ordinal) || origPath.StartsWith("/Applications/", StringComparison.Ordinal);
+        bool looksLinux = origPath.StartsWith("/home/", StringComparison.Ordinal) || origPath.StartsWith("/mnt/", StringComparison.Ordinal) || origPath.StartsWith("/run/media/", StringComparison.Ordinal);
+        if (currentPlatform == nameof(RuntimePlatform.WindowsPlayer) || currentPlatform == nameof(RuntimePlatform.WindowsEditor))
+        {
+            return !looksPosix;
+        }
+        if (currentPlatform == nameof(RuntimePlatform.OSXPlayer) || currentPlatform == nameof(RuntimePlatform.OSXEditor))
+        {
+            return !looksWindows && !looksLinux;
+        }
+        if (currentPlatform == nameof(RuntimePlatform.LinuxPlayer) || currentPlatform == nameof(RuntimePlatform.LinuxEditor))
+        {
+            return !looksWindows && !looksMac;
+        }
+        return true;
+    }
+
+    private static bool ValidateCacheRequests(string reqPath, out bool hasTrans, out bool hasBinds, out HashSet<string> cachedScenes)
+    {
+        hasTrans = false;
+        hasBinds = false;
+        cachedScenes = new HashSet<string>(StringComparer.Ordinal);
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(reqPath);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        if (lines.Length < 2)
+        {
+            return false;
+        }
+        string objectsJson = lines[0];
+        for (int i = 1; i < lines.Length; i++)
+        {
+            string s = lines[i].Trim();
+            if (s.Length > 0)
+            {
+                cachedScenes.Add(s);
+            }
+        }
+        // 核心大厅三个场景必须都在缓存里（温泉和蓝血房缺失时可按可选场景降级，但优先要求 5 个都在）。
+        if (!cachedScenes.Contains(Hk1Lobby.Atrium) || !cachedScenes.Contains(Hk1Lobby.Roof) || !cachedScenes.Contains(Hk1Lobby.Workshop))
+        {
+            return false;
+        }
+        hasTrans = objectsJson.Contains(TransitionsHolder.Path, StringComparison.Ordinal);
+        hasBinds = objectsJson.Contains(BindingsHolderPath, StringComparison.Ordinal);
+        return true;
+    }
+
+    private static void TryWritePlatformSidecar()
+    {
+        if (platformSidecarWritten || usingOfflineCache || string.IsNullOrEmpty(GameDir))
+        {
+            return;
+        }
+        platformSidecarWritten = true;
+        try
+        {
+            string? cacheRoot = GetRepackerCacheDir();
+            if (string.IsNullOrEmpty(cacheRoot) || !Directory.Exists(cacheRoot))
+            {
+                return;
+            }
+            string expectedFull = Path.GetFullPath(GameDir);
+            StringComparison cmp = Hk1Probe.IsCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            string pack = holderDropped ? PackName + "-scenes" : PackName;
+            foreach (string subDir in Directory.GetDirectories(cacheRoot))
+            {
+                string fpPath = Path.Combine(subDir, "fingerprint");
+                if (!File.Exists(fpPath))
+                {
+                    continue;
+                }
+                string[] lines = File.ReadAllLines(fpPath);
+                if (lines.Length >= 2 && string.Equals(lines[1].Trim(), expectedFull, cmp))
+                {
+                    File.WriteAllText(Path.Combine(subDir, pack + PlatformSidecarSuffix), Application.platform.ToString());
+                    break;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 侧车平台标记写失败不影响正常运行。
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string GetRepackerCacheDir() => UnitySceneRepackerPlugin.CacheDir;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint GetRepackerFormatVersion() => GameRepacker.FormatVersion;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object BeginFromCatalog(string catalogPath) => RepackedCatalog.Load(catalogPath);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReleaseCatalogQuietly(object? boxedHandle)
+    {
+        if (boxedHandle == null)
+        {
+            return;
+        }
+        try
+        {
+            var handle = (AsyncOperationHandle<RepackedCatalog>)boxedHandle;
+            if (handle.IsValid())
+            {
+                if (handle.IsDone && handle.Status == AsyncOperationStatus.Succeeded)
+                {
+                    handle.Result?.Dispose();
+                }
+                Addressables.Release(handle);
+            }
+        }
+        catch (Exception)
+        {
+            // 释放旧缓存目录句柄失败可忽略。
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IResourceLocation LocateFromCatalog(object boxedHandle, string key)
+    {
+        var handle = (AsyncOperationHandle<RepackedCatalog>)boxedHandle;
+        RepackedCatalog catalog = handle.WaitForCompletion();
+        if (handle.Status != AsyncOperationStatus.Succeeded || catalog == null)
+        {
+            throw new InvalidOperationException($"loading cached catalog failed: {handle.OperationException?.Message ?? handle.Status.ToString()}");
+        }
+        if (!catalog.Locator.Locate(key, typeof(SceneInstance), out IList<IResourceLocation> locs) || locs == null || locs.Count == 0)
+        {
+            throw new KeyNotFoundException($"{key} is not in the cached catalog");
+        }
+        return locs[0];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static AsyncOperationHandle<GameObject> LoadAssetFromCatalog(object boxedHandle, string key)
+    {
+        var handle = (AsyncOperationHandle<RepackedCatalog>)boxedHandle;
+        RepackedCatalog catalog = handle.WaitForCompletion();
+        if (handle.Status != AsyncOperationStatus.Succeeded || catalog == null)
+        {
+            throw new InvalidOperationException($"loading cached catalog failed: {handle.OperationException?.Message ?? handle.Status.ToString()}");
+        }
+        if (!catalog.Locator.Locate(key, typeof(GameObject), out IList<IResourceLocation> locs) || locs == null || locs.Count == 0)
+        {
+            throw new KeyNotFoundException($"{key} is not in the cached catalog");
+        }
+        return Addressables.LoadAssetAsync<GameObject>(locs[0]);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -166,9 +542,29 @@ internal static class Hk1Assets
     }
 
     /// <summary>开始加载连战转场特效的载体（打包好以后）。用不了返回 null。句柄一直留着（放掉的话包会卸载，特效的图和声音跟着没了）。</summary>
-    internal static AsyncOperationHandle<GameObject>? LoadTransitionsHolder() => LoadHolder(transitionsAsset, "battle transitions");
+    internal static AsyncOperationHandle<GameObject>? LoadTransitionsHolder() =>
+        usingOfflineCache ? LoadCachedHolder(cachedTransitionsKey, "battle transitions") : LoadHolder(transitionsAsset, "battle transitions");
 
-    internal static AsyncOperationHandle<GameObject>? LoadBindingsHolder() => LoadHolder(bindingsAsset, "binding effects");
+    internal static AsyncOperationHandle<GameObject>? LoadBindingsHolder() =>
+        usingOfflineCache ? LoadCachedHolder(cachedBindingsKey, "binding effects") : LoadHolder(bindingsAsset, "binding effects");
+
+    private static AsyncOperationHandle<GameObject>? LoadCachedHolder(string? key, string name)
+    {
+        if (Failed || cachedCatalogHandle == null || string.IsNullOrEmpty(key))
+        {
+            return null;
+        }
+        try
+        {
+            holderLoaded = true;
+            return LoadAssetFromCatalog(cachedCatalogHandle, key);
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作缓存特效加载不了 / cached hk1 {name} failed to load: {e.GetBaseException().Message}");
+            return null;
+        }
+    }
 
     private static AsyncOperationHandle<GameObject>? LoadHolder(object? asset, string name)
     {
@@ -236,25 +632,27 @@ internal static class Hk1Assets
         {
             return loc;
         }
-        if (Failed || failedScenes.Contains(scene) || assets == null || !requested.TryGetValue(scene, out object? rs))
+        if (Failed || failedScenes.Contains(scene) || (assets == null && cachedCatalogHandle == null) || !requested.TryGetValue(scene, out object? rs))
         {
             return null;
         }
         try
         {
-            loc = LocateScene(rs);
+            loc = usingOfflineCache ? LocateFromCatalog(cachedCatalogHandle!, (string)rs) : LocateScene(rs);
             located[scene] = loc;
+            TryWritePlatformSidecar();
             return loc;
         }
         catch (Exception e)
         {
             string why = $"找不到 {scene} 的位置 / locating {scene} failed: {e.GetBaseException().Message}";
-            if (transitionsAsset != null && located.Count == 0 && !holderLoaded && DropHolder(why) && !Failed && requested.TryGetValue(scene, out object? again))
+            if (!usingOfflineCache && transitionsAsset != null && located.Count == 0 && !holderLoaded && DropHolder(why) && !Failed && requested.TryGetValue(scene, out object? again))
             {
                 try
                 {
                     loc = LocateScene(again);
                     located[scene] = loc;
+                    TryWritePlatformSidecar();
                     return loc;
                 }
                 catch (Exception e2)
@@ -278,7 +676,7 @@ internal static class Hk1Assets
     private static IResourceLocation LocateScene(object rs) => ((RepackedScene)rs).Locate();
 
     /// <summary>试验（Hk1Probe）共用这份包里的场景（同一批依赖包不能加载两次）。不在这份包里返回 null。</summary>
-    internal static object? SharedScene(string scene) => requested.TryGetValue(scene, out object? rs) ? rs : null;
+    internal static object? SharedScene(string scene) => !usingOfflineCache && requested.TryGetValue(scene, out object? rs) ? rs : null;
 
     /// <summary>运行中发现用不了（场景进不去）：之后都当成失败。</summary>
     internal static void MarkFailed(string why) => Fail(why);
@@ -297,9 +695,14 @@ internal static class Hk1Assets
     {
         Failed = true;
         Failure = why;
+        ReleaseCatalogQuietly(cachedCatalogHandle);
+        cachedCatalogHandle = null;
+        usingOfflineCache = false;
         requested.Clear();
         transitionsAsset = null;
         bindingsAsset = null;
+        cachedTransitionsKey = null;
+        cachedBindingsKey = null;
         GodhomePlugin.Log.LogWarning($"[Godhome] 前作神居用不了，用织忆圣所 / hk1 godhome unavailable, using the Loom sanctum: {why}");
     }
 }

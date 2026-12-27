@@ -38,9 +38,17 @@ internal static class Hk1Probe
     /// <summary>UnitySceneRepacker 插件装了没有（没装就不碰它的类型）。</summary>
     internal static bool Available => Chainloader.PluginInfos.ContainsKey(RepackerId);
 
+    /// <summary>当前文件系统默认是否大小写不敏感（Windows 与 macOS APFS 默认均不区分大小写）。</summary>
+    internal static bool IsCaseInsensitiveFileSystem =>
+        Path.DirectorySeparatorChar == '\\' || Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.OSXEditor;
+
     /// <summary>找前作的安装目录：配置 → 和丝之歌同一个 steamapps/common → 本机 Steam 库（Windows 注册表与各盘 / macOS / Linux Flatpak &amp; Snap）。返回归一化后的安装根目录。</summary>
-    internal static string? FindGame()
+    internal static string? FindGame() => FindGame(out _);
+
+    /// <summary>找前作的安装目录；若所有候选目录都因版本/平台不兼容被跳过，通过 lastRejectReason 返回第一条有意义的拒绝原因。</summary>
+    internal static string? FindGame(out string? lastRejectReason)
     {
+        lastRejectReason = null;
         var cands = new List<string>();
         string cfg = GodhomeConfig.Hk1GameDir.Value?.Trim().Trim('"') ?? "";
         if (cfg.Length > 0)
@@ -119,7 +127,7 @@ internal static class Hk1Probe
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 找前作目录出错 / looking for Hollow Knight failed: {e.Message}");
         }
-        var seen = new HashSet<string>(Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var seen = new HashSet<string>(IsCaseInsensitiveFileSystem ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string c in cands)
         {
             string key = c;
@@ -144,6 +152,7 @@ internal static class Hk1Probe
             }
             if (rejectReason != null)
             {
+                lastRejectReason ??= rejectReason;
                 GodhomePlugin.Log.LogWarning($"[Godhome] 跳过不兼容的前作目录 {c} / skipping incompatible Hollow Knight install {c}: {rejectReason}");
             }
         }
@@ -210,8 +219,12 @@ internal static class Hk1Probe
                 string raw = m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"");
                 if (raw.Length >= 2 && (raw.Contains('/') || raw.Contains('\\')))
                 {
-                    cands.Add(Path.Combine(raw, "steamapps", "common", "Hollow Knight"));
-                    cands.Add(Path.Combine(raw, "SteamApps", "common", "Hollow Knight"));
+                    string lower = Path.Combine(raw, "steamapps", "common", "Hollow Knight");
+                    cands.Add(lower);
+                    if (!IsCaseInsensitiveFileSystem)
+                    {
+                        cands.Add(Path.Combine(raw, "SteamApps", "common", "Hollow Knight"));
+                    }
                 }
             }
         }
