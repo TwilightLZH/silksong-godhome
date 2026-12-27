@@ -84,12 +84,16 @@ internal sealed class Hk1HotSpring : MonoBehaviour
         {
             return;
         }
-        if (body == null || body.gameObject != hero.gameObject)
+        // KeepHornet 每帧跟随小骑士，用正在操控的实体判断进出水，避免切换角色或两者错帧时误判。
+        var knight = KnightCompat.ActiveHero;
+        GameObject actor = knight != null ? knight.gameObject : hero.gameObject;
+        if (body == null || body.gameObject != actor)
         {
-            body = hero.GetComponent<Collider2D>();
+            ResetTimers();
+            body = actor.GetComponent<Collider2D>();
         }
         // 回复只算前作温泉自己的水域（前厅的水面连着整片湖，湖里别处不回复）；大黄蜂浮着时身体照样伸进这块水域。
-        if (body == null || !body.enabled || !water.Distance(body).isOverlapped)
+        if (body == null || !body.enabled || knight != null && KnightCompat.Busy || !water.Distance(body).isOverlapped)
         {
             ResetTimers();
             return;

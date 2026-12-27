@@ -905,7 +905,7 @@ internal static class Hk1Hall
                 }
                 GameManager gm = GameManager.UnsafeInstance;
                 HeroController hero = HeroController.SilentInstance;
-                if (gm != null && !gm.IsInSceneTransition && !gm.IsGamePaused() && hero != null && hero.acceptingInput && hero.CanInteract())
+                if (gm != null && !gm.IsInSceneTransition && !gm.IsGamePaused() && hero != null && hero.CanInteract())
                 {
                     inspect.gameObject.SetActive(true);
                     GodhomePlugin.Log.LogWarning($"[Godhome] 回程后补开雕像交互 / reopened statue inspect region: {inspect.parent.name}");

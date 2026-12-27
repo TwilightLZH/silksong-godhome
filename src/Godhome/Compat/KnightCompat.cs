@@ -25,11 +25,11 @@ namespace Godhome;
 /// - 束缚：骨钉伤害、灵魂上限、护符（面具上限走 BossSequenceController.BoundShell，小骑士本来就看它）。
 /// - 站位、坠落保护、温泉、长椅的灵魂、开场演出的输入锁、换场时的保护。
 /// - 进场通知来两次（两个角色各走一遍进场），第二次不算（ModeController.OnSceneEntered 的 arrivedRoom）。
-/// - 切换角色：神居里只有在大厅、人能自由活动时才让切（TogglePrefix）。
+/// - 切换角色：战斗和休息时也可以切，保护受击、死亡与换场等动作。
 ///
 /// 全部用反射，不引用它的程序集：没装时什么都不做；它改了成员名、对不上时只记一条警告，本模组照常用。
 /// </summary>
-internal static class KnightCompat
+internal static partial class KnightCompat
 {
     internal const string PluginId = "io.github.shownyoung.knightinsilksong";
 
@@ -83,6 +83,8 @@ internal static class KnightCompat
 
     /// <summary>现在玩的是小骑士。</summary>
     internal static bool Active => Installed && isKnight() && knightHero() != null;
+
+    internal static MonoBehaviour? ActiveHero => Active ? knightHero() : null;
 
     /// <summary>小骑士这次死亡由我们处理（死亡演出的 FSM 看它，见 KnightDeathEvent）。</summary>
     internal static bool DyingInMode { get; private set; }
@@ -215,9 +217,44 @@ internal static class KnightCompat
         harmony.Patch(Method(hero, "TakeHealth", 1), prefix: My(nameof(SpecialDamagePrefix), Priority.First));
         harmony.Patch(Method(dataType, "TakeHealth", 1), prefix: My(nameof(HurtPrefix)), postfix: My(nameof(HurtPostfix)));
         harmony.Patch(Method(SlotType(main), "SaveSave", 0), prefix: My(nameof(SavePrefix)), finalizer: My(nameof(SaveFinalizer)));
-        harmony.Patch(Method(main, "ToggleKnight", 0), prefix: My(nameof(TogglePrefix), Priority.First));
+        BindSwitch(main);
+        harmony.Patch(Method(main, "ToggleKnight", 0), prefix: My(nameof(TogglePrefix), Priority.First),
+            postfix: My(nameof(TogglePostfix), Priority.Last));
+        harmony.Patch(Method(dataType, "MaxHealth", 0), prefix: My(nameof(AllowFullHeal)));
+        harmony.Patch(Method(dataType, "AddHealth", 1), postfix: My(nameof(NoteLateHeal)));
+        PatchDamage(harmony);
+        PatchDashTransition(harmony, hero);
         // 回标题时 0.7.1 也用 ToggleKnight 切回大黄蜂，那一次必须放行。它在这个方法的前缀里切，我们排在它前面。
         harmony.Patch(AccessTools.Method(typeof(GameManager), nameof(GameManager.ReturnToMainMenu)), prefix: My(nameof(QuitPrefix), Priority.First), finalizer: My(nameof(QuitFinalizer)));
+        // 这些入口是额外的适配点。以后小骑士改了签名，也不能连带撤掉战斗、快照和死亡处理。
+        try
+        {
+            var get = Method(dataType, "GetBool", 1);
+            var set = Method(dataType, "SetBool", 2);
+            harmony.Patch(get, prefix: My(nameof(ProgressBoolPrefix)));
+            harmony.Patch(set, prefix: My(nameof(ProgressSetBoolPrefix)));
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士神居解锁适配失败 / Knight unlock patch failed: {e.Message}");
+        }
+        try
+        {
+            knightCanInteract = Method(hero, "CanInteract", 0);
+            harmony.Patch(AccessTools.Method(typeof(HeroController), nameof(HeroController.CanInteract)), prefix: My(nameof(CanInteractPrefix)));
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士交互适配失败 / Knight interaction patch failed: {e.Message}");
+        }
+        try
+        {
+            harmony.Patch(AccessTools.Method(typeof(GGCheckBoundSoul), nameof(GGCheckBoundSoul.OnEnter)), prefix: My(nameof(SoulHudPrefix)));
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士束缚显示适配失败 / Knight binding HUD patch failed: {e.Message}");
+        }
         FieldInfo toggled = Field(main, "OnToggleKnight");
         toggled.SetValue(plugin, Delegate.Combine((Delegate?)toggled.GetValue(plugin), new Action<bool>(OnToggled)));
     }
@@ -280,7 +317,7 @@ internal static class KnightCompat
         end.Actions = new FsmStateAction[] { new KnightDeathEvent { EventName = "WHITE PALACE" } }.Concat(end.Actions).ToArray();
     }
 
-    private static bool TakeDamagePrefix() => !Shielded(special: false);
+    private static bool TakeDamagePrefix() => !(InGodhome && HeroInvincibilitySource.IsActive) && !Shielded(special: false);
 
     /// <summary>不走 TakeDamage 的伤害（激流、盐）：和大黄蜂的 DoSpecialDamage 一样算难度（TierSpecialDamagePatch），换场后不再受旧场地的伤害。</summary>
     private static bool SpecialDamagePrefix(ref int __0)
@@ -327,6 +364,7 @@ internal static class KnightCompat
             }
         }
         snapshotOwner = kd;
+        usedKnight = Active;
         snapshot = JsonUtility.ToJson(kd);
     }
 
@@ -367,6 +405,7 @@ internal static class KnightCompat
 
     private static void Forget()
     {
+        usedKnight = false;
         snapshot = null;
         snapshotOwner = null;
     }
@@ -419,7 +458,7 @@ internal static class KnightCompat
 
     /// <summary>
     /// 套上束缚（Bindings.Apply 之后，快照已经拍好）。骨钉压到和织针束缚同一级的伤害；护符照前作全部不算装备；
-    /// 灵魂上限 33、没有备用。面具不用管：Knight.PlayerData.CurrentMaxHealth 自己看 BoundShell。
+    /// 灵魂上限 33、没有备用。面具保留原有格数，超出 CurrentMaxHealth 的格子由前作 HUD 显示封印。
     /// </summary>
     internal static void ApplyBindings(Binding b)
     {
@@ -461,7 +500,11 @@ internal static class KnightCompat
             soul(kd) = Math.Min(soul(kd), BoundSoulMax);
             reserve(kd) = 0;
         }
-        Refresh(charms);
+        if ((bound & Binding.Mask) != 0 && Active)
+        {
+            health(kd) = Math.Min(health(kd), MaxHealth(kd));
+        }
+        Refresh(charms, (bound & Binding.Mask) != 0);
     }
 
     /// <summary>解开束缚：改回套之前的值。</summary>
@@ -484,13 +527,13 @@ internal static class KnightCompat
             {
                 charmsBefore.ForEach(i => charmOn[i]!(kd) = true);
             }
-            Refresh((was & Binding.Charm) != 0);
+            Refresh((was & Binding.Charm) != 0, (was & Binding.Mask) != 0);
         }
         charmsBefore.Clear();
     }
 
     /// <summary>数值改了以后通知小骑士和它的血条、魂瓶（照前作 BossSequenceController.ApplyBindings / RestoreBindings 发的事件）。</summary>
-    private static void Refresh(bool charms)
+    private static void Refresh(bool charms, bool masks)
     {
         if (!Active)
         {
@@ -508,9 +551,27 @@ internal static class KnightCompat
                 healthBlue(kd) = Math.Min(blue, healthBlue(kd));
             }
             PlayMakerFSM.BroadcastEvent("UPDATE NAIL DAMAGE");
+            if (masks && hudObject.GetValue(owner) is GameObject hud && hud != null)
+            {
+                // HERO HEALED FULL 只补空格，已经亮着的面具要重新走 Check Bound 才能上锁和解锁。
+                foreach (PlayMakerFSM fsm in hud.GetComponentsInChildren<PlayMakerFSM>())
+                {
+                    if (fsm.FsmName == "health_display")
+                    {
+                        fsm.SendEvent("CHARM INDICATOR CHECK");
+                    }
+                }
+            }
             EventRegister.SendEvent((bound & Binding.Silk) != 0 ? EventRegisterEvents.BindVesselOrb : EventRegisterEvents.UnbindVesselOrb);
             GameManager gm = GameManager.instance;
-            gm.soulOrb_fsm.SendEvent("MP LOSE");
+            // Bound 隐藏整瓶贴图却不清它的标记。满魂进场且全程没用魂时，解锁后也要能重新点亮。
+            if ((bound & Binding.Silk) != 0 && gm.soulOrb_fsm.FsmVariables.FindFsmBool("Orb Filled") is { } filled)
+            {
+                filled.Value = false;
+            }
+            // MP LOSE 会等液面收缩的动画，期间收不到紧接着开战回满发来的 MP GAIN。
+            // MP SET 也检查束缚，但直接按当前值重画，同一帧就能继续接收加魂。
+            gm.soulOrb_fsm.SendEvent("MP SET");
             gm.soulVessel_fsm.SendEvent("MP RESERVE DOWN");
         }
         catch (Exception e)
@@ -521,38 +582,38 @@ internal static class KnightCompat
 
     private static int MaxHealth(object kd) => (int)currentMax.Invoke(kd, null);
 
+    // 前作的动作先查 IsInSequence，神居的连战和单挑都没有那份数据。
+    // 只让小骑士当前的魂瓶走自己的 Bound / Bound Full 分支，保留原来的液面刻度和消耗动画。
+    private static bool SoulHudPrefix(GGCheckBoundSoul __instance)
+    {
+        if (!Bindings.Has(Binding.Silk) || !Active || GameManager.UnsafeInstance?.soulOrb_fsm is not { } orb
+            || orb == null || !ReferenceEquals(__instance.Fsm, orb.Fsm))
+        {
+            return true;
+        }
+        __instance.Fsm.Event(__instance.boundEvent);
+        __instance.Finish();
+        return false;
+    }
+
     // ───────────────────────────── 切换 ─────────────────────────────
 
     private static bool quitting;
 
-    private static void QuitPrefix() => quitting = true;
+    private static void QuitPrefix()
+    {
+        quitting = true;
+        // KIS 在回标题的前缀里就切回大黄蜂。要在 KeepHornet 还原碰撞体之前退出当前水域，
+        // 否则切场时会走 TumbleOut，部分旧版 DebugMod 在这里调用了已移除的 ExitedWater(bool)。
+        if (Active && HeroController.SilentInstance is { } hero && hero != null
+            && hero.TryGetComponent(out HeroWaterController water))
+        {
+            Hk1SpringSurface.TryExitKnightWater(water);
+        }
+    }
 
     private static void QuitFinalizer() => quitting = false;
 
-    /// <summary>
-    /// 玩家按了切换键。神居里只有在大厅、人能自由活动时才切（Codex 审查第五十九轮）：
-    /// - 两个角色各有各的血，战斗、万神殿途中能切就等于多一条命，成绩也不作数了；
-    /// - 0.7.1 按下就切，不管人是不是死了、在换场、刚挨打：死亡演出和进场的协程跟着中断，切回来人是死的、动不了，或者一直无敌。
-    /// 别的存档不管。
-    /// </summary>
-    private static bool TogglePrefix()
-    {
-        if (quitting || ModeController.Instance is not { InMode: true } mc)
-        {
-            return true;
-        }
-        if (mc.State != LoomState.Lobby || mc.Run != null)
-        {
-            mc.ShowNotice(L.Get("KNIGHT_SWITCH_IN_LOBBY"), 3f, error: false);
-            return false;
-        }
-        HeroController hornet = HeroController.SilentInstance;
-        // 大黄蜂的进场比小骑士晚走完，两边都到了才切。
-        return hornet != null && !GameManager.instance.IsInSceneTransition && !hornet.cState.transitioning && !hornet.cState.dead
-            && (Active ? !Busy && accepting(knightHero()!) && !relinquished(knightHero()!) : hornet.acceptingInput && !hornet.controlReqlinquished);
-    }
-
-    /// <summary>切换了角色（knight = 切成小骑士）。神居战斗中只有调试工具读档才会走到。</summary>
     private static void OnToggled(bool knight)
     {
         try
@@ -650,6 +711,7 @@ internal static class KnightCompat
     {
         CheckVisible();
         KeepAwake();
+        CheckKnightHud();
     }
 
     /// <summary>

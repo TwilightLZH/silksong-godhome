@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using UnityEngine;
@@ -46,19 +47,93 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     /// 在前作温泉里游泳时把碰撞体下沿收上去这么多（上沿、宽度不变，两边的池壁照样挡着），一出水（跳出、翻出、挨打、换场景）就还原。
     /// </summary>
     internal const float FeetLift = 0.4f;
+    // 小骑士脚底在原点下 1.39，漂浮时原点在水面上 0.4。收起 0.2 后水下还留 0.79，避开池底也能碰到回复区域。
+    private const float KnightFeetLift = 0.2f;
 
     private static bool enteringOurs;
     private static SurfaceWaterRegion? enteredRegion;
-    private static BoxCollider2D? lifted;
-    private static Vector2 liftedSize;
-    private static Vector2 liftedOffset;
+    private static readonly List<(BoxCollider2D Box, Vector2 Size, Vector2 Offset)> lifted = new(2);
 
-    internal static bool FeetLifted => lifted != null;
+    internal static bool FeetLifted => lifted.Count != 0 && lifted[0].Box != null;
 
     internal static void NoteEnter(SurfaceWaterRegion region)
     {
         enteredRegion = region;
         enteringOurs = region != null && Owns(region);
+    }
+
+    internal static bool TryExitKnightWater(HeroWaterController water)
+    {
+        if ((!enteringOurs && ModeController.Instance is not { InMode: true }) || !KnightCompat.Active)
+        {
+            return false;
+        }
+        // 战场的普通水面也会走 TumbleOut。DebugMod 1.2.2 在那里调用旧的 ExitedWater(bool)，
+        // 大黄蜂残留的 swimming 会让 TransitionPoint 把小骑士从上下出口推回去。
+        // 让大黄蜂走原生平地出水，小骑士自己跳出。KIS 在这个入口也保留了激流溺水保护。
+        if (water.IsInWater)
+        {
+            water.ExitWaterRegionIfInside();
+            return true;
+        }
+        // 原版在 TumbleOut 前就清掉 IsInWater 和 insideRegion。若上次出水被中断，
+        // 换场时 OnNextSceneLoaded 再来，ExitWaterRegionIfInside 已不会执行任何清理。
+        if (water.CurrentState != HeroWaterController.States.Inactive)
+        {
+            water.ExitedWaterWalking();
+            return true;
+        }
+        return false;
+    }
+
+    private static bool Swimming(PlayMakerFSM? swim) =>
+        swim != null && swim.ActiveStateName is "Enter" or "Idle" or "Swim Left" or "Swim Right";
+
+    // KeepHornet 只在 Update 同步位置。大黄蜂先碰水时，EnteredWater 已经通过 KIS
+    // 关了骑士的输入和重力。收脚后骑士可能碰不到水，必须让 Surface Water 接手游泳和跳跃。
+    private static void EnterKnightSpring(HeroWaterController water, MonoBehaviour knight, BoxCollider2D box)
+    {
+        if (enteredRegion == null || KnightCompat.Busy)
+        {
+            return;
+        }
+        var swim = PlayMakerFSM.FindFsmOnGameObject(knight.gameObject, "Surface Water");
+        var body = box.attachedRigidbody;
+        if (swim != null && swim.isActiveAndEnabled && body != null)
+        {
+            // 只在本次入水时补发。跳出时会经过 Frame、Regain Control 和 Inactive，不能在 Stay 里反复吸回。
+            if (swim.ActiveStateName == "Inactive")
+            {
+                body.position = new Vector2(body.position.x, enteredRegion.HeroSurfaceY);
+                swim.SendEvent("SURFACE ENTER");
+                GodhomePlugin.Log.LogInfo($"[Godhome] 温泉补发小骑士入水 / spring: sent SURFACE ENTER → {swim.ActiveStateName}");
+            }
+            if (Swimming(swim) || swim.ActiveStateName is "Jump Out" or "Translate?" or "Frame" or "Regain Control")
+            {
+                return;
+            }
+        }
+        // 旧版或被其他模组停用的游泳 FSM 没接手时，不能把人留在禁止操作的状态。
+        GodhomePlugin.Log.LogWarning("[Godhome] 小骑士未进入游泳状态，归还操作 / spring: Knight swim unavailable, releasing control");
+        water.ExitWaterRegionIfInside();
+    }
+
+    // 骑士先触水时，Surface Water 已关掉重力，而 KeepHornet 要到 Update 才把位置抄给大黄蜂。
+    // 只在等待大黄蜂入水期间补一次高度，随后交回 KnightWaterController。跳出阶段不拉回水里。
+    private void OnTriggerStay2D(Collider2D collision)
+    {
+        var knight = KnightCompat.ActiveHero;
+        if (knight == null || collision.gameObject != knight.gameObject || Region == null || KnightCompat.Busy)
+        {
+            return;
+        }
+        var hero = HeroController.SilentInstance;
+        var body = collision.attachedRigidbody;
+        if (hero != null && !hero.cState.swimming && body != null && !Mathf.Approximately(body.position.y, Region.HeroSurfaceY)
+            && Swimming(PlayMakerFSM.FindFsmOnGameObject(knight.gameObject, "Surface Water")))
+        {
+            body.position = new Vector2(body.position.x, Region.HeroSurfaceY);
+        }
     }
 
     // 丝之歌的水面关掉时只把自己从名单里拿掉，不让主角出水（换场景时主角另有出水）。
@@ -73,7 +148,8 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
         }
         var gm = GameManager.UnsafeInstance;
         var hero = HeroController.SilentInstance;
-        if (Region == null || enteredRegion != Region || gm == null || gm.IsInSceneTransition || hero == null || !hero.isActiveAndEnabled)
+        if (Region == null || enteredRegion != Region || gm == null || gm.IsInSceneTransition || hero == null
+            || !hero.isActiveAndEnabled && !KnightCompat.Active)
         {
             return;
         }
@@ -89,29 +165,60 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     internal static void LiftFeet(HeroWaterController water)
     {
         // 用 Unity 的判空：主角在水里被销毁（退回主菜单）时 ExitedWater 不跑，留下的旧引用不能挡住下一次。
-        if (!enteringOurs || lifted != null || water.GetComponent<Collider2D>() is not BoxCollider2D box)
+        if (!enteringOurs || FeetLifted || water.GetComponent<Collider2D>() is not BoxCollider2D box)
         {
             return;
         }
-        lifted = box;
-        liftedSize = box.size;
-        liftedOffset = box.offset;
-        box.size = new Vector2(liftedSize.x, liftedSize.y - FeetLift);
-        box.offset = new Vector2(liftedOffset.x, liftedOffset.y + FeetLift / 2f);
+        lifted.Clear();
+        // 0.7.1 的 Surface Water 靠小骑士触水启动，KnightWaterController 则等大黄蜂也触水才接手高度。
+        // KeepHornet 只在切换时复制一次碰撞体，进出水必须同步调整两边的下沿。
+        var knight = KnightCompat.ActiveHero;
+        if (knight != null && knight.TryGetComponent(out BoxCollider2D knightBox))
+        {
+            Lift(box, KnightFeetLift);
+            Lift(knightBox, KnightFeetLift);
+            EnterKnightSpring(water, knight, knightBox);
+        }
+        else
+        {
+            Lift(box, FeetLift);
+        }
+
+        static void Lift(BoxCollider2D body, float amount)
+        {
+            lifted.Add((body, body.size, body.offset));
+            body.size = new Vector2(body.size.x, body.size.y - amount);
+            body.offset = new Vector2(body.offset.x, body.offset.y + amount / 2f);
+        }
     }
 
     internal static void DropFeet()
     {
-        if (lifted is null)
+        foreach (var (box, size, offset) in lifted)
         {
-            return;
+            if (box != null)
+            {
+                box.size = size;
+                box.offset = offset;
+            }
         }
-        if (lifted != null)
+        bool withKnight = lifted.Count == 2;
+        lifted.Clear();
+        if (withKnight && KnightCompat.ActiveHero is { } knight)
         {
-            lifted.size = liftedSize;
-            lifted.offset = liftedOffset;
+            // 瞬移、关闭水域时没有按跳，骑士的游泳状态机还在接管移动。正常跳出时让它自己走完。
+            var swim = PlayMakerFSM.FindFsmOnGameObject(knight.gameObject, "Surface Water");
+            if (Swimming(swim))
+            {
+                swim.SendEvent("LEAVING SCENE");
+                // Cancel All 只停声音。ExitedWater 已经归还操作，照骑士正常跳出再清掉游泳标记。
+                knight.SendMessage("NotSwimming", SendMessageOptions.DontRequireReceiver);
+                if (!KnightCompat.Busy)
+                {
+                    knight.SendMessage("AffectedByGravity", true, SendMessageOptions.DontRequireReceiver);
+                }
+            }
         }
-        lifted = null;
     }
 
     /// <summary>前作前厅的湖：温泉在它中间，湖比温泉宽，湖面和温泉的水面一样高。</summary>
@@ -198,6 +305,10 @@ internal static class Hk1SpringSwimPatch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(HeroWaterController.EnterWaterRegion))]
     private static void BeforeEnter(SurfaceWaterRegion surfaceWater) => Hk1SpringSurface.NoteEnter(surfaceWater);
+
+    [HarmonyPrefix]
+    [HarmonyPatch(nameof(HeroWaterController.ExitWaterRegion), typeof(bool))]
+    private static bool BeforeExit(HeroWaterController __instance) => !Hk1SpringSurface.TryExitKnightWater(__instance);
 
     // EnteredWater 在危险复活途中直接返回（状态还是 Inactive，之后的出水也不会走 ExitedWater）：这时不收脚，
     // 不然上岸后碰撞体一直短一截（Codex 审查 1.1 适配）。

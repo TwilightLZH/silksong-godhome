@@ -51,6 +51,8 @@ internal sealed class PantheonRun
     /// </summary>
     internal (int Hp, int Silk, int Blue)? Carry { get; set; }
 
+    internal KnightCompat.Vitals? KnightCarry { get; set; }
+
     /// <summary>战场和休息房之间进出记忆区域时，游戏会切换工具用量。进场后还原一次。</summary>
     internal RunToolSupply? CarrySupply { get; set; }
 
