@@ -434,6 +434,58 @@ internal sealed class ModeController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 首次读档进前作房间，场景加载失败（包坏了、检查没看出来）：这时活动场景还是标题，上面的看门计时轮不到它，会一直黑屏。
+    /// 放弃前作神居，照游戏读档的最后一步重来一次，FilterTransition 会改去织忆圣所。
+    /// </summary>
+    private void RecoverFirstLoad(GameManager gm)
+    {
+        if (firstLoadHk1Waited < 0f || !Hk1Lobby.Active || !GodhomeSave.IsGodhome(gm) || !LoadDied(gm))
+        {
+            return;
+        }
+        string target = firstLoadHk1Scene ?? Hk1Lobby.Atrium;
+        firstLoadHk1Waited = -1f;
+        firstLoadHk1Scene = null;
+        GodhomePlugin.Log.LogError($"[Godhome] 读档进前作房间 {target} 加载失败，退回织忆圣所 / loading hk1 room {target} from the title failed; going to the Loom sanctum");
+        Hk1Lobby.Abandon($"loading {target} failed");
+        ForgetDeadLoad(gm);
+        gm.ReadyForRespawn(isFirstLevelForPlayer: true);
+    }
+
+    private SceneLoad? failedLoad;
+    private float failedLoadFor;
+
+    /// <summary>
+    /// 正在进行的切场景已经死了：场景加载失败，游戏的 SceneLoad.BeginRoutine 往下用空的结果，抛异常停在半路，
+    /// GameManager.sceneLoad 却一直占着，之后的切换都被丢掉，黑屏等不到头。失败满一秒才算（那一步在放行以后的同一帧就会抛）。
+    /// </summary>
+    private bool LoadDied(GameManager gm)
+    {
+        SceneLoad? load = SceneLoadField(gm);
+        if (load == null || !load.IsActivationAllowed || load.IsFinished || !load.OperationHandle.IsValid()
+            || !load.OperationHandle.IsDone || load.OperationHandle.Status != UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Failed)
+        {
+            failedLoad = null;
+            return false;
+        }
+        if (!ReferenceEquals(failedLoad, load))
+        {
+            failedLoad = load;
+            failedLoadFor = 0f;
+        }
+        failedLoadFor += SteadyDelta;
+        return failedLoadFor >= 1f;
+    }
+
+    /// <summary>把死掉的切场景从 GameManager 上拿开，之后才能再切。</summary>
+    private void ForgetDeadLoad(GameManager gm)
+    {
+        failedLoad = null;
+        SceneLoadField(gm) = null!;
+        gm.LastSceneLoad = null!;
+    }
+
     private void Update()
     {
         GameManager gm = GameManager.UnsafeInstance;
@@ -462,6 +514,7 @@ internal sealed class ModeController : MonoBehaviour
             {
                 GodhomePlugin.Log.LogError($"[Godhome] 标题画面清理出错 / title-screen cleanup failed: {e}");
             }
+            RecoverFirstLoad(gm);
             return;
         }
         // 有快照，内存里却已经是别的存档数据（读了别的档）：快照作废，不能再按模式的规则处理别人的数据（Codex 复审）。
@@ -2940,15 +2993,17 @@ internal sealed class ModeController : MonoBehaviour
         {
             return;
         }
+        GameManager gm = GameManager.UnsafeInstance;
+        // 场景加载失败、流程已经停了：不用等满超时，拿开它马上重试（重试过的照旧等到放弃）。
+        bool died = !retriedTransition && gm != null && LoadDied(gm);
         float waited = Time.unscaledTime - stateSince;
-        if (waited < TransitionTimeout)
+        if (!died && waited < TransitionTimeout)
         {
             return;
         }
-        GameManager gm = GameManager.UnsafeInstance;
         // 重试过还没到、或者一直卡在转场里，等到两倍超时还没好：放弃（Codex 审查 0.8.0）。
         // 连战作废、束缚解开；快照留着（存档照样只写快照），不能再开战，提示回标题重新读档。
-        if (waited >= TransitionTimeout * 2f && (retriedTransition || gm == null || gm.IsInSceneTransition))
+        if (!died && waited >= TransitionTimeout * 2f && (retriedTransition || gm == null || gm.IsInSceneTransition))
         {
             transitionGaveUp = true;
             // 游戏的切场景流程用 Time.deltaTime 倒数淡出时间（GameManager.BeginSceneTransitionRoutine），时间停住就永远走不完：把时间倍率一起记下。
@@ -2977,7 +3032,7 @@ internal sealed class ModeController : MonoBehaviour
             ShowNotice(L.Get("ERR_NEED_RELOAD"), 10f);
             return;
         }
-        if (gm == null || gm.IsInSceneTransition)
+        if (gm == null || (gm.IsInSceneTransition && !died))
         {
             return;
         }
@@ -2985,9 +3040,13 @@ internal sealed class ModeController : MonoBehaviour
         {
             return;
         }
+        if (died)
+        {
+            ForgetDeadLoad(gm);
+        }
         retriedTransition = true;
         stateSince = Time.unscaledTime;
-        GodhomePlugin.Log.LogWarning($"[Godhome] 场景切换超时，重试 / transition timed out in state {State}, retrying");
+        GodhomePlugin.Log.LogWarning($"[Godhome] 场景切换{(died ? "失败" : "超时")}，重试 / transition {(died ? "failed" : "timed out")} in state {State}, retrying");
         switch (State)
         {
             case LoomState.ToLobby:

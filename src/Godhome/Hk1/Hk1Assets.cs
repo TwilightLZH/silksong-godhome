@@ -49,6 +49,9 @@ internal static class Hk1Assets
     private static bool usingOfflineCache;
     private static bool platformSidecarWritten;
 
+    /// <summary>缓存坏了已经重新打包过一次（这次游戏里不再来第二次）。</summary>
+    private static bool rebuilt;
+
     /// <summary>
     /// 带着载体打包失败过（插件找不到这个物体时整份包都失败）：已经不带它重新打包了。
     /// 转场特效只是锦上添花，不能连累前作神居本身（实测：路径写错时前厅也进不去，退回了织忆圣所）。
@@ -91,7 +94,17 @@ internal static class Hk1Assets
         GameDir = Hk1Probe.FindGame(out string? rejectReason);
         if (GameDir == null)
         {
-            if (TryBeginFromOfflineCache(rejectReason))
+            bool reused = false;
+            try
+            {
+                reused = TryBeginFromOfflineCache(rejectReason);
+            }
+            catch (Exception e)
+            {
+                // 这里在标题画面每帧都会来：抛出去就一直重试，存档也进不去。当成没有缓存。
+                GodhomePlugin.Log.LogWarning($"[Godhome] 检查前作本地缓存出错 / checking the local hk1 cache failed: {e.GetBaseException().Message}");
+            }
+            if (reused)
             {
                 return;
             }
@@ -177,7 +190,7 @@ internal static class Hk1Assets
         }
 
         string currentPlatform = Application.platform.ToString();
-        (string CatalogPath, string CacheDir, string PackName, bool HasTrans, bool HasBinds, HashSet<string> CachedScenes, DateTime UpdatedUtc)? best = null;
+        (string CatalogPath, string CacheDir, string PackName, bool HasTrans, bool HasBinds, DateTime UpdatedUtc)? best = null;
         string[] packCandidates = { PackName, PackName + "-scenes" };
 
         string[] subDirs;
@@ -214,18 +227,14 @@ internal static class Hk1Assets
                 {
                     continue;
                 }
-                string sidecarPath = Path.Combine(subDir, pack + PlatformSidecarSuffix);
-                if (File.Exists(sidecarPath))
+                if (!ValidateCachePlatform(Path.Combine(subDir, pack + PlatformSidecarSuffix), currentPlatform, out string? platformReason))
                 {
-                    string savedPlatform = File.ReadAllText(sidecarPath).Trim();
-                    if (!string.IsNullOrEmpty(savedPlatform) && !string.Equals(savedPlatform, currentPlatform, StringComparison.OrdinalIgnoreCase))
-                    {
-                        GodhomePlugin.Log.LogInfo($"[Godhome] 跳过跨平台前作缓存 {Path.GetFileName(subDir)}（缓存平台 {savedPlatform}，当前 {currentPlatform}）/ skipping cross-platform hk1 cache ({savedPlatform} vs {currentPlatform})");
-                        continue;
-                    }
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 跳过前作缓存 {Path.GetFileName(subDir)}/{pack} / skipping cached hk1 pack: {platformReason}");
+                    continue;
                 }
-                if (!ValidateCacheRequests(reqPath, out bool hasTrans, out bool hasBinds, out HashSet<string> cachedScenes))
+                if (!ValidateCacheRequests(reqPath, out bool hasTrans, out bool hasBinds, out string? missing))
                 {
+                    GodhomePlugin.Log.LogInfo($"[Godhome] 跳过前作缓存 {Path.GetFileName(subDir)}/{pack} / skipping cached hk1 pack: {missing}");
                     continue;
                 }
                 bool hasBundle = File.Exists(Path.Combine(subDir, pack + ".bundle"));
@@ -241,7 +250,7 @@ internal static class Hk1Assets
                     || (pack == best.Value.PackName && updatedUtc > best.Value.UpdatedUtc);
                 if (better)
                 {
-                    best = (catalogPath, subDir, pack, hasTrans, hasBinds, cachedScenes, updatedUtc);
+                    best = (catalogPath, subDir, pack, hasTrans, hasBinds, updatedUtc);
                 }
             }
         }
@@ -274,10 +283,7 @@ internal static class Hk1Assets
             failedScenes.Clear();
             foreach (string s in Scenes)
             {
-                if (best.Value.CachedScenes.Contains(s))
-                {
-                    requested[s] = $"{best.Value.PackName}/{s}";
-                }
+                requested[s] = $"{best.Value.PackName}/{s}";
             }
             GameDir = $"cache:{best.Value.CacheDir}";
             string why = !string.IsNullOrEmpty(rejectReason) ? $"（当前前作不可用：{rejectReason}）" : "（未检测到当前安装的 Unity 6 前作）";
@@ -359,11 +365,50 @@ internal static class Hk1Assets
         return true;
     }
 
-    private static bool ValidateCacheRequests(string reqPath, out bool hasTrans, out bool hasBinds, out HashSet<string> cachedScenes)
+    /// <summary>
+    /// 这份缓存是不是给当前平台打的（着色器按平台分，别的平台的用不了）。打包成功时旁边会记下平台（TryWritePlatformSidecar）。
+    /// 旧版本打的缓存没有记录：Windows、macOS 上从来源路径就认得出（IsCachedSourcePathCompatible）；
+    /// Linux 上给 Proton 用的 Windows 版前作，路径和原生版一样，认不出来，只能当成用不了（PR #31 拦的就是这种，画面会变洋红）。
+    /// </summary>
+    private static bool ValidateCachePlatform(string sidecarPath, string currentPlatform, out string? skipReason)
+    {
+        skipReason = null;
+        string saved = "";
+        if (File.Exists(sidecarPath))
+        {
+            try
+            {
+                saved = File.ReadAllText(sidecarPath).Trim();
+            }
+            catch (Exception e)
+            {
+                skipReason = $"平台记录读不了 / the platform record cannot be read: {e.GetBaseException().Message}";
+                return false;
+            }
+        }
+        if (saved.Length == 0)
+        {
+            if (currentPlatform is nameof(RuntimePlatform.LinuxPlayer) or nameof(RuntimePlatform.LinuxEditor))
+            {
+                skipReason = "没有平台记录，分不出是不是 Windows 版前作打的 / no platform record, it may come from the Windows build";
+                return false;
+            }
+            return true;
+        }
+        if (!string.Equals(saved, currentPlatform, StringComparison.OrdinalIgnoreCase))
+        {
+            skipReason = $"缓存平台 {saved}，当前 {currentPlatform} / built for {saved}, running {currentPlatform}";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool ValidateCacheRequests(string reqPath, out bool hasTrans, out bool hasBinds, out string? skipReason)
     {
         hasTrans = false;
         hasBinds = false;
-        cachedScenes = new HashSet<string>(StringComparer.Ordinal);
+        skipReason = "请求记录读不了 / the request record cannot be read";
+        var cachedScenes = new HashSet<string>(StringComparer.Ordinal);
         string[] lines;
         try
         {
@@ -386,11 +431,14 @@ internal static class Hk1Assets
                 cachedScenes.Add(s);
             }
         }
-        // 核心大厅三个场景必须都在缓存里（温泉和蓝血房缺失时可按可选场景降级，但优先要求 5 个都在）。
-        if (!cachedScenes.Contains(Hk1Lobby.Atrium) || !cachedScenes.Contains(Hk1Lobby.Roof) || !cachedScenes.Contains(Hk1Lobby.Workshop))
+        // 五个场景都要在：少了蓝血房，前厅的蓝门照样能走进去，然后一直黑屏。
+        string[] absent = Scenes.Where(s => !cachedScenes.Contains(s)).ToArray();
+        if (absent.Length > 0)
         {
+            skipReason = $"缺场景 / missing scenes: {string.Join(", ", absent)}";
             return false;
         }
+        skipReason = null;
         hasTrans = objectsJson.Contains(TransitionsHolder.Path, StringComparison.Ordinal);
         hasBinds = objectsJson.Contains(BindingsHolderPath, StringComparison.Ordinal);
         return true;
@@ -639,9 +687,27 @@ internal static class Hk1Assets
         try
         {
             loc = usingOfflineCache ? LocateFromCatalog(cachedCatalogHandle!, (string)rs) : LocateScene(rs);
+            CheckBundles(loc);
             located[scene] = loc;
             TryWritePlatformSidecar();
             return loc;
+        }
+        catch (InvalidDataException e) when (!usingOfflineCache && !rebuilt && !Hk1Lobby.Active && !holderLoaded && GameDir != null)
+        {
+            // 缓存坏了、前作还在，大厅也还没定下来（没加载过任何包）：让插件重新打包一次，接着用。
+            rebuilt = true;
+            GodhomePlugin.Log.LogWarning($"[Godhome] 前作缓存坏了，重新打包 / the hk1 cache is damaged, repacking: {e.Message}");
+            try
+            {
+                ForgetFingerprint(GameDir);
+                Begin(GameDir, holderDropped ? PackName + "-scenes" : PackName, withHolder: !holderDropped);
+            }
+            catch (Exception e2)
+            {
+                Fail("重新打包出错 / repacking the damaged cache failed to start: " + e2.GetBaseException().Message);
+                return null;
+            }
+            return Locate(scene);
         }
         catch (Exception e)
         {
@@ -651,6 +717,7 @@ internal static class Hk1Assets
                 try
                 {
                     loc = LocateScene(again);
+                    CheckBundles(loc);
                     located[scene] = loc;
                     TryWritePlatformSidecar();
                     return loc;
@@ -664,6 +731,18 @@ internal static class Hk1Assets
             if (located.Count > 0 && scene is Hk1Lobby.Spa or Hk1Lobby.BlueRoom)
             {
                 failedScenes.Add(scene);
+                if (e is InvalidDataException && !usingOfflineCache && GameDir != null)
+                {
+                    // 这次只关这一间；下次启动时整份重新打包。
+                    try
+                    {
+                        ForgetFingerprint(GameDir);
+                    }
+                    catch (Exception e3)
+                    {
+                        GodhomePlugin.Log.LogWarning($"[Godhome] 坏了的前作缓存删不掉记录 / could not mark the damaged hk1 cache for repacking: {e3.Message}");
+                    }
+                }
                 GodhomePlugin.Log.LogWarning($"[Godhome] 前作可选场景 {scene} 不可用，仅对该场景降级 / optional hk1 scene {scene} failed; keeping hub active: {why}");
                 return null;
             }
@@ -674,6 +753,111 @@ internal static class Hk1Assets
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static IResourceLocation LocateScene(object rs) => ((RepackedScene)rs).Locate();
+
+    private static readonly HashSet<string> checkedBundles = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 这个场景要用的包（它自己的和依赖的）都在、都是完整的，不然抛 InvalidDataException。
+    /// 少了或截断了的包要到转场途中才加载失败，那时游戏的转场流程已经走了一半，停在黑屏里。
+    /// 包的文件头里写着整个文件多长（UnityFS：标识、格式号、两段版本字串，然后是 8 字节的大小），和实际长度对一下就知道，不用整个读。
+    /// </summary>
+    private static void CheckBundles(IResourceLocation scene)
+    {
+        string? cacheRoot = GetRepackerCacheDir();
+        if (string.IsNullOrEmpty(cacheRoot))
+        {
+            return;
+        }
+        string root = Path.GetFullPath(cacheRoot) + Path.DirectorySeparatorChar;
+        var seen = new HashSet<IResourceLocation>();
+        var todo = new Stack<IResourceLocation>();
+        todo.Push(scene);
+        while (todo.Count > 0)
+        {
+            IResourceLocation loc = todo.Pop();
+            if (loc == null || !seen.Add(loc))
+            {
+                continue;
+            }
+            foreach (IResourceLocation dep in loc.Dependencies ?? Array.Empty<IResourceLocation>())
+            {
+                todo.Push(dep);
+            }
+            string id = loc.InternalId ?? "";
+            if (!id.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase) || id.Contains("://", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            string path = Path.GetFullPath(id);
+            // 只看重新打包出来的：丝之歌自己的包归游戏管。
+            if (!path.StartsWith(root, Hk1Probe.IsCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) || checkedBundles.Contains(path))
+            {
+                continue;
+            }
+            CheckBundle(path);
+            checkedBundles.Add(path);
+        }
+    }
+
+    private static void CheckBundle(string path)
+    {
+        string name = Path.GetFileName(path);
+        if (!File.Exists(path))
+        {
+            throw new InvalidDataException($"缺少 {name} / {name} is missing");
+        }
+        long declared = -1, actual;
+        try
+        {
+            using FileStream fs = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            actual = fs.Length;
+            using var reader = new BinaryReader(fs);
+            if (new string(reader.ReadChars(8)) == "UnityFS\0")
+            {
+                reader.ReadUInt32();
+                for (int i = 0; i < 2; i++)
+                {
+                    while (reader.ReadByte() != 0)
+                    {
+                    }
+                }
+                declared = 0;
+                for (int i = 0; i < 8; i++)
+                {
+                    declared = (declared << 8) | reader.ReadByte();
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            throw new InvalidDataException($"{name} 读不了 / {name} cannot be read: {e.Message}");
+        }
+        if (declared != actual)
+        {
+            throw new InvalidDataException($"{name} 不完整 / {name} is incomplete: {actual} / {declared}");
+        }
+    }
+
+    /// <summary>删掉这个前作的缓存指纹（一个小文本文件）：插件对不上指纹，就会把这份缓存重新打包。</summary>
+    private static void ForgetFingerprint(string gameDir)
+    {
+        checkedBundles.Clear();
+        string? cacheRoot = GetRepackerCacheDir();
+        if (string.IsNullOrEmpty(cacheRoot) || !Directory.Exists(cacheRoot))
+        {
+            return;
+        }
+        string expected = Path.GetFullPath(gameDir);
+        StringComparison cmp = Hk1Probe.IsCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (string subDir in Directory.GetDirectories(cacheRoot))
+        {
+            string fp = Path.Combine(subDir, "fingerprint");
+            if (File.Exists(fp) && File.ReadLines(fp).Skip(1).FirstOrDefault() is string src && string.Equals(src.Trim(), expected, cmp))
+            {
+                File.Delete(fp);
+            }
+        }
+    }
 
     /// <summary>试验（Hk1Probe）共用这份包里的场景（同一批依赖包不能加载两次）。不在这份包里返回 null。</summary>
     internal static object? SharedScene(string scene) => !usingOfflineCache && requested.TryGetValue(scene, out object? rs) ? rs : null;

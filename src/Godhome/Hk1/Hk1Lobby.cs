@@ -49,6 +49,9 @@ internal static class Hk1Lobby
 
     internal static bool IsHub(string scene) => HasHubBench(scene) || scene == BlueRoom;
 
+    /// <summary>蓝血房的包在、能进（它是可选的，坏了只关这一间）。</summary>
+    internal static bool BlueRoomUsable => Hk1Assets.Locate(BlueRoom) != null;
+
     /// <summary>大厅三个房间里那张存档椅的物体名（前厅叫 RestBench，手办屋、屋顶叫 RestBench (1)；读前作场景文件核对过）。</summary>
     internal static string BenchMarker(string scene) => scene == Atrium ? "RestBench" : "RestBench (1)";
 
@@ -480,6 +483,17 @@ internal static class Hk1Lobby
             // 标签一律先改好（旧字段清掉，之后醒来的也不会再升级成“交谈”）。
             OldPromptLabel(tp) = null!;
             LabelField(tp) = InteractableBase.PromptLabels.Enter;
+            // 蓝血房用不了：出口封成墙，走过去不切场景（门也开不了，见 Hk1PlayerData）。
+            if (target == BlueRoom && !BlueRoomUsable)
+            {
+                foreach (Collider2D c in tp.GetComponents<Collider2D>())
+                {
+                    c.isTrigger = false;
+                }
+                tp.gameObject.layer = (int)GlobalEnums.PhysLayers.TERRAIN;
+                quiet.Add(tp.name);
+                continue;
+            }
             if (!tp.isADoor || tp.isInactive)
             {
                 continue;

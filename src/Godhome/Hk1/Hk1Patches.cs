@@ -204,7 +204,8 @@ internal static class Hk1PlayerData
                 {
                     return false;
                 }
-                value = PantheonLifeblood.SeedCount(GodhomePlugin.Instance.Records) > 0;
+                value = PantheonLifeblood.SeedCount(GodhomePlugin.Instance.Records) > 0
+                    && (name != "blueRoomDoorUnlocked" || Hk1Lobby.BlueRoomUsable);
                 return true;
             case "finalBossDoorUnlocked":
                 value = Hk1Doors.Unlocked(Hk1Doors.FinalDoor);

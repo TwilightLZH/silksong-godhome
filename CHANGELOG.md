@@ -2,6 +2,22 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.27.3 (not released yet / 还没发布)
+
+Hollow Knight's Godhome is harder to break. Saves need no changes.
+
+- **Hollow Knight's Godhome stays available when Hollow Knight itself is not** (PR #33 by Nanagokyuu). If you uninstall Hollow Knight, or switch it back to an old version for its own mods, the mod keeps using the rooms it prepared earlier on this computer. On Linux, start the game once with the native Hollow Knight installed after updating; rooms prepared by older versions of the mod are not used there.
+- **Damaged room files no longer leave you on a black screen.** The mod checks its prepared rooms before going in. If a file is missing or cut short, it prepares them again, which takes a few seconds. If it can't, you go to the Loom sanctum. If only the blue room is affected, just its door stays shut.
+- **A room that fails to load no longer hangs.** The mod notices within about a second and takes you to a lobby that works.
+- On macOS, the same game folder is no longer listed twice by the installer (PR #33).
+
+前作神居更不容易坏了。存档不用动。
+
+- **没有《空洞骑士》时也能继续用前作神居**（PR #33，Nanagokyuu）。卸载了前作，或者为了玩一代模组换回了旧版本，本模组会接着用以前在这台电脑上准备好的房间。Linux 上更新以后，要先在装着原生版前作时启动一次游戏；旧版本模组准备的房间在 Linux 上不会用。
+- **房间文件坏了，不再停在黑屏里。** 进去之前会先检查，少了文件或者文件不完整，就重新准备一次，要几秒钟。准备不了就去织忆圣所。只有蓝血房坏了的话，只有那扇门打不开。
+- **房间加载失败，不再一直卡住。** 一秒左右就会发现，把你送到能用的大厅。
+- macOS 上，安装脚本不会再把同一个游戏文件夹列两次（PR #33）。
+
 ## 0.27.2 (2026-12-28)
 
 One fix for a problem a player reported. Saves need no changes.
@@ -11,6 +27,7 @@ One fix for a problem a player reported. Saves need no changes.
 修好玩家反馈的一个问题。存档不用动。
 
 - **孵育崖打蓝血船长，刚开场就掉进海里，不会再困在下面。** 海水要两秒半左右才涨到岛顶。在这之前掉下去，会在很下面的岩台上复活，海水再涨上来，就一遍遍淹死、一次次黑屏，只听得见上面船长的声音。现在会回到岛顶，照常扣一格血。
+
 ## 0.27.1 (2026-12-27)
 
 Two fixes for problems players reported, and one for playing on another system. Saves need no changes.
