@@ -2,6 +2,15 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.27.2 (2026-12-28)
+
+One fix for a problem a player reported. Saves need no changes.
+
+- **Falling into the sea at the start of the Captain Blueblood fight on Hatchery Rock no longer traps you below the island.** The sea takes about two and a half seconds to rise to the island top. If you fell off before that, you came back on a ledge far below, under the rising water, and drowned there again and again while the captain could still be heard above. Now you are brought back to the island top, for the usual one mask of damage.
+
+修好玩家反馈的一个问题。存档不用动。
+
+- **孵育崖打蓝血船长，刚开场就掉进海里，不会再困在下面。** 海水要两秒半左右才涨到岛顶。在这之前掉下去，会在很下面的岩台上复活，海水再涨上来，就一遍遍淹死、一次次黑屏，只听得见上面船长的声音。现在会回到岛顶，照常扣一格血。
 ## 0.27.1 (2026-12-27)
 
 Two fixes for problems players reported, and one for playing on another system. Saves need no changes.
