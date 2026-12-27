@@ -147,6 +147,7 @@ internal static class Bindings
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 束缚 / bindings: {Describe(Active)}（{why}{((Active & Binding.Charm) != 0 ? $"；第三种 / third binding {appliedThirdMode}" : "")}）");
         Refresh();
+        KnightCompat.ApplyBindings(Active);
     }
 
     /// <summary>挑战结束、作废、回标题时解开。没套着就什么都不做。</summary>
@@ -159,6 +160,7 @@ internal static class Bindings
         Active = Binding.None;
         bindingOwner = null;
         RestoreNeedleLevel();
+        KnightCompat.ClearBindings();
         GodhomePlugin.Log.LogInfo($"[Godhome] 解开束缚 / bindings cleared（{why}）");
         Refresh();
     }
@@ -285,7 +287,37 @@ internal static class BindNeedleValuePatch
     {
         if (Bindings.NeedleBound)
         {
-            __result = PlayerData.instance.nailDamage;
+            // 小骑士模组的骨钉也取 Min(自己的伤害, 这个值)：给它自己压低以后的。
+            __result = KnightCompat.Active ? KnightCompat.NailDamage : PlayerData.instance.nailDamage;
+            return false;
+        }
+        return true;
+    }
+}
+
+/// <summary>前作的灵魂束缚、护符束缚：丝之歌自己没人看，只有小骑士模组看（灵魂上限 33、护符页锁上）。玩大黄蜂时照旧。</summary>
+[HarmonyPatch(typeof(BossSequenceController), nameof(BossSequenceController.BoundSoul), MethodType.Getter)]
+internal static class BindKnightSoulPatch
+{
+    private static bool Prefix(ref bool __result)
+    {
+        if (KnightCompat.Active && Bindings.Has(Binding.Silk))
+        {
+            __result = true;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(BossSequenceController), nameof(BossSequenceController.BoundCharms), MethodType.Getter)]
+internal static class BindKnightCharmsPatch
+{
+    private static bool Prefix(ref bool __result)
+    {
+        if (KnightCompat.Active && Bindings.Has(Binding.Charm))
+        {
+            __result = true;
             return false;
         }
         return true;

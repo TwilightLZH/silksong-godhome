@@ -2,6 +2,30 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.27.0 (2026-12-27)
+
+**The Loom of Recollection now works with the Knight in Silksong mod** (by MCXGK3; tested with 0.7.1). Without that mod nothing changes. Saves need no changes.
+
+- **Dying as the Knight no longer leaves you stuck.** Before, he came back to the lobby dead and invisible, and the fight counted as given up. Now it counts as a death and he wakes at the statue or the pantheon door, as Hornet does.
+- **Nothing is lost in a fight.** Geo, soul vessels, fragile charms and everything else about the Knight are put back when you return to the lobby, and saves made during a fight keep the state from before it.
+- **All four bindings work on him:** nail damage is capped at 13, masks at 5, charms stop working, and soul is limited to 33 with no spare vessels. Only the mask binding worked before.
+- **Being hit as the Knight ends a no-hit pantheon run.**
+- **He no longer stays invisible after Widow falls.** Her ending hides the player and then shows only Hornet again, so in the first pantheon he went into the Phantom fight unseen.
+- **Falling out of the lobby map no longer leaves him lying on the ground** until you press a key. That key press could also be the one meant to open a pantheon door, and the door then stayed shut.
+- He starts each statue fight and each pantheon with full soul, and hot springs and benches give soul back.
+- **In this save you can only switch characters in the lobby,** not during a fight or a pantheon. The two have separate health, so switching midway was a second life; and with 0.7.1, switching while dying or changing rooms could leave the Knight stuck.
+
+**织忆圣所可以和小骑士模组（Knight in Silksong，作者 MCXGK3）一起用了**，按它的 0.7.1 实测。没装它的话什么都不变，存档不用动。
+
+- **用小骑士死了不再卡住。** 以前回到大厅人是死的、看不见、动不了，战斗还算成中途放弃。现在算战斗中死亡，和大黄蜂一样在雕像前或万神殿门前醒来。
+- **战斗里不会丢东西。** 吉欧、魂瓶、易碎护符等等，回到大厅都恢复成开战前的样子；战斗中存档，存的也是开战前的状态。
+- **四种束缚对他都有效：** 骨钉伤害最高 13，面具最多 5 格，护符失效，灵魂上限 33、没有备用魂瓶。以前只有面具束缚有效。
+- **用小骑士挨了打，万神殿就不算无伤。**
+- **打完寡妇不会再一直隐形。** 她倒下的演出会把玩家藏起来，放完只恢复大黄蜂，所以第一万神殿里接着打幽影时看不见小骑士。
+- **掉出大厅地图以后不再躺在地上等按键。** 以前要按一下才起身；如果按的是开万神殿的门，门就打不开。
+- 每次雕像战、每座万神殿开始时灵魂是满的，温泉和长椅也会回灵魂。
+- **神居存档里只能在大厅切换角色，** 战斗和万神殿途中不能切。两个角色各有各的血，中途切换等于多一条命；而且 0.7.1 在死亡或换场时切换，小骑士可能就卡住了。
+
 ## 0.26.4 (2026-12-26)
 
 - **The update notice on the main menu no longer overlaps other mods' text.** Modlist adds the number of mods to the game's version number and lists names on the line below (for example DebugMod). The notice now goes below whatever text is already there.

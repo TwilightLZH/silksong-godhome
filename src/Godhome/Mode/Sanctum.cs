@@ -1422,6 +1422,7 @@ internal static class Sanctum
         {
             hero.Body.linearVelocity = Vector2.zero;
         }
+        KnightCompat.MoveTo(t.position);
         Physics2D.SyncTransforms();
         GameCameras cams = GameCameras.SilentInstance;
         if (cams != null && cams.cameraController != null)
@@ -1470,6 +1471,7 @@ internal static class Sanctum
             {
                 hero.FaceLeft();
             }
+            KnightCompat.Face(gate.FaceRight);
             yield return WaitUnpaused(0.15f, Valid);
             if (Valid())
             {

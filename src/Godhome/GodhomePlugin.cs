@@ -21,6 +21,8 @@ namespace Godhome;
 [BepInDependency("org.silksong-modding.i18n")]
 // 试验：读前作场景用（没装也能正常加载）。
 [BepInDependency(Hk1Probe.RepackerId, BepInDependency.DependencyFlags.SoftDependency)]
+// 小骑士模组：装着就先加载它，适配才接得上（KnightCompat）。
+[BepInDependency(KnightCompat.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveData>
 {
     internal static GodhomePlugin Instance { get; private set; } = null!;
@@ -141,6 +143,7 @@ public partial class GodhomePlugin : BaseUnityPlugin, ISaveDataMod<GodhomeSaveDa
         PatchAll();
         // 场景加载、卸载的通知：别的模组在里面出错也不能让我们收不到（issue #27）。
         SceneEvents.Install(harmony!);
+        KnightCompat.Install();
         // 神居战斗音乐（music/godhome.mp3）：设置开着就先读进来。
         GodhomeMusic.Install(this);
         UpdateNotice.Install(this);

@@ -110,12 +110,18 @@ internal sealed class Hk1HotSpring : MonoBehaviour
                 pd.health++;
                 EventRegister.SendEvent(EventRegisterEvents.HeroHealed);
             }
+            KnightCompat.RestHealth();
         }
         silkRemaining -= Time.deltaTime;
         if (silkRemaining <= 0f)
         {
             silkRemaining = PantheonRestBench.SylphsongInterval;
-            if (pd.silk < pd.CurrentSilkMax)
+            if (KnightCompat.Active)
+            {
+                // 玩小骑士时大黄蜂的丝一直是满的，灵魂单独回。
+                KnightCompat.RestSoul();
+            }
+            else if (pd.silk < pd.CurrentSilkMax)
             {
                 hero.AddSilk(1, false);
             }

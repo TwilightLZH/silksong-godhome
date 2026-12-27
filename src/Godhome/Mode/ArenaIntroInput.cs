@@ -33,6 +33,7 @@ internal sealed class ArenaIntroInput : FsmStateAction
             hero = current;
             hero.AddInputBlocker(this);
             held.Add(this);
+            KnightCompat.HoldInput(true);
         }
         // 由原来的动画动作决定何时发 FINISHED，输入锁随状态一起释放。
         Finish();
@@ -40,12 +41,16 @@ internal sealed class ArenaIntroInput : FsmStateAction
 
     public override void OnExit()
     {
+        bool mine = held.Remove(this);
         if (hero != null)
         {
             hero.RemoveInputBlocker(this);
+            if (mine && held.Count == 0 && hero.acceptingInput)
+            {
+                KnightCompat.HoldInput(false);
+            }
         }
         hero = null;
-        held.Remove(this);
     }
 
     /// <summary>清场地（Arena.Clear）：还掉所有还拿着的输入锁，这一场的动作作废。</summary>

@@ -12,6 +12,18 @@ internal static class VictoryProtection
 {
     internal static bool ShouldProtect(HeroController? hero, bool special = false)
     {
+        if (!InEffect(special) || hero == null || !ReferenceEquals(hero, HeroController.SilentInstance))
+        {
+            return false;
+        }
+        // 不逆转已经发生的死亡、危险复活或最后一击前的伤害。
+        return PlayerData.instance.health > 0 && !hero.cState.dead && !hero.cState.hazardDeath
+            && !hero.cState.hazardRespawning && !hero.DoingHazardRespawn;
+    }
+
+    /// <summary>现在处在要保护的时候（不看人的状态；小骑士模组的那份判断在 KnightCompat）。</summary>
+    internal static bool InEffect(bool special)
+    {
         ModeController? mode = ModeController.Instance;
         if (mode == null)
         {
@@ -23,16 +35,9 @@ internal static class VictoryProtection
             return false;
         }
         GameManager gm = GameManager.UnsafeInstance;
-        if (gm == null || !GodhomeSave.IsGodhome(gm) || !SaveGuard.Active || SaveGuard.BlockAll
-            || gm.profileID != SaveGuard.Slot || SaveGuard.Stale(gm) || !PlayerData.HasInstance
-            || !ReferenceEquals(gm.playerData, PlayerData.instance)
-            || hero == null || !ReferenceEquals(hero, HeroController.SilentInstance))
-        {
-            return false;
-        }
-        // 不逆转已经发生的死亡、危险复活或最后一击前的伤害。
-        return gm.playerData.health > 0 && !hero.cState.dead && !hero.cState.hazardDeath
-            && !hero.cState.hazardRespawning && !hero.DoingHazardRespawn;
+        return gm != null && GodhomeSave.IsGodhome(gm) && SaveGuard.Active && !SaveGuard.BlockAll
+            && gm.profileID == SaveGuard.Slot && !SaveGuard.Stale(gm) && PlayerData.HasInstance
+            && ReferenceEquals(gm.playerData, PlayerData.instance);
     }
 }
 

@@ -38,6 +38,7 @@
     "PAN_BEGIN":  "Begin",
     "HALL_SUMMARY":  "Challenge Records",
     "HALL_BINDINGS":  "Bindings",
+    "KNIGHT_SWITCH_IN_LOBBY":  "You can only switch characters in the lobby, not during a fight or a pantheon.",
     "HALL_BINDINGS_UNAVAILABLE":  "The bindings panel could not open. Please try again.",
     "HALL_BINDINGS_DESC":  "Selected bindings apply only to boss challenges during this visit.",
     "PAN_BINDINGS":  "Bindings",

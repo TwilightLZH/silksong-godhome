@@ -38,6 +38,7 @@
     "PAN_BEGIN":  "开始",
     "HALL_SUMMARY":  "挑战记录",
     "HALL_BINDINGS":  "束缚",
+    "KNIGHT_SWITCH_IN_LOBBY":  "战斗和万神殿途中不能切换角色，请回到大厅再切换",
     "HALL_BINDINGS_UNAVAILABLE":  "暂时无法打开束缚面板，请再试一次",
     "HALL_BINDINGS_DESC":  "选中的束缚只在这次到访期间的 Boss 挑战中生效",
     "PAN_BINDINGS":  "束缚",

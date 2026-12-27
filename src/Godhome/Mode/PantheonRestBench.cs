@@ -202,6 +202,16 @@ internal sealed class PantheonRestBench : MonoBehaviour
         // 前作长椅没有 Eva Heal，照本作风灵谣的起效延迟、间隔和丝上限补回。
         // Unity 对象用 != null 判（is 模式不认已销毁的对象）。
         HeroController hornet = HeroController.SilentInstance;
+        if (KnightCompat.Active)
+        {
+            // 玩小骑士时大黄蜂的丝一直是满的，灵魂单独回，不放大黄蜂的回丝特效。
+            if (Time.time >= nextSilk)
+            {
+                nextSilk = Time.time + SylphsongInterval;
+                KnightCompat.RestSoul();
+            }
+            return;
+        }
         if (effects != null && pd.HasBoundCrestUpgrader && Time.time >= nextSilk && pd.silk < pd.CurrentSilkMax && hornet != null)
         {
             nextSilk = Time.time + SylphsongInterval;

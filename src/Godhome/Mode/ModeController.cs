@@ -582,6 +582,7 @@ internal sealed class ModeController : MonoBehaviour
         CheckFightHud();
         CheckSilkHud();
         CheckPearlHud(gm);
+        KnightCompat.Tick();
 
         switch (State)
         {
@@ -746,7 +747,7 @@ internal sealed class ModeController : MonoBehaviour
         // 白幕里仍按原版扣血、判无伤和死亡。非致命踩刺时保持 Won 和本场快照，
         // 等复活协程结束才读取要带走的血量、推进连战；不要重放白幕或铃声。
         HeroController hero = HeroController.SilentInstance;
-        if (hero != null && (hero.cState.hazardDeath || hero.cState.hazardRespawning || hero.DoingHazardRespawn))
+        if (hero != null && (hero.cState.hazardDeath || hero.cState.hazardRespawning || hero.DoingHazardRespawn) || KnightCompat.Respawning)
         {
             if (!waitingForHazard)
             {
@@ -1073,6 +1074,7 @@ internal sealed class ModeController : MonoBehaviour
             // 先拷回、快照留着（Codex 审查 v0.6.0 #5）：到大厅之前人还在战场，转场途中的存档照样只写快照，
             // 到了以后 FinishRestore 再拷一次、丢掉快照。
             lobbyRespawn = SaveGuard.RestoreKeep(GameManager.instance, why);
+            KnightCompat.Restore(done: false);
             SaveGuard.SuppressLevelState = true;
             restoreFailed = false;
             if (gear.Differs(PlayerData.instance))
@@ -1101,6 +1103,7 @@ internal sealed class ModeController : MonoBehaviour
         try
         {
             lobbyRespawn = SaveGuard.RestoreAndClear(GameManager.instance);
+            KnightCompat.Restore(done: true);
             restoreFailed = false;
         }
         catch (Exception e)
@@ -1696,7 +1699,7 @@ internal sealed class ModeController : MonoBehaviour
     private static void RestoreHud(string why)
     {
         GameCameras gc = GameCameras.SilentInstance;
-        if (gc == null || gc.hudCanvasSlideOut == null || gc.IsHudVisible)
+        if (gc == null || gc.hudCanvasSlideOut == null || (KnightCompat.Active ? !KnightCompat.HudHidden : gc.IsHudVisible))
         {
             return;
         }
@@ -1736,7 +1739,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         GameCameras gc = GameCameras.SilentInstance;
         HeroController hero = HeroController.SilentInstance;
-        bool hidden = gc != null && gc.hudCanvasSlideOut != null && !gc.IsHudVisible;
+        bool hidden = gc != null && gc.hudCanvasSlideOut != null && (KnightCompat.Active ? KnightCompat.HudHidden : !gc.IsHudVisible);
         bool canAct = hero != null && hero.acceptingInput && !hero.controlReqlinquished && !hero.cState.dead;
         if (!hidden || !canAct)
         {
@@ -2391,6 +2394,7 @@ internal sealed class ModeController : MonoBehaviour
         }
         hero.MaxHealth();
         hero.RefillSilkToMaxSilent();
+        KnightCompat.FillSoul();
     }
 
     /// <summary>
@@ -2688,6 +2692,9 @@ internal sealed class ModeController : MonoBehaviour
         gm.RespawningHero = respawning;
     }
 
+    /// <summary>上次到场的房间（同名场景每次加载都是新的一个）。</summary>
+    private Scene arrivedRoom;
+
     /// <summary>GameManager.FinishedEnteringScene 后缀。</summary>
     internal void OnSceneEntered()
     {
@@ -2709,6 +2716,15 @@ internal sealed class ModeController : MonoBehaviour
             GodhomePlugin.Log.LogInfo($"[Godhome] 忽略胜利退场时旧场景的到达 / ignoring entry in the outgoing arena: {gm.GetSceneNameString()} ({State})");
             return;
         }
+        // 装着小骑士模组时每次进场通知两次：小骑士和大黄蜂各走一遍进场，差零点几秒到一秒多。第二次来的时候可能已经点了开战、
+        // 已经被打死。真正的到场一定是新加载的房间，出发以后上次到过的那一个再来通知，不算到场（第五十九轮）。
+        Scene room = SceneManager.GetActiveScene();
+        if (KnightCompat.Installed && room == arrivedRoom && State is LoomState.ToFight or LoomState.ToRest or LoomState.ToLobby)
+        {
+            GodhomePlugin.Log.LogInfo($"[Godhome] 同一个房间的第二次进场通知，不算到场 / ignoring a second entry report from the same room: {room.name} ({State})");
+            return;
+        }
+        arrivedRoom = room;
         string scene = gm.GetSceneNameString();
         switch (State)
         {

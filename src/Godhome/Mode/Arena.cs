@@ -1634,6 +1634,7 @@ internal static class Arena
                 {
                     hero.Body.linearVelocity = Vector2.zero;
                 }
+                KnightCompat.MoveTo(hero.transform.position);
                 // The child hazard marker follows the repaired door. Also update the hero's
                 // already-copied hazard respawn so falling later cannot restore the bad entry.
                 door.transform.position = new Vector3(target.x, target.y, door.transform.position.z);
@@ -1932,7 +1933,8 @@ internal static class Arena
         var c = hero.cState;
         if (gm == null || gm.IsInSceneTransition || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
             || !hero.isHeroInPosition || c.transitioning || c.isInCutsceneMovement || c.isPaused
-            || c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn)
+            || c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn
+            || KnightCompat.Active && KnightCompat.Busy)
         {
             return;
         }
@@ -1942,6 +1944,15 @@ internal static class Arena
         Vector3 back = new(home.x, home.y, hero.transform.position.z);
         GodhomePlugin.Log.LogInfo($"[Godhome] 坠落保护 / arena fall {b.Id}: {Fmt(hero.transform.position)} → {Fmt(back)} (Y < {limit})");
         hero.SetHazardRespawn(back, b.Arena.Face > 0);
+        if (KnightCompat.Active)
+        {
+            KnightCompat.TakeSpikes(Door.gameObject);
+            if (!KnightCompat.Busy && !gm.IsInSceneTransition && !gm.RespawningHero && ModeController.Instance?.State == LoomState.Fight)
+            {
+                KnightCompat.MoveTo(back);
+            }
+            return;
+        }
         hero.TakeDamage(Door.gameObject, GlobalEnums.CollisionSide.bottom, 1, GlobalEnums.HazardType.SPIKES);
         if (c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn
             || gm.IsInSceneTransition || gm.RespawningHero || ModeController.Instance?.State != LoomState.Fight)

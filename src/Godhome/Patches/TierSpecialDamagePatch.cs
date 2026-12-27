@@ -31,15 +31,7 @@ internal static class TierSpecialDamagePatch
         {
             return true;
         }
-        switch (BossSceneController.Instance.BossLevel)
-        {
-            case 1:
-                damageAmount *= 2;
-                break;
-            case 2:
-                damageAmount = 9999;
-                break;
-        }
+        damageAmount = TierDamage.Scale(damageAmount);
         return true;
     }
 
@@ -51,4 +43,16 @@ internal static class TierSpecialDamagePatch
             ModeController.Instance?.NoteRunDamage("special damage / 特殊伤害");
         }
     }
+}
+
+/// <summary>难度档对伤害的影响（前作 HeroController.TakeDamage 里的同一条规则）。</summary>
+internal static class TierDamage
+{
+    /// <summary>按现在这场的难度档算伤害（不在 Boss 场景里照原样）。</summary>
+    internal static int Scale(int damage) => !BossSceneController.IsBossScene ? damage : BossSceneController.Instance.BossLevel switch
+    {
+        1 => damage * 2,
+        2 => 9999,
+        _ => damage,
+    };
 }

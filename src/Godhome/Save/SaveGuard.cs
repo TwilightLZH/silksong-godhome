@@ -102,6 +102,7 @@ internal static class SaveGuard
         takenSd = gm.sceneData;
         entryRespawn = RespawnState.Capture(gm.playerData);
         swapDepth = 0;
+        KnightCompat.Take();
         GodhomePlugin.Log.LogInfo($"[Godhome] 存档快照已建立 / snapshot taken ({json.Length} chars, slot {gm.profileID})");
     }
 
@@ -395,6 +396,7 @@ internal static class SaveGuard
         {
             GodhomePlugin.Log.LogInfo("[Godhome] 快照已丢弃 / snapshot discarded");
         }
+        KnightCompat.Drop();
         snapshotJson = null;
         snapshotSlot = -1;
         takenPd = null;
