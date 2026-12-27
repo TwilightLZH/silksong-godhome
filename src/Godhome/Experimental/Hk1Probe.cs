@@ -363,6 +363,11 @@ internal static class Hk1Probe
         if (targetPlatform.HasValue)
         {
             int tp = targetPlatform.Value;
+            // 不认识的平台值（例如商店版可能用的 WSAPlayer）说明不了着色器合不合用：不拒绝，照以前那样试。
+            if (tp is not (BuildTargetOsx or BuildTargetWindows or BuildTargetWindows64 or BuildTargetLinux or BuildTargetLinux64 or BuildTargetLinuxUniversal))
+            {
+                return true;
+            }
             bool ok = current switch
             {
                 RuntimePlatform.WindowsPlayer => tp is BuildTargetWindows or BuildTargetWindows64,

@@ -2,6 +2,20 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.27.1 (2026-12-27)
+
+Two fixes for problems players reported, and one for playing on another system. Saves need no changes.
+
+- **The lifeblood state is no longer lost between pantheon fights** (issue #30). The endings of Widow, Nyleth, Skarrsinger Karmelita and Crust King Khann clear the effects on Hornet, and the state went with them. It now carries on to the next fight; resting on a bench still ends it.
+- **Tension music no longer plays under the whole fight** (issue #29) against Shrine Guardian Seth, Dreadclaw and Groal the Great. It is meant for the walk up to the boss. Here the signal that stops it came before the music had started, so it went on until the fight was over.
+- **A Hollow Knight made for another system is skipped** (PR #31 by Nanagokyuu). Silksong for Linux cannot draw the graphics of the Windows version of Hollow Knight, and the screen turned magenta. The mod now looks for a matching Hollow Knight, and uses the Loom's own sanctum if there is none. Checked on Windows only.
+
+修好玩家反馈的两个问题，以及一个换了系统才有的问题。存档不用动。
+
+- **万神殿里换场不再丢蓝血状态**（issue #30）。黑寡妇、尼莱斯、斯卡尔歌后卡梅莉塔、壳王卡汗的收尾演出会清掉大黄蜂身上的效果，蓝血状态也跟着没了。现在会带到下一场；坐长椅还是会结束它。
+- **圣所守卫者赛斯、恐怖之爪、伟大的格洛，战斗里不再一直垫着紧张音乐**（issue #29）。那段音乐是走向 Boss 的路上放的；神居里让它停下的信号来得比它还早，等它响起来就一直放到打完。
+- **给别的系统用的《空洞骑士》会跳过**（PR #31，作者 Nanagokyuu）。Linux 版丝之歌画不出 Windows 版前作的画面，屏幕会变成洋红色。现在会另找一份系统对得上的前作，没有就用织忆圣所。我们只在 Windows 上验证过。
+
 ## 0.27.0 (2026-12-27)
 
 **The Loom of Recollection now works with the Knight in Silksong mod** (by MCXGK3; tested with 0.7.1). Without that mod nothing changes. Saves need no changes.
