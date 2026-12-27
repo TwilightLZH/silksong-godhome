@@ -119,8 +119,25 @@ internal static class Hk1Probe
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 找前作目录出错 / looking for Hollow Knight failed: {e.Message}");
         }
+        var seen = new HashSet<string>(Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string c in cands)
         {
+            string key = c;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(c))
+                {
+                    key = Path.GetFullPath(c.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                }
+            }
+            catch (Exception)
+            {
+                // 路径非法时留给后续校验忽略。
+            }
+            if (!seen.Add(key))
+            {
+                continue;
+            }
             if (TryResolveHk1GameDir(c, out string normalized, out string? rejectReason))
             {
                 return normalized;
@@ -299,13 +316,93 @@ internal static class Hk1Probe
         {
             return false;
         }
-        string? unityVer = ReadUnityVersion(dataDir);
+        ReadUnityBuildInfo(dataDir, out string? unityVer, out int? targetPlatform);
         if (!string.IsNullOrEmpty(unityVer) && !unityVer!.StartsWith("6000.", StringComparison.Ordinal))
         {
             rejectReason = $"前作引擎版本为 Unity {unityVer}（需要 Unity 6000.x 更新后的空洞骑士，旧版 1.5.78 / 1.4.3.2 无法在丝之歌里加载）/ Hollow Knight Unity version is {unityVer} (requires Unity 6000.x; legacy 1.5.78 / 1.4.3.2 cannot load in Silksong)";
             return false;
         }
+        if (!IsPlatformCompatible(root, dataDir, targetPlatform, out rejectReason))
+        {
+            return false;
+        }
         normalizedRoot = Path.GetFullPath(root);
+        return true;
+    }
+
+    // UnityEditor.BuildTarget 常用桌面平台枚举值（写入在 globalgamemanagers 的 unityVersion 之后）。
+    private const int BuildTargetOsx = 2;
+    private const int BuildTargetWindows = 5;
+    private const int BuildTargetLinux = 17;
+    private const int BuildTargetWindows64 = 19;
+    private const int BuildTargetLinux64 = 24;
+    private const int BuildTargetLinuxUniversal = 25;
+
+    /// <summary>
+    /// 校验前作（空洞骑士）的构建平台是否与当前丝之歌运行时一致。
+    /// 跨平台混用（例如 Linux 原生版丝之歌加载 Proton/Windows 版空洞骑士）时，前作资产包缺少当前图形后端对应的着色器字节码
+    /// （如 OpenGL Core platform 15 / Metal），会导致整个前作神居及转场遮罩渲染成一整屏洋红。
+    /// </summary>
+    private static bool IsPlatformCompatible(string root, string dataDir, int? targetPlatform, out string? rejectReason)
+    {
+        rejectReason = null;
+        RuntimePlatform current = Application.platform;
+        if (current is not (RuntimePlatform.WindowsPlayer or RuntimePlatform.LinuxPlayer or RuntimePlatform.OSXPlayer))
+        {
+            return true;
+        }
+
+        string currentLabel = current switch
+        {
+            RuntimePlatform.WindowsPlayer => "Windows",
+            RuntimePlatform.LinuxPlayer => "Linux",
+            RuntimePlatform.OSXPlayer => "macOS",
+            _ => current.ToString(),
+        };
+
+        if (targetPlatform.HasValue)
+        {
+            int tp = targetPlatform.Value;
+            bool ok = current switch
+            {
+                RuntimePlatform.WindowsPlayer => tp is BuildTargetWindows or BuildTargetWindows64,
+                RuntimePlatform.LinuxPlayer => tp is BuildTargetLinux or BuildTargetLinux64 or BuildTargetLinuxUniversal,
+                RuntimePlatform.OSXPlayer => tp == BuildTargetOsx,
+                _ => true,
+            };
+            if (!ok)
+            {
+                string hk1Label = tp switch
+                {
+                    BuildTargetOsx => "macOS",
+                    BuildTargetWindows or BuildTargetWindows64 => "Windows",
+                    BuildTargetLinux or BuildTargetLinux64 or BuildTargetLinuxUniversal => "Linux",
+                    _ => $"targetPlatform={tp}",
+                };
+                rejectReason = $"平台不匹配：当前丝之歌为 {currentLabel} 版，但前作是 {hk1Label} 版（targetPlatform={tp}），着色器不兼容（会导致画面洋红）；请将《空洞骑士》切为 {currentLabel} 原生版或保持使用织忆圣所 / platform mismatch: Silksong is {currentLabel}, but Hollow Knight is {hk1Label} (targetPlatform={tp}) whose shaders are incompatible (causes magenta rendering); switch Hollow Knight to the {currentLabel} build or use the Loom sanctum";
+                return false;
+            }
+            return true;
+        }
+
+        // data.unity3d 等未能直接读到 targetPlatform 时，按目录结构与二进制特征兜底。
+        bool isApp = IsHk1AppDataDir(dataDir, out _);
+        bool hasWinBin = File.Exists(Path.Combine(root, "hollow_knight.exe")) || File.Exists(Path.Combine(root, "UnityPlayer.dll"));
+        bool hasLinuxBin = File.Exists(Path.Combine(root, "hollow_knight.x86_64")) || File.Exists(Path.Combine(root, "UnityPlayer.so"));
+        string? detected = current switch
+        {
+            RuntimePlatform.OSXPlayer when !isApp => hasWinBin ? "Windows" : hasLinuxBin ? "Linux" : "non-macOS",
+            RuntimePlatform.LinuxPlayer when isApp => "macOS",
+            RuntimePlatform.LinuxPlayer when hasWinBin && !hasLinuxBin => "Windows",
+            RuntimePlatform.WindowsPlayer when isApp => "macOS",
+            RuntimePlatform.WindowsPlayer when hasLinuxBin && !hasWinBin => "Linux",
+            _ => null,
+        };
+        if (detected != null)
+        {
+            rejectReason = $"平台不匹配：当前丝之歌为 {currentLabel} 版，但前作目录像是 {detected} 版，着色器不兼容；请将《空洞骑士》切为 {currentLabel} 原生版或保持使用织忆圣所 / platform mismatch: Silksong is {currentLabel}, but Hollow Knight appears to be {detected} whose shaders are incompatible; switch Hollow Knight to the {currentLabel} build or use the Loom sanctum";
+            return false;
+        }
         return true;
     }
 
@@ -339,6 +436,15 @@ internal static class Hk1Probe
     /// <summary>从 globalgamemanagers 或 data.unity3d 文件头读取 Unity 版本字符串（例如 6000.0.61f1 或 2020.2.2f1）。读不到返回 null。</summary>
     internal static string? ReadUnityVersion(string dataDir)
     {
+        ReadUnityBuildInfo(dataDir, out string? version, out _);
+        return version;
+    }
+
+    /// <summary>从 globalgamemanagers 或 data.unity3d 文件头读取 Unity 版本字符串与目标平台（BuildTarget）。</summary>
+    internal static void ReadUnityBuildInfo(string dataDir, out string? version, out int? targetPlatform)
+    {
+        version = null;
+        targetPlatform = null;
         try
         {
             string ggm = Path.Combine(dataDir, "globalgamemanagers");
@@ -350,6 +456,7 @@ internal static class Hk1Probe
                 if (n >= 24)
                 {
                     uint fmt = ((uint)buf[8] << 24) | ((uint)buf[9] << 16) | ((uint)buf[10] << 8) | buf[11];
+                    bool bigEndian = buf[16] != 0;
                     int offset = fmt >= 22 ? 48 : 20;
                     if (offset < n)
                     {
@@ -359,7 +466,15 @@ internal static class Hk1Probe
                             string ver = Encoding.ASCII.GetString(buf, offset, end - offset);
                             if (ver.Length >= 4 && char.IsDigit(ver[0]))
                             {
-                                return ver;
+                                version = ver;
+                                if (fmt >= 8 && end + 5 <= n)
+                                {
+                                    int tpOffset = end + 1;
+                                    targetPlatform = bigEndian
+                                        ? (buf[tpOffset] << 24) | (buf[tpOffset + 1] << 16) | (buf[tpOffset + 2] << 8) | buf[tpOffset + 3]
+                                        : buf[tpOffset] | (buf[tpOffset + 1] << 8) | (buf[tpOffset + 2] << 16) | (buf[tpOffset + 3] << 24);
+                                }
+                                return;
                             }
                         }
                     }
@@ -385,7 +500,8 @@ internal static class Hk1Probe
                                 string ver = Encoding.ASCII.GetString(buf, p2 + 1, p3 - (p2 + 1));
                                 if (ver.Length >= 4 && char.IsDigit(ver[0]))
                                 {
-                                    return ver;
+                                    version = ver;
+                                    return;
                                 }
                             }
                         }
@@ -397,7 +513,6 @@ internal static class Hk1Probe
         {
             // 文件头不可读时交给后续打包器兜底。
         }
-        return null;
     }
 
     internal static IEnumerator Run(DebugTools host)

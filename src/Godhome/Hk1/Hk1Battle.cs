@@ -176,6 +176,21 @@ internal static class Hk1Battle
         }
     }
 
+    private static string? FindUnsupportedShader(GameObject go)
+    {
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            foreach (Material? mat in r.sharedMaterials)
+            {
+                if (mat != null && (mat.shader == null || !mat.shader.isSupported || mat.shader.name == "Hidden/InternalErrorShader"))
+                {
+                    return $"{mat.name} ({mat.shader?.name ?? "null"})";
+                }
+            }
+        }
+        return null;
+    }
+
     private static void PrefabReady(AsyncOperation op)
     {
         try
@@ -183,11 +198,8 @@ internal static class Hk1Battle
             GameObject? go = ((AssetBundleRequest)op).asset as GameObject;
             if (go == null || go.name != PrefabName || MainOf(go) == null)
                 throw new InvalidDataException("Missing battle transition prefab or Transitions FSM");
-            foreach (Material mat in go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials))
-            {
-                if (mat != null && (mat.shader == null || !mat.shader.isSupported))
-                    throw new InvalidDataException($"Unsupported shader in {mat.name}");
-            }
+            if (FindUnsupportedShader(go) is string badMat)
+                throw new InvalidDataException($"Unsupported shader in {badMat}");
             template = go;
             failure = "";
             GodhomePlugin.Log.LogInfo($"[Godhome] 内置原版转场加载完成 / embedded battle transitions ready: {go.name}");
@@ -231,10 +243,19 @@ internal static class Hk1Battle
             }
             else
             {
-                template = Hk1Assets.FindPrefab(h.Result, PrefabName, out string where);
-                failure = template == null ? $"载体 {h.Result.name} 的 FSM 参数里没有 {PrefabName} / no {PrefabName} in the holder's fsm params" : "";
-                if (template != null)
+                GameObject? found = Hk1Assets.FindPrefab(h.Result, PrefabName, out string where);
+                if (found == null)
                 {
+                    failure = $"载体 {h.Result.name} 的 FSM 参数里没有 {PrefabName} / no {PrefabName} in the holder's fsm params";
+                }
+                else if (FindUnsupportedShader(found) is string badMat)
+                {
+                    failure = $"前作转场着色器不受当前图形后端支持 / unsupported shader in hk1 battle transitions: {badMat}（{Application.platform}，{SystemInfo.graphicsDeviceType}）";
+                }
+                else
+                {
+                    template = found;
+                    failure = "";
                     GodhomePlugin.Log.LogInfo($"[Godhome] 前作连战转场特效取到了 / hk1 battle transitions ready: {template.name}（{where}，active {template.activeSelf}，"
                         + $"FSM {template.GetComponentsInChildren<PlayMakerFSM>(true).Length}，EventRegister {template.GetComponentsInChildren<EventRegister>(true).Length}，"
                         + $"声音 / audio {template.GetComponentsInChildren<AudioSource>(true).Length}）");
