@@ -101,13 +101,20 @@ internal static class Hk1Lobby
         {
             return false;
         }
-        foreach (string s in BenchRooms)
+        int generation;
+        do
         {
-            if (Hk1Assets.Locate(s) == null)
+            // 中途重新打包过、或者换了一份缓存：前面看过的房间在新的这份里再看一遍。换的次数有限，不会一直转。
+            generation = Hk1Assets.Generation;
+            foreach (string s in BenchRooms)
             {
-                return false;
+                if (Hk1Assets.Locate(s) == null)
+                {
+                    return false;
+                }
             }
         }
+        while (generation != Hk1Assets.Generation);
         GodhomePlugin.Log.LogInfo($"[Godhome] 大厅用前作的神居 / the lobby is Hollow Knight's Godhome ({Hk1Assets.GameDir})");
         return true;
     }

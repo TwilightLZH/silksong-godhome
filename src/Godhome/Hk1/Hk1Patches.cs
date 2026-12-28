@@ -246,6 +246,14 @@ internal static class Hk1BindingCountPatch
     }
 }
 
+// 蓝血房用不了：出口已经封成墙（Hk1Lobby.FixDoors），锁位全亮了也不放开门动画，不然门看着开了却走不进去（Codex 审查 0.27.3 #7）。
+[HarmonyPatch(typeof(BossSequenceBindingsDoor), "OnTriggerEnter2D")]
+internal static class Hk1BlueDoorPatch
+{
+    private static bool Prefix(BossSequenceBindingsDoor __instance) =>
+        !Hk1Lobby.Active || __instance.playerData != "blueRoomDoorUnlocked" || Hk1Lobby.BlueRoomUsable;
+}
+
 [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.GetBool))]
 internal static class Hk1GetBoolPatch
 {

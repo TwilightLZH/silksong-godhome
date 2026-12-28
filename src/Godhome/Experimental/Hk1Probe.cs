@@ -219,9 +219,14 @@ internal static class Hk1Probe
                 string raw = m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"");
                 if (raw.Length >= 2 && (raw.Contains('/') || raw.Contains('\\')))
                 {
-                    string lower = Path.Combine(raw, "steamapps", "common", "Hollow Knight");
-                    cands.Add(lower);
-                    if (!IsCaseInsensitiveFileSystem)
+                    // 两种拼法只加真的在的。macOS 上去重不分大小写，两种都加的话后一种会被当成重复的丢掉，
+                    // 而磁盘可以格式化成区分大小写的（Codex 审查 0.27.3 #8）。
+                    bool lower = Directory.Exists(Path.Combine(raw, "steamapps"));
+                    if (lower)
+                    {
+                        cands.Add(Path.Combine(raw, "steamapps", "common", "Hollow Knight"));
+                    }
+                    if ((!lower || !IsCaseInsensitiveFileSystem) && Directory.Exists(Path.Combine(raw, "SteamApps")))
                     {
                         cands.Add(Path.Combine(raw, "SteamApps", "common", "Hollow Knight"));
                     }

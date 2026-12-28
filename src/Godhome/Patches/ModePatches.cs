@@ -153,6 +153,27 @@ internal static class FsmAwakePatch
 }
 
 /// <summary>
+/// 附加的 Boss 场景加载失败时，游戏不把它的加载器从静态列表里拿掉（SceneAdditiveLoadConditional.Unload 看 sceneLoaded）。
+/// 宿主场景卸载后它已经销毁，再下一次切场景一碰就抛异常（SceneLoad.BeginRoutine 走到一半），一直黑屏。
+/// 先把已经销毁的清掉；平时列表里没有这种，什么都不做（Codex 复审 0.27.3 #1）。
+/// </summary>
+[HarmonyPatch(typeof(SceneAdditiveLoadConditional), nameof(SceneAdditiveLoadConditional.Unload), typeof(UnityEngine.SceneManagement.Scene),
+    typeof(System.Collections.Generic.List<UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationHandle<UnityEngine.ResourceManagement.ResourceProviders.SceneInstance>>))]
+internal static class DeadBossLoaderPatch
+{
+    private static readonly System.Collections.Generic.List<SceneAdditiveLoadConditional>? Loads =
+        AccessTools.Field(typeof(SceneAdditiveLoadConditional), "_additiveSceneLoads")?.GetValue(null) as System.Collections.Generic.List<SceneAdditiveLoadConditional>;
+
+    private static void Prefix()
+    {
+        int dead = Loads?.RemoveAll(l => l == null) ?? 0;
+        if (dead > 0)
+        {
+            GodhomePlugin.Log.LogWarning($"[Godhome] 清掉 {dead} 个加载失败的 Boss 场景留下的加载器 / removed {dead} loader(s) left behind by boss scenes that failed to load");
+        }
+    }
+}
+/// <summary>
 /// 附加场景：战斗时强制加载当前 Boss 的场景，不管原来的剧情条件；表里写了不加载的（arena.noAdditive）拦下。
 /// TryTestLoad 返回 true 才加载（OnEnable / Start 里判，反编译 SceneAdditiveLoadConditional.cs）；
 /// 别的加载器查 otherLoaderBlacklist 时也调它，拦下的就当没在加载（沙克拉的 Greymoor_08：只有她自己的加载器把

@@ -435,13 +435,18 @@ internal sealed class ModeController : MonoBehaviour
     }
 
     /// <summary>
-    /// 首次读档进前作房间，场景加载失败（包坏了、检查没看出来）：这时活动场景还是标题，上面的看门计时轮不到它，会一直黑屏。
-    /// 放弃前作神居，照游戏读档的最后一步重来一次，FilterTransition 会改去织忆圣所。
+    /// 读神居存档的第一次加载失败（包坏了、检查没看出来）：这时活动场景还是标题，别的看门计时轮不到它，会一直黑屏。
+    /// 去的是前作房间就放弃前作神居，照游戏读档的最后一步重来一次，FilterTransition 会改去织忆圣所；圣所也加载不了就退回标题。
     /// </summary>
     private void RecoverFirstLoad(GameManager gm)
     {
-        if (firstLoadHk1Waited < 0f || !Hk1Lobby.Active || !GodhomeSave.IsGodhome(gm) || !LoadDied(gm))
+        if (!GodhomeSave.IsGodhome(gm) || !LoadDied(gm))
         {
+            return;
+        }
+        if (firstLoadHk1Waited < 0f || !Hk1Lobby.Active)
+        {
+            LeaveToTitle(gm, save: false);
             return;
         }
         string target = firstLoadHk1Scene ?? Hk1Lobby.Atrium;
@@ -453,37 +458,56 @@ internal sealed class ModeController : MonoBehaviour
         gm.ReadyForRespawn(isFirstLevelForPlayer: true);
     }
 
-    private SceneLoad? failedLoad;
-    private float failedLoadFor;
-
     /// <summary>
     /// 正在进行的切场景已经死了：场景加载失败，游戏的 SceneLoad.BeginRoutine 往下用空的结果，抛异常停在半路，
-    /// GameManager.sceneLoad 却一直占着，之后的切换都被丢掉，黑屏等不到头。失败满一秒才算（那一步在放行以后的同一帧就会抛）。
+    /// GameManager.sceneLoad 却一直占着，之后的切换都被丢掉，黑屏等不到头。
+    /// “等放行”这一段记了结束时间，才说明它已经走到激活那一步：两处在同一帧里，中间没有等待（SceneLoad.cs:214-235）。
+    /// 光看加载失败不够，那时它可能还在等别的预加载收尾，之后会接着跑（Codex 审查 0.27.3 #4）。
     /// </summary>
-    private bool LoadDied(GameManager gm)
+    private static bool LoadDied(GameManager gm)
     {
         SceneLoad? load = SceneLoadField(gm);
-        if (load == null || !load.IsActivationAllowed || load.IsFinished || !load.OperationHandle.IsValid()
-            || !load.OperationHandle.IsDone || load.OperationHandle.Status != UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Failed)
-        {
-            failedLoad = null;
-            return false;
-        }
-        if (!ReferenceEquals(failedLoad, load))
-        {
-            failedLoad = load;
-            failedLoadFor = 0f;
-        }
-        failedLoadFor += SteadyDelta;
-        return failedLoadFor >= 1f;
+        return load != null && load.IsActivationAllowed && !load.IsFinished
+            && load.GetDuration(SceneLoad.Phases.ActivationBlocked) != null
+            && load.OperationHandle.IsValid() && load.OperationHandle.IsDone
+            && load.OperationHandle.Status == UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Failed;
     }
 
     /// <summary>把死掉的切场景从 GameManager 上拿开，之后才能再切。</summary>
-    private void ForgetDeadLoad(GameManager gm)
+    private static void ForgetDeadLoad(GameManager gm)
     {
-        failedLoad = null;
         SceneLoadField(gm) = null!;
         gm.LastSceneLoad = null!;
+    }
+
+    /// <summary>
+    /// 连大厅都加载不了：退回标题画面。这时画面是黑的、暂停菜单也打不开（要 GameState.PLAYING），不带回去就只能强制退出。
+    /// 游戏自己的 Quit_To_Menu 会把 GameManager 整个换掉，卡住的状态不会带到下一次读档。
+    /// </summary>
+    private static void LeaveToTitle(GameManager gm, bool save)
+    {
+        GodhomePlugin.Log.LogError("[Godhome] 大厅也加载不了，退回标题画面 / the lobby cannot be loaded either; going back to the title screen");
+        ForgetDeadLoad(gm);
+        gm.StartCoroutine(gm.ReturnToMainMenu(willSave: save, forceMainMenu: true));
+    }
+
+    /// <summary>重试的那次也加载失败：战场、休息点进不去就回大厅，大厅也进不去就回标题（Codex 审查 0.27.3 #1）。</summary>
+    private void OnRetryDied(GameManager gm)
+    {
+        GodhomePlugin.Log.LogError($"[Godhome] 重试的场景也加载失败 / the retried scene failed to load too in state {State}");
+        if (State == LoomState.ToLobby)
+        {
+            LeaveToTitle(gm, save: true);
+            return;
+        }
+        ForgetDeadLoad(gm);
+        if (Run != null)
+        {
+            // 场景加载不了是技术故障，不记万神殿的尝试。
+            FailRun("scene failed to load twice / 场景两次都加载失败", countAttempt: false);
+        }
+        ShowNotice(L.Get("ERR_LOAD"), 8f);
+        LeaveForLobby(null, "scene failed to load twice / 场景两次都加载失败");
     }
 
     private void Update()
@@ -556,6 +580,8 @@ internal sealed class ModeController : MonoBehaviour
             if (State == LoomState.Off)
             {
                 TickFirstLoadHk1Watchdog(gm);
+                // 转场途中快照丢了会退回 Off（上面），那次加载又正好失败：没有别的地方管它，带回标题（Codex 复审 0.27.3 #7）。
+                RecoverFirstLoad(gm);
             }
             return;
         }
@@ -2987,15 +3013,24 @@ internal sealed class ModeController : MonoBehaviour
 
     private void CheckTransitionTimeout()
     {
+        GameManager gm = GameManager.UnsafeInstance;
+        // 场景加载失败、流程已经停了：不用等满超时，马上处理。
+        bool died = gm != null && LoadDied(gm);
         // 放弃是终止：不再重试（Codex 审查 0.9.0 #4：放弃前没重试过的，加载标志解除后还会再发一次）。
-        // 之后只等迟到的到达（OnSceneEntered 按放弃处理，回大厅）或回标题重新读档。
+        // 之后只等迟到的到达（OnSceneEntered 按放弃处理，回大厅）或回标题重新读档。等来的是加载失败，就没有到达可等了：直接回标题。
         if (transitionGaveUp)
         {
+            if (died)
+            {
+                LeaveToTitle(gm!, save: true);
+            }
             return;
         }
-        GameManager gm = GameManager.UnsafeInstance;
-        // 场景加载失败、流程已经停了：不用等满超时，拿开它马上重试（重试过的照旧等到放弃）。
-        bool died = !retriedTransition && gm != null && LoadDied(gm);
+        if (died && retriedTransition)
+        {
+            OnRetryDied(gm!);
+            return;
+        }
         float waited = Time.unscaledTime - stateSince;
         if (!died && waited < TransitionTimeout)
         {
@@ -3093,6 +3128,8 @@ internal sealed class ModeController : MonoBehaviour
         if (s is LoomState.Off or LoomState.Lobby or LoomState.Fight or LoomState.Rest)
         {
             victoryExitScene = 0;
+            // 到了：下一次转场重新有一次重试。游戏自己发起、被改道的转场（死亡、胜利后的回程）不经过 Transition，要在这里清（Codex 审查 0.27.3 #2）。
+            retriedTransition = false;
         }
         if (s != LoomState.Lobby)
         {
