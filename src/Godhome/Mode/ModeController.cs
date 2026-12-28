@@ -621,6 +621,15 @@ internal sealed class ModeController : MonoBehaviour
         }
     }
 
+    private void LateUpdate()
+    {
+        // 让原版 Silk Specials 先处理这一帧的输入。
+        if (State == LoomState.Fight && GameManager.UnsafeInstance is { } gm && !gm.IsGamePaused())
+        {
+            heroRecovery.CheckFightTaunt(gm);
+        }
+    }
+
     /// <summary>赢了以后离开战场：万神殿去下一场（或结算），单场回大厅。</summary>
     private void FinishWon()
     {
