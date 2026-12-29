@@ -671,6 +671,8 @@ internal static class Hk1Lobby
             return false;
         }
         bool changed = FixKnightInscription(pm);
+        changed |= KnightCompat.FixBench(pm);
+        changed |= KnightCompat.FixInspect(pm);
         // 3. 回程门（TransitionPoint.customFade，游戏自己不淡入）上前作的 FSM 负责淡入：门前是“Boss Sequence Finish”的“Fade In”，
         //    雕像前是“Return from boss”的“Transition Wait”（放前作的梦境转场特效）。它们发的是前作的事件，丝之歌 HUD 上的整屏淡入淡出
         //    （Screen Fader）收不到，回来一直黑（实测：这两个状态走过了，淡入淡出的 FSM 还停在 Scene Fade Out）。
@@ -951,7 +953,7 @@ internal sealed class Hk1StatueReturnReady : FsmStateAction
         HeroController hero = HeroController.SilentInstance;
         if (ModeController.Instance?.State != LoomState.Lobby || gm == null || !GodhomeSave.IsGodhome(gm) || gm.IsInSceneTransition
             || gm.GameState != GlobalEnums.GameState.PLAYING || Hk1Lobby.InteractionBlocked
-            || hero == null || !hero.acceptingInput || hero.controlReqlinquished || !hero.CanInteract())
+            || hero == null || !hero.CanInteract())
         {
             return;
         }

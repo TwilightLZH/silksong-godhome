@@ -46,6 +46,9 @@ internal static class HeroDiePatch
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.RecordLeaveSceneCState))]
 internal static class SwimLeavePatch
 {
+    [HarmonyPriority(Priority.First)]
+    private static void Prefix() => KnightCompat.StopRoomDash();
+
     /// <summary>清过几次（巡视核对“在水里盐死”这条路真的经过这里）。</summary>
     internal static int Cleared;
 

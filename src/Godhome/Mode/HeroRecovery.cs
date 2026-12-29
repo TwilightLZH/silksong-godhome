@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using HutongGames.PlayMaker;
 using UnityEngine;
 
 namespace Godhome;
@@ -34,7 +36,7 @@ internal sealed class HeroRecovery
         return true;
     }
 
-    /// <summary>神居自动开战。只在换房到达时清理常驻主角身上遗留的挑战区和离场动作。</summary>
+    /// <summary>神居自动开战。到达时清理常驻主角身上遗留的挑战区和离场动作。</summary>
     internal static void OnRoomEntered()
     {
         HeroController hero = HeroController.SilentInstance;
@@ -64,6 +66,10 @@ internal sealed class HeroRecovery
                     fsm.SendEvent("FSM CANCEL");
                     GodhomePlugin.Log.LogInfo("[Godhome] 结束上一房间的丝冲退场 / cancelled stale silk dash exit");
                 }
+                if (ModeController.Instance is { State: LoomState.ToFight })
+                {
+                    FightTaunt.Attach(fsm);
+                }
                 return;
             }
         }
@@ -71,6 +77,95 @@ internal sealed class HeroRecovery
         {
             GodhomePlugin.Log.LogWarning($"[Godhome] 恢复挑战动作失败 / taunt recovery failed: {e.Message}");
         }
+    }
+
+    // 开场剧情可能在 OnRoomEntered 之后才写入挑战区。放在原版按键检查里，
+    // 让落地、施放、丝量和装备判断照常执行。记下帧号，原版拒绝的输入也不再试。
+    private sealed class FightTaunt : FsmStateAction
+    {
+        internal int CheckedFrame = -1;
+
+        internal static FightTaunt? Attach(PlayMakerFSM fsm)
+        {
+            var check = fsm.Fsm.GetState("Taunt Check");
+            if (check == null) return null;
+            var action = check.Actions.OfType<FightTaunt>().FirstOrDefault();
+            if (action != null) return action;
+            action = new FightTaunt();
+            check.Actions = check.Actions.Prepend(action).ToArray();
+            return action;
+        }
+
+        public override void OnEnter()
+        {
+            CheckedFrame = Time.frameCount;
+            if (ModeController.Instance is { State: LoomState.Fight } && !KnightCompat.Active
+                && Fsm.Variables.FindFsmBool("In Challenge Region") is { Value: true } region)
+            {
+                region.Value = false;
+                GodhomePlugin.Log.LogInfo("[Godhome] 战斗喊话忽略剧情挑战区 / ignored story region for combat taunt");
+            }
+            Finish();
+        }
+    }
+
+    private PlayMakerFSM? specials;
+    private FightTaunt? tauntCheck;
+    private float interruptedTime;
+
+    private static bool CanTaunt(HeroController hero) =>
+        !hero.cState.dead && hero.cState.onGround && !hero.cState.isInCutsceneMovement
+        && hero.acceptingInput && !hero.controlReqlinquished && hero.HasAnimationControl
+        && !hero.IsInputBlocked() && hero.CanCast() && !hero.IsHardLanding() && !UiOwnsHero();
+
+    internal void CheckFightTaunt(GameManager gm)
+    {
+        var hero = HeroController.SilentInstance;
+        if (hero == null || !hero.isActiveAndEnabled || KnightCompat.Active || gm.IsInSceneTransition
+            || gm.RespawningHero || Time.timeScale <= 0f)
+        {
+            specials = null;
+            interruptedTime = 0;
+            return;
+        }
+        // 小骑士进场时大黄蜂的 FSM 还未启用，等真正切回她再取。
+        if (specials == null || specials.gameObject != hero.gameObject)
+        {
+            interruptedTime = 0;
+            specials = PlayMakerFSM.FindFsmOnGameObject(hero.gameObject, "Silk Specials");
+            if (specials == null) return;
+            tauntCheck = FightTaunt.Attach(specials);
+        }
+        if (!specials.isActiveAndEnabled || tauntCheck == null)
+        {
+            interruptedTime = 0;
+            return;
+        }
+        string state = specials.ActiveStateName;
+        // 同一帧切回大黄蜂或回到 Idle，监听器可能还没跑。只转交本帧真实按下、
+        // 原版没收到的那一次，事件仍然走 Taunt Check，不跨帧排队。
+        if (InputHandler.Instance?.inputActions?.Taunt.WasPressed == true && tauntCheck.CheckedFrame != Time.frameCount)
+        {
+            bool forward = state == "Idle" && CanTaunt(hero);
+            GodhomePlugin.Log.LogInfo($"[Godhome] 战斗喊话 / taunt: {state}, ground={hero.cState.onGround}, blocked={hero.IsInputBlocked()}, canCast={hero.CanCast()}, hardLanding={hero.IsHardLanding()}, forward={forward}");
+            if (forward) specials.SendEvent("TAUNT");
+        }
+
+        // 只有 Idle 监听 TAUNT，丝技则走全局事件。动画已被打断且控制权已还给玩家时，
+        // 这些状态等不到下一帧动画事件。让 FSM 自己收尾，不打断正常喊话或丝技。
+        if (state is not ("Silk Dash Cancel?" or "Taunt Antic" or "Taunt Antic Rings" or "Taunt Slash" or "Taunt Rings" or "Taunt End Wait")
+            || !CanTaunt(hero)
+            || !hero.TryGetComponent<tk2dSpriteAnimator>(out var anim)
+            || anim.CurrentClip?.name is null or "Taunt" or "Taunt Rings" or "Silk Charge Recover")
+        {
+            interruptedTime = 0;
+            return;
+        }
+        if (interruptedTime >= 0.15f) return; // 状态没有变化也只取消一次。
+        interruptedTime += Mathf.Min(Time.deltaTime, 0.05f);
+        if (interruptedTime < 0.15f) return;
+        specials.SendEvent(state == "Silk Dash Cancel?" ? "FSM CANCEL" : "CANCEL TAUNT");
+        GodhomePlugin.Log.LogInfo($"[Godhome] 结束中断的动作 / cancelled interrupted {state}");
     }
 
     internal void BeginFight(GameManager gm, int serial)
@@ -252,6 +347,9 @@ internal sealed class HeroRecovery
 
     internal void Clear()
     {
+        specials = null;
+        tauntCheck = null;
+        interruptedTime = 0;
         ownerData = null;
         ownerSceneData = null;
         ownerHero = null;

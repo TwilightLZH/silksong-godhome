@@ -169,7 +169,7 @@ function Test-GodhomeFileName([string]$rel) {
 # Godhome.dll 的版本（“0.21.0+提交号” 取前面的 0.21.0）。读不出来返回 $null。
 function Get-GodhomeVersion([string]$dll) {
     try {
-        $v = (Get-Item -LiteralPath $dll).VersionInfo
+        $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
         foreach ($s in $v.ProductVersion, $v.FileVersion) {
             if ($s -match '^(\d+\.\d+\.\d+)') { return [version]$Matches[1] }
         }
@@ -578,7 +578,7 @@ function Find-Installed([string]$plugins, $pkg) {
 # 文件里有没有这串 ASCII（插件 GUID）。太大的文件不读。
 function Test-FileHasAscii([string]$path, [string]$text) {
     try {
-        if ((Get-Item -LiteralPath $path).Length -gt 64MB) { return $false }
+        if ((Get-Item -LiteralPath $path -Force).Length -gt 64MB) { return $false }
         return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path)).Contains($text)
     } catch { return $false }
 }
@@ -977,9 +977,19 @@ function Test-Result([string]$game, $pkg) {
     if (-not (Test-Path -LiteralPath $listOnDisk) -or (Get-FileHash -LiteralPath $listOnDisk -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pkg.List.Sha) {
         $problems += "BepInEx\plugins\Godhome\$FileListName 和安装包的清单不一样"
     }
+    # 主 DLL 的路径已知。查其他副本要枚举目录、读程序集名和 GUID，任何一步失败都会漏报，
+    # 不能据此判定主 DLL 缺失。Assert-Package 已核过源 DLL 的版本，目标还要逐文件对照同一份清单。
+    if (-not (Test-Path -LiteralPath $mainDll -PathType Leaf)) {
+        $problems += "找不到安装后的主文件 / installed DLL missing: $mainDll"
+    } else {
+        $installed = Get-GodhomeVersion $mainDll
+        if ($installed -and $installed -ne $want) {
+            $problems += "BepInEx\plugins\Godhome 里的织忆圣所版本是 $installed，要 $ModVersion"
+        } elseif (-not $installed -and $cmp.Bad.Count -eq 0 -and $problems.Count -eq 0) {
+            Warn "无法读取目标 DLL 的版本信息，已通过 SHA-256 确认与安装包 $ModVersion 一致 / installed DLL matches the verified package by SHA-256"
+        }
+    }
     $copies = @(Get-GodhomeCopies $plugins)
-    $mine = $copies | Where-Object { Same-Path $_.File $mainDll } | Select-Object -First 1
-    if (-not $mine -or $mine.Version -ne $want) { $problems += "BepInEx\plugins\Godhome 里的织忆圣所版本是 $($mine.Version)，要 $ModVersion" }
     foreach ($c in $copies | Where-Object { -not (Same-Path $_.File $mainDll) }) {
         if (-not $c.Version) {
             $problems += "$(Rel $game $c.File) 也是织忆圣所，但读不出版本：游戏实际加载哪一份确定不了，请删掉或挪走它"

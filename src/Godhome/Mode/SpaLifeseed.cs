@@ -1,4 +1,5 @@
 using System.Linq;
+using HarmonyLib;
 using UnityEngine;
 
 namespace Godhome;
@@ -8,6 +9,27 @@ internal sealed class SpaLifeseed : MonoBehaviour
     private tk2dSprite? sprite;
     private BoxCollider2D? trigger;
     private Bounds original;
+    internal static bool Collecting => collecting > 0;
+    private static int collecting;
+    private bool awaitingReward;
+
+    internal void Killed()
+    {
+        if (isActiveAndEnabled && !awaitingReward)
+        {
+            awaitingReward = true;
+            collecting++;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (awaitingReward)
+        {
+            collecting--;
+            awaitingReward = false;
+        }
+    }
 
     private void Start()
     {
@@ -37,6 +59,20 @@ internal sealed class SpaLifeseed : MonoBehaviour
         if (sprite != null)
         {
             sprite.SpriteChanged -= FitTrigger;
+        }
+    }
+}
+
+[HarmonyPatch(typeof(HealthFlyer))]
+internal static class SpaFlyerPatch
+{
+    // Heal 延迟 1.2 秒才决定把奖励交给谁，领奖前不切角色。
+    [HarmonyPostfix, HarmonyPatch(nameof(HealthFlyer.Hit))]
+    private static void AfterHit(HealthFlyer __instance, bool ___alive)
+    {
+        if (!___alive && __instance.TryGetComponent<SpaLifeseed>(out var seed))
+        {
+            seed.Killed();
         }
     }
 }
