@@ -94,14 +94,16 @@ internal sealed class RunToolSupply
     /// 休息点补给（备用休息屋入场时按温泉规则补一次）：
     /// 会自动补充的工具（ToolItem.IsAutoReplenished）补满到携带上限，药液类工具的补充次数用游戏自己的方法重置。
     /// 长椅补全部可补充的工具；泡温泉（spring）只补红工具，药液类只补 SpringLiquid。别的药液只在长椅上补，长椅照规矩清蓝血。
+    /// 坐的是小骑士时大黄蜂的蓝血还留着（keepsBlue），药液也照温泉的规矩，其余照长椅。
     /// 到 0.20.0 温泉一种药液都不补，跳蚤秘酿也要坐长椅才补。
     /// </summary>
-    internal static void RefillAtRest(PlayerData pd, bool spring = false)
+    internal static void RefillAtRest(PlayerData pd, bool spring = false, bool keepsBlue = false)
     {
         foreach (ToolItem tool in ToolItemManager.GetAllTools())
         {
             if (tool == null || !tool.IsUnlocked
-                || (spring && (tool.Type != ToolItemType.Red || (tool is ToolItemStatesLiquid && tool.name != SpringLiquid))))
+                || (spring && tool.Type != ToolItemType.Red)
+                || ((spring || keepsBlue) && tool is ToolItemStatesLiquid && tool.name != SpringLiquid))
             {
                 continue;
             }

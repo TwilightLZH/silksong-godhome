@@ -990,6 +990,10 @@ function Test-Result([string]$game, $pkg) {
         }
     }
     $copies = @(Get-GodhomeCopies $plugins)
+    # 主文件明明在，枚举却没找到它：别处有没有副本也就没查全，不能不说（Codex 审查）。
+    if ((Test-Path -LiteralPath $mainDll -PathType Leaf) -and -not ($copies | Where-Object { Same-Path $_.File $mainDll })) {
+        Warn '没能查全 BepInEx\plugins 里还有没有别的织忆圣所。进游戏后版本不对的话，请找一找别处的 Godhome.dll / could not check for other copies of the mod; if the game shows a different version, look for another Godhome.dll'
+    }
     foreach ($c in $copies | Where-Object { -not (Same-Path $_.File $mainDll) }) {
         if (-not $c.Version) {
             $problems += "$(Rel $game $c.File) 也是织忆圣所，但读不出版本：游戏实际加载哪一份确定不了，请删掉或挪走它"

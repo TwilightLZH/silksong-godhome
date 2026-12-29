@@ -2,6 +2,32 @@
 
 Newest first. Release archives and full notes: https://github.com/passionsugar/silksong-godhome/releases
 
+## 0.28.0 (2026-12-29)
+
+Switch between Hornet and the Knight in the middle of a fight. Most of this version is about playing with the Knight in Silksong mod; the last two fixes in the list are for everyone. Saves need no changes.
+
+- **You can now switch characters in fights, in pantheons and at rest stops** (PR #32 by TwilightLZH). Before, it was only possible in the lobby. Hornet and the Knight each keep their own health, silk or soul, also from one pantheon fight to the next. The bindings you picked apply to both. While you are being hit, casting, swimming, resting or changing rooms, the switch is refused; press the key again afterwards.
+- **Switching twice in quick succession is safe.** The Knight mod could then load one of its scenes twice, and after that no boss could be entered until you restarted the game. This no longer happens.
+- **Fixes for playing as the Knight** (PR #32): the seat on benches, the delay of the statue menu, getting stuck in the hot spring, the exit to the roof, talking and reading after a fight, unwanted healing between pantheon fights, leftover white masks and the order of the blue ones. His crystal dash stops when you change rooms, and he cannot be hurt during the intro of Garmond & Zaza and the ending of Crust King Khann.
+- Sitting on a bench no longer changes the Knight's number of masks to Hornet's.
+- If a later version of the Knight mod changes something this mod relies on, usually only the feature concerned is turned off, while deaths and save protection keep working.
+- **Hornet's challenge shout no longer fails in fights** (PR #32). Now and then the key did nothing: the game still took her to be in a challenge spot of the story, or her last shout had been cut short.
+- **The Windows installer no longer reports a failed installation** just because it could not read the version of the file it had installed (PR #32). It still compares every file with the package.
+
+Known: after a switch, the Knight's masks take about three seconds to appear. The Knight mod does this by itself.
+
+战斗中途也能在大黄蜂和小骑士之间切换了。这一版大部分改的是和小骑士模组（Knight in Silksong）一起用的地方，列表最后两条修复对所有人都有用。存档不用动。
+
+- **战斗、万神殿和休息点里都能切换角色**（PR #32，TwilightLZH）。以前只能在大厅切。两个角色各有各的血、丝和灵魂，万神殿里换场以后也各自接着用；选好的束缚对两个人都有效。挨打、放法术、游泳、坐着休息和换场的时候不能切，等动作结束再按一次。
+- **连着快切两次也没事了。** 小骑士模组这时可能会把自己的一个场景加载两遍，之后哪场 Boss 都进不去，要重开游戏。现在不会了。
+- **用小骑士玩时的修复**（PR #32）：长椅坐偏、雕像菜单出来得慢、卡在温泉里、屋顶出口、打完以后不能对话和阅读、万神殿换场时多回血、残留的白面具、蓝面具的排列。换场时他的超冲会停下；加蒙德与扎扎进场、壳王卡汗收尾的演出里他不会受伤。
+- 小骑士坐长椅，面具数不再变成大黄蜂的。
+- 以后小骑士模组改了本模组要用到的东西，一般只会关掉对应的那一项功能，死亡处理和存档保护照常。
+- **战斗里按「挑战」键，大黄蜂不会再喊不出话**（PR #32）。以前偶尔按了没反应：游戏还当她站在剧情的挑战区里，或者上一次喊到一半被打断了。
+- **Windows 安装脚本不会再误报没装好**（PR #32）。以前装完读不出主文件的版本号就会报错。每个文件照样和安装包核对。
+
+已知：切过去以后，小骑士的面具要三秒左右才显示出来，这是小骑士模组自己的表现。
+
 ## 0.27.3 (2026-12-28)
 
 Hollow Knight's Godhome is harder to break. Saves need no changes.

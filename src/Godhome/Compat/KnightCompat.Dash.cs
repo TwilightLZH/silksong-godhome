@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -8,22 +9,26 @@ internal static partial class KnightCompat
 {
     private static AccessTools.FieldRef<object, bool> superDashing = null!, superOnWall = null!, exitedDash = null!;
 
+    private static bool dashReady;
+
     private static void PatchDashTransition(Harmony harmony, Type hero)
     {
         superDashing = AccessTools.FieldRefAccess<object, bool>(Field(heroStates.FieldType, "superDashing"));
         superOnWall = AccessTools.FieldRefAccess<object, bool>(Field(heroStates.FieldType, "superDashOnWall"));
         exitedDash = AccessTools.FieldRefAccess<object, bool>(Field(hero, "exitedSuperDashing"));
+        MethodInfo leave = Method(hero, "LeaveScene", 1), enter = Method(hero, "EnterScene", 2), dream = Method(hero, "EnterSceneDreamGate", 0);
         var stop = new HarmonyMethod(typeof(KnightCompat), nameof(StopRoomDash)) { priority = Priority.First };
         // 直接改道、梦门没有走普通门的完整离场流程。KIS 也可能刚在 EnterScene 的前缀里
         // 写入 SetSuperDashExit。必须赶在小骑士进场协程读取标记之前处理。
-        harmony.Patch(Method(hero, "LeaveScene", 1), prefix: stop);
-        harmony.Patch(Method(hero, "EnterScene", 2), prefix: stop);
-        harmony.Patch(Method(hero, "EnterSceneDreamGate", 0), prefix: stop);
+        harmony.Patch(leave, prefix: stop);
+        harmony.Patch(enter, prefix: stop);
+        harmony.Patch(dream, prefix: stop);
+        dashReady = true;
     }
 
     internal static void StopRoomDash()
     {
-        if (!InGodhome || quitting || ActiveHero is not { } knight)
+        if (!dashReady || !InGodhome || quitting || ActiveHero is not { } knight)
         {
             return;
         }

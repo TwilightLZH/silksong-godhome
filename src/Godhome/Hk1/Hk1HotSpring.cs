@@ -108,7 +108,8 @@ internal sealed class Hk1HotSpring : MonoBehaviour
                 RunToolSupply.RefillAtRest(pd, spring: true);
                 refilledTools = true;
             }
-            if (pd.health < pd.CurrentMaxHealth)
+            // 连战的温泉只回正在玩的那一个：两人各有各的血。大厅里不分，回来都是满的。
+            if (pd.health < pd.CurrentMaxHealth && (knight == null || !restStop))
             {
                 // AddHealth 在最后一格会写回未束缚的 maxHealth。补一格后跟原生治疗一样通知空面具。
                 pd.health++;
@@ -122,7 +123,7 @@ internal sealed class Hk1HotSpring : MonoBehaviour
             silkRemaining = PantheonRestBench.SylphsongInterval;
             if (KnightCompat.Active)
             {
-                // 玩小骑士时大黄蜂的丝一直是满的，灵魂单独回。
+                // 玩小骑士时只回灵魂，大黄蜂的丝等切回来再回。
                 KnightCompat.RestSoul();
             }
             else if (pd.silk < pd.CurrentSilkMax)

@@ -181,11 +181,13 @@ internal sealed class PantheonRestBench : MonoBehaviour
             }
             seated = true;
             var hero = HeroController.SilentInstance;
-            if (!hub && bench.gameObject.scene.name == Hk1Lobby.Spa && hero != null && pd.health < pd.CurrentMaxHealth)
+            if (!hub && bench.gameObject.scene.name == Hk1Lobby.Spa && hero != null
+                && (KnightCompat.Active ? KnightCompat.Hurt : pd.health < pd.CurrentMaxHealth))
             {
                 hero.MaxHealth();
             }
-            RunToolSupply.RefillAtRest(pd);
+            // 小骑士坐下不清大黄蜂的蓝血（两人各有各的），回蓝血的药液就不补，免得来回切着无限叠。
+            RunToolSupply.RefillAtRest(pd, keepsBlue: !hub && KnightCompat.Active);
             // Rest Burst 已经清掉蓝血。坐稳后让护盾重查一次，以免停在原来最后一格蓝血的位置。
             mode!.RequestPearlHudSync();
             StartCoroutine(RefillShardsAfterRest(pd));
@@ -204,7 +206,7 @@ internal sealed class PantheonRestBench : MonoBehaviour
         HeroController hornet = HeroController.SilentInstance;
         if (KnightCompat.Active)
         {
-            // 玩小骑士时大黄蜂的丝一直是满的，灵魂单独回，不放大黄蜂的回丝特效。
+            // 玩小骑士时只回灵魂，不放大黄蜂的回丝特效。
             if (Time.time >= nextSilk)
             {
                 nextSilk = Time.time + SylphsongInterval;

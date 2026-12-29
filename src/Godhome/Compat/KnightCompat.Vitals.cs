@@ -94,7 +94,7 @@ internal static partial class KnightCompat
             return;
         }
         nextHudCheck = Time.unscaledTime + 0.25f;
-        if (hudObject.GetValue(owner) is not GameObject hud || hud == null || !hud.activeInHierarchy
+        if (hudObject?.GetValue(owner) is not GameObject hud || hud == null || !hud.activeInHierarchy
             || hud.transform.Find("Health") is not { } root || knightData() is not object kd)
         {
             return;

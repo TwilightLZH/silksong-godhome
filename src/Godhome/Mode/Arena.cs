@@ -1934,7 +1934,7 @@ internal static class Arena
         if (gm == null || gm.IsInSceneTransition || gm.RespawningHero || gm.GameState != GlobalEnums.GameState.PLAYING
             || !hero.isHeroInPosition || c.transitioning || c.isInCutsceneMovement || c.isPaused
             || c.dead || c.hazardDeath || c.hazardRespawning || hero.DoingHazardRespawn
-            || KnightCompat.Active && KnightCompat.Busy)
+            || KnightCompat.Active && (KnightCompat.Busy || !KnightCompat.Started))
         {
             return;
         }

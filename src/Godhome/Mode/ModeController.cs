@@ -1892,7 +1892,7 @@ internal sealed class ModeController : MonoBehaviour
     /// （按 pd.silk、silkParts 增减丝块，再放好缚丝刻度）；丝轴的长度和现在的上限对不上（束缚改过上限）就 DrawSpool 重画（它也会刷新丝块）。
     /// 只画 HUD，不加不减丝、不碰蓝血。HUD 收着（演出、转场）时不画，等它出来、还是这一场时再画，不提前把 HUD 叫出来。
     /// </summary>
-    private void SyncSilkHud(string why)
+    internal void SyncSilkHud(string why)
     {
         // HUD 收着、或者丝轴还没有：记下来，CheckSilkHud 每帧再试（Codex 审查：以前丝轴没就绪时这次对齐就丢了）。
         if (HudHidden() || !DrawSilkHud(why))
@@ -2460,7 +2460,7 @@ internal sealed class ModeController : MonoBehaviour
     /// 不能拿来“刷新”（0.10.4 实测：发了它蓝血就没了）。加蓝血照游戏自己的做法：GameManager.AddBlueHealthQueued，
     /// HUD 一格一格加（healthBlue +1、画一个蓝面具）；要变少时先清零再加。
     /// </summary>
-    private static void SetBlueHealth(PlayerData pd, HeroController hero, int want)
+    internal static void SetBlueHealth(PlayerData pd, HeroController hero, int want)
     {
         GameManager gm = GameManager.instance;
         if (gm == null)

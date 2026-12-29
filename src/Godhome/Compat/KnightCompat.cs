@@ -25,9 +25,11 @@ namespace Godhome;
 /// - 束缚：骨钉伤害、灵魂上限、护符（面具上限走 BossSequenceController.BoundShell，小骑士本来就看它）。
 /// - 站位、坠落保护、温泉、长椅的灵魂、开场演出的输入锁、换场时的保护。
 /// - 进场通知来两次（两个角色各走一遍进场），第二次不算（ModeController.OnSceneEntered 的 arrivedRoom）。
-/// - 切换角色：战斗和休息时也可以切，保护受击、死亡与换场等动作。
+/// - 切换角色：战斗和休息时也可以切，保护受击、死亡与换场等动作。两人各有各的血、魂（丝），互不影响（用户定，2026-12-29）。
 ///
 /// 全部用反射，不引用它的程序集：没装时什么都不做；它改了成员名、对不上时只记一条警告，本模组照常用。
+/// 分两层：死亡、无伤判定、数据快照是核心，对不上就整个不开；其余（途中切换、碰撞伤害、超冲过门……）各自一组（Extra），
+/// 对不上只关那一组，不连累核心。
 /// </summary>
 internal static partial class KnightCompat
 {
@@ -61,10 +63,10 @@ internal static partial class KnightCompat
     private static AccessTools.FieldRef<object, bool> accepting = null!, relinquished = null!;
     private static FieldInfo heroStates = null!, heroBody = null!, heroDeath = null!, slotData = null!;
     private static FieldInfo[] liveFields = Array.Empty<FieldInfo>();
-    private static MethodInfo currentMax = null!, takeDamage = null!, addHealth = null!, addSoul = null!, charmUpdate = null!, faceLeft = null!, faceRight = null!, ignoreInput = null!, acceptInput = null!;
+    private static MethodInfo currentMax = null!, takeDamage = null!, addHealth = null!, addSoul = null!, faceLeft = null!, faceRight = null!, ignoreInput = null!, acceptInput = null!;
     private static Type dataType = null!;
     private static object owner = null!;
-    private static FieldInfo hudObject = null!;
+    private static FieldInfo? hudObject;
     private static PlayMakerFSM? hudSlide;
 
     /// <summary>开战前那份小骑士数据（Knight.PlayerData 的 JSON）和它属于哪个对象。</summary>
@@ -113,7 +115,7 @@ internal static partial class KnightCompat
     {
         get
         {
-            if (!Active || hudObject.GetValue(owner) is not GameObject hud || hud == null)
+            if (!Active || hudObject?.GetValue(owner) is not GameObject hud || hud == null)
             {
                 return false;
             }
@@ -161,7 +163,7 @@ internal static partial class KnightCompat
     {
         Type main = plugin.GetType();
         owner = plugin;
-        hudObject = Field(main, "hud_instance");
+        hudObject = main.GetField("hud_instance", Any);
         Type hero = AccessTools.TypeByName("Knight.HeroController") ?? throw new MissingMemberException("Knight.HeroController");
         dataType = AccessTools.TypeByName("Knight.PlayerData") ?? throw new MissingMemberException("Knight.PlayerData");
         Type states = Field(hero, "cState").FieldType;
@@ -200,7 +202,6 @@ internal static partial class KnightCompat
         takeDamage = Method(hero, "TakeDamage", 4);
         addHealth = Method(hero, "AddHealth", 1);
         addSoul = Method(hero, "AddMPCharge", 1);
-        charmUpdate = Method(hero, "CharmUpdate", 0);
         faceLeft = Method(hero, "FaceLeft", 0);
         faceRight = Method(hero, "FaceRight", 0);
         ignoreInput = Method(hero, "IgnoreInput", 0);
@@ -217,46 +218,70 @@ internal static partial class KnightCompat
         harmony.Patch(Method(hero, "TakeHealth", 1), prefix: My(nameof(SpecialDamagePrefix), Priority.First));
         harmony.Patch(Method(dataType, "TakeHealth", 1), prefix: My(nameof(HurtPrefix)), postfix: My(nameof(HurtPostfix)));
         harmony.Patch(Method(SlotType(main), "SaveSave", 0), prefix: My(nameof(SavePrefix)), finalizer: My(nameof(SaveFinalizer)));
-        BindSwitch(main);
-        harmony.Patch(Method(main, "ToggleKnight", 0), prefix: My(nameof(TogglePrefix), Priority.First),
-            postfix: My(nameof(TogglePostfix), Priority.Last));
-        harmony.Patch(Method(dataType, "MaxHealth", 0), prefix: My(nameof(AllowFullHeal)));
-        harmony.Patch(Method(dataType, "AddHealth", 1), postfix: My(nameof(NoteLateHeal)));
-        PatchDamage(harmony);
-        PatchDashTransition(harmony, hero);
         // 回标题时 0.7.1 也用 ToggleKnight 切回大黄蜂，那一次必须放行。它在这个方法的前缀里切，我们排在它前面。
         harmony.Patch(AccessTools.Method(typeof(GameManager), nameof(GameManager.ReturnToMainMenu)), prefix: My(nameof(QuitPrefix), Priority.First), finalizer: My(nameof(QuitFinalizer)));
-        // 这些入口是额外的适配点。以后小骑士改了签名，也不能连带撤掉战斗、快照和死亡处理。
-        try
+
+        // 从这里起都是额外的适配点。以后小骑士改了成员名，只关对不上的那一组，不能连带撤掉上面的死亡、无伤和存档保护。
+        watchToggle = !Extra("toggle-event", "切换的通知，改成每帧看 / switch event, checking every frame instead", _ =>
         {
-            var get = Method(dataType, "GetBool", 1);
-            var set = Method(dataType, "SetBool", 2);
-            harmony.Patch(get, prefix: My(nameof(ProgressBoolPrefix)));
-            harmony.Patch(set, prefix: My(nameof(ProgressSetBoolPrefix)));
-        }
-        catch (Exception e)
+            FieldInfo toggled = Field(main, "OnToggleKnight");
+            toggled.SetValue(plugin, Delegate.Combine((Delegate?)toggled.GetValue(plugin), new Action<bool>(OnToggled)));
+        });
+        Extra("charms", "护符重算 / charm refresh", _ => BindCharms(hero));
+        Extra("platform", "平台只加载一次 / load its platform once", h => h.Patch(
+            Method(main.Assembly.GetType("KIS.ProgressionManager") ?? throw new MissingMemberException("KIS.ProgressionManager"), "setupPlatform", 0),
+            prefix: My(nameof(LoadPlatformOnce))));
+        Extra("max-health", "他自己的血量上限 / his own maximum health", h => h.Patch(Method(dataType, "SetInt", 2), prefix: My(nameof(OwnMaxHealth))));
+        if (!Extra("switch", "途中切换角色 / mid-fight switching", h => PatchSwitch(h, main)))
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士神居解锁适配失败 / Knight unlock patch failed: {e.Message}");
+            // 接不上就退回 0.27 的规矩：只在大厅切。
+            Extra("lobby-switch", "只在大厅切换 / lobby-only switching", h => PatchLobbySwitch(h, main));
         }
-        try
+        Extra("carry", "万神殿带血 / pantheon carry", h =>
+        {
+            MethodInfo max = Method(dataType, "MaxHealth", 0), add = Method(dataType, "AddHealth", 1);
+            h.Patch(max, prefix: My(nameof(AllowFullHeal)));
+            h.Patch(add, postfix: My(nameof(NoteLateHeal)));
+        });
+        Extra("contact", "碰撞伤害 / contact damage", h => PatchDamage(h, hero));
+        Extra("dash", "超冲过门 / crystal dash through doors", h => PatchDashTransition(h, hero));
+        Extra("unlocks", "神居解锁 / Godhome unlocks", h =>
+        {
+            MethodInfo get = Method(dataType, "GetBool", 1), set = Method(dataType, "SetBool", 2);
+            h.Patch(get, prefix: My(nameof(ProgressBoolPrefix)));
+            h.Patch(set, prefix: My(nameof(ProgressSetBoolPrefix)));
+        });
+        Extra("interact", "交互 / interaction", h =>
         {
             knightCanInteract = Method(hero, "CanInteract", 0);
-            harmony.Patch(AccessTools.Method(typeof(HeroController), nameof(HeroController.CanInteract)), prefix: My(nameof(CanInteractPrefix)));
-        }
-        catch (Exception e)
-        {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士交互适配失败 / Knight interaction patch failed: {e.Message}");
-        }
+            h.Patch(AccessTools.Method(typeof(HeroController), nameof(HeroController.CanInteract)), prefix: My(nameof(CanInteractPrefix)));
+        });
+        Extra("soul-hud", "灵魂束缚的显示 / soul binding display", h =>
+            h.Patch(AccessTools.Method(typeof(GGCheckBoundSoul), nameof(GGCheckBoundSoul.OnEnter)), prefix: My(nameof(SoulHudPrefix))));
+    }
+
+    /// <summary>一组额外的适配。先把要用的成员都找齐再打补丁；中途出错就撤掉这一组，别的照常。</summary>
+    private static bool Extra(string id, string what, Action<Harmony> apply)
+    {
+        var harmony = new Harmony("local.silksong.godhome.knight." + id);
         try
         {
-            harmony.Patch(AccessTools.Method(typeof(GGCheckBoundSoul), nameof(GGCheckBoundSoul.OnEnter)), prefix: My(nameof(SoulHudPrefix)));
+            apply(harmony);
+            return true;
         }
         catch (Exception e)
         {
-            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士束缚显示适配失败 / Knight binding HUD patch failed: {e.Message}");
+            try
+            {
+                harmony.UnpatchSelf();
+            }
+            catch (Exception u)
+            {
+                GodhomePlugin.Log.LogWarning($"[Godhome] 撤掉小骑士适配出错 / removing Knight patches failed ({id}): {u.Message}");
+            }
+            GodhomePlugin.Log.LogWarning($"[Godhome] 小骑士适配的这一项没开，其余照常 / this part of the Knight support is off, the rest works: {what}: {e.Message}");
+            return false;
         }
-        FieldInfo toggled = Field(main, "OnToggleKnight");
-        toggled.SetValue(plugin, Delegate.Combine((Delegate?)toggled.GetValue(plugin), new Action<bool>(OnToggled)));
     }
 
     private static Type SlotType(Type main) => (AccessTools.Property(main, "current_data") ?? throw new MissingMemberException(main.Name + ".current_data")).PropertyType;
@@ -363,8 +388,10 @@ internal static partial class KnightCompat
                 return;
             }
         }
+        FixMaxHealth(kd);
         snapshotOwner = kd;
         usedKnight = Active;
+        parkedHornet = null;
         snapshot = JsonUtility.ToJson(kd);
     }
 
@@ -382,9 +409,16 @@ internal static partial class KnightCompat
             {
                 bool[] charms = Charms(kd);
                 CopyBack(snapshot, kd);
-                if (Active && !charms.SequenceEqual(Charms(kd)))
+                if (!charms.SequenceEqual(Charms(kd)))
                 {
-                    Call(charmUpdate);
+                    if (CharmsReady)
+                    {
+                        Call(charmUpdate!);
+                    }
+                    else
+                    {
+                        charmsStale = true;
+                    }
                 }
             }
         }
@@ -406,6 +440,7 @@ internal static partial class KnightCompat
     private static void Forget()
     {
         usedKnight = false;
+        parkedHornet = null;
         snapshot = null;
         snapshotOwner = null;
     }
@@ -504,7 +539,7 @@ internal static partial class KnightCompat
         {
             health(kd) = Math.Min(health(kd), MaxHealth(kd));
         }
-        Refresh(charms, (bound & Binding.Mask) != 0);
+        Refresh(charms || charmsStale, (bound & Binding.Mask) != 0);
     }
 
     /// <summary>解开束缚：改回套之前的值。</summary>
@@ -535,6 +570,12 @@ internal static partial class KnightCompat
     /// <summary>数值改了以后通知小骑士和它的血条、魂瓶（照前作 BossSequenceController.ApplyBindings / RestoreBindings 发的事件）。</summary>
     private static void Refresh(bool charms, bool masks)
     {
+        if (charms && !CharmsReady)
+        {
+            // 小骑士不在场上：护符的开关改了，算好的上限和攻速还是旧的。等他上场再算（Tick、OnToggled）。
+            charmsStale = true;
+            charms = false;
+        }
         if (!Active)
         {
             return;
@@ -546,12 +587,13 @@ internal static partial class KnightCompat
                 // 护符影响的攻速、血量上限在这里重算。它会顺带回满血，把原来的血放回去。
                 object kd = knightData()!;
                 int hp = health(kd), blue = healthBlue(kd);
-                Call(charmUpdate);
+                Call(charmUpdate!);
+                charmsStale = false;
                 health(kd) = Mathf.Clamp(hp, 0, MaxHealth(kd));
                 healthBlue(kd) = Math.Min(blue, healthBlue(kd));
             }
             PlayMakerFSM.BroadcastEvent("UPDATE NAIL DAMAGE");
-            if (masks && hudObject.GetValue(owner) is GameObject hud && hud != null)
+            if (masks && hudObject?.GetValue(owner) is GameObject hud && hud != null)
             {
                 // HERO HEALED FULL 只补空格，已经亮着的面具要重新走 Check Bound 才能上锁和解锁。
                 foreach (PlayMakerFSM fsm in hud.GetComponentsInChildren<PlayMakerFSM>())
@@ -614,18 +656,78 @@ internal static partial class KnightCompat
 
     private static void QuitFinalizer() => quitting = false;
 
+    /// <summary>接不上它的切换事件时，改成每帧看有没有换人。</summary>
+    private static bool watchToggle, watchedActive;
+
+    /// <summary>切换后每帧的收尾。</summary>
+    private static void WatchSwitch()
+    {
+        if (watchToggle && Active != watchedActive)
+        {
+            watchedActive = Active;
+            OnToggled(watchedActive);
+        }
+        ReclaimHornet();
+    }
+
+    /// <summary>回标题时它先切回大黄蜂，那一次不经过我们。存档失败、没退成的话，大黄蜂要拿回她自己的血和丝。</summary>
+    private static void ReclaimHornet()
+    {
+        if (parkedHornet != null && !Active && !quitting && HeroController.SilentInstance is { } hornet && hornet != null)
+        {
+            HornetTakesOver(hornet);
+        }
+    }
+
+    private static float platformSince = -1f;
+
+    /// <summary>
+    /// 每次切换，它都看一块平台加载好没有，没好就去额外加载 Tut_01b 场景。上一次还没加载完又切一次，就会重复加载：
+    /// 资源包报错，平台永远是空的，多出来的场景留着不走，之后每次进场都慢一拍，进哪一场都被当成进错场景
+    /// （第六十五轮实测：连着切两下就遇上了，那一局后面的战斗全打不成）。正在加载时不让它再开第二次。
+    /// </summary>
+    private static bool LoadPlatformOnce()
+    {
+        if (platformSince >= 0f && Time.realtimeSinceStartup - platformSince < 20f)
+        {
+            return false;
+        }
+        platformSince = Time.realtimeSinceStartup;
+        return true;
+    }
+
     private static void OnToggled(bool knight)
     {
+        Handoff? from = handoff;
+        handoff = null;
         try
         {
-            if (knight && bound != Binding.None && Active && ReferenceEquals(boundData, knightData()))
+            if (knight && Active)
             {
-                Press(boundData!);
+                if (bound != Binding.None && ReferenceEquals(boundData, knightData()))
+                {
+                    Press(boundData!);
+                }
+                else if (charmsStale)
+                {
+                    Refresh(true, false);
+                }
             }
         }
         catch (Exception e)
         {
             GodhomePlugin.Log.LogError($"[Godhome] 切成小骑士以后套束缚出错 / binding the Knight after a switch failed: {e}");
+        }
+        try
+        {
+            if (from != null && from.WasKnight != knight)
+            {
+                AfterSwitch(from);
+            }
+        }
+        catch (Exception e)
+        {
+            GodhomePlugin.Log.LogError($"[Godhome] 切换角色的收尾出错 / finishing the character switch failed: {e}");
         }
     }
 
@@ -711,6 +813,8 @@ internal static partial class KnightCompat
     {
         CheckVisible();
         KeepAwake();
+        WatchSwitch();
+        FinishFirstStart();
         CheckKnightHud();
     }
 
