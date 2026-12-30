@@ -269,6 +269,10 @@ internal static class Arena
         Step("interactables", () => ClearInteractables(b, roots));
         Step("waves", () => SkipWaves(b, scene, roots));
         Step("patches", () => ApplyPatches(b, scene, roots));
+        if (scene.name == b.Scene && b.Id is "lost_lace" or "tormented_trobbio")
+        {
+            Step("intro", () => ShortenIntro(b, roots));
+        }
         Step("end", () => InsertEnds(b, scene, roots));
         Step("wake", () => ResolveWake(b, roots));
         if (scene.name == b.Scene && Controller == null)
@@ -276,6 +280,20 @@ internal static class Arena
             Step("controller", () => BuildController(b, scene, roots));
         }
         GodhomePlugin.Log.LogInfo($"[Godhome] 场地 / arena {b.Id} @ {scene.name}（加载时 / at load）：{Summary}");
+    }
+
+    // 两场都只改本次进场的对象。找不到原版动作时保留原演出，不能影响战斗和结算。
+    private static void ShortenIntro(BossDef b, GameObject[] roots)
+    {
+        if (b.Arena.Wake is not { } wake || FindIn(roots, wake.Path) is not { } obj
+            || FsmOn(obj, wake.Fsm) is not { } control)
+        {
+            return;
+        }
+        bool applied = b.Id == "lost_lace"
+            ? LostLaceIntro.TryApply(Door, FindIn(roots, "Boss Control/door_entry")?.GetComponent<TransitionPoint>(), control)
+            : TormentedTrobbioIntro.TryApply(control);
+        GodhomePlugin.Log.LogInfo($"[Godhome] 出场 / intro {b.Id}: {(applied ? "short" : "original")}");
     }
 
     /// <summary>

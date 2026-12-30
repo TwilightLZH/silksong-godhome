@@ -2624,6 +2624,14 @@
             "required": true
           },
           {
+            "$comment": "保留关门、镜头和破茧全过程。原版在 0.25 秒后发 STOP 结束丝茧的心跳循环，再进入 Burst Anim。",
+            "type": "wait",
+            "path": "Boss Scene/Intro Sequence",
+            "fsm": "First Challenge",
+            "state": "Wait For Beat End",
+            "float": 0.4
+          },
+          {
             "type": "holdInput",
             "path": "Boss Scene/Intro Sequence",
             "fsm": "First Challenge",
@@ -4536,7 +4544,7 @@
         "own": true
       },
       "arena": {
-        "$comment": "重打出场的蕾丝在 x 38.0，背景的 Silk_body 在 x 45.15。门放两者中间，在原生开场触发范围内。来历：到 0.10.7 门在 46.0（Intro Control 的 Start Range：x 38.7–59.8，y 3.6–32.7）；开战看 Intro Control 离开 Idle，之后的开场演出约 19 秒。0.10.8（PR #2）门挪到 41.6，演出期间用 holdInput 锁住输入。",
+        "$comment": "LostLaceIntro 在原门和落地事件都可用时设置 EncounteredLostLace，复用原版下落和重战登场。原门不可用时沿用初见，门放在开场触发范围内。两条路径分别从 Encountered 和 Idle 唤醒。",
         "health": {
           "Lost Lace Boss": 1800
         },
@@ -4548,7 +4556,7 @@
         "wake": {
           "path": "Boss Control/Intro Control",
           "fsm": "Control",
-          "state": "Idle"
+          "state": "Idle|Encountered"
         },
         "end": [
           {
@@ -4562,7 +4570,7 @@
             "type": "holdInput",
             "path": "Boss Control/Intro Control",
             "fsm": "Control",
-            "state": "Scene Setup|Take Control|Start Silk Breath|Taunt Start|Silk Fade Up|Silk Acknowledge|Lace Emerge|Lace Re-emerge|Lace Roar|Silk Scream|Title Up|Hornet Anim|Start Lace|Darkness Out|Title Up 2|Hornet Anim 2|Start Lace 2",
+            "state": "Encountered|Scene Setup|Take Control|Start Silk Breath|Taunt Start|Silk Fade Up|Silk Acknowledge|Lace Emerge|Lace Re-emerge|Lace Roar|Silk Scream|Title Up|Hornet Anim|Start Lace|Darkness Out|Title Up 2|Hornet Anim 2|Start Lace 2",
             "required": true
           }
         ]
