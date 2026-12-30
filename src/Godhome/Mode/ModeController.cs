@@ -158,12 +158,14 @@ internal sealed class ModeController : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        ToolItemManager.OnEquippedStateChanged += healthHud.EquipmentChanged;
         SceneEvents.Loaded += OnUnitySceneLoaded;
         SceneEvents.Unloaded += OnUnitySceneUnloaded;
     }
 
     private void OnDestroy()
     {
+        ToolItemManager.OnEquippedStateChanged -= healthHud.EquipmentChanged;
         if (ReferenceEquals(Instance, this))
         {
             // 织针束缚压着实时数据里的织针等级（Bindings）：控制器没了也要改回去，不留在内存里的存档数据上。
@@ -662,6 +664,7 @@ internal sealed class ModeController : MonoBehaviour
         CheckFightHud();
         CheckSilkHud();
         CheckPearlHud(gm);
+        healthHud.Check(gm);
         KnightCompat.Tick();
 
         switch (State)
@@ -1853,6 +1856,7 @@ internal sealed class ModeController : MonoBehaviour
 
     private static readonly HarmonyLib.AccessTools.FieldRef<SilkSpool, Transform> SpoolCapR = HarmonyLib.AccessTools.FieldRefAccess<SilkSpool, Transform>("capR");
 
+    private readonly HealthHud healthHud = new();
     private bool pearlHudPending;
 
     internal void RequestPearlHudSync() => pearlHudPending = true;

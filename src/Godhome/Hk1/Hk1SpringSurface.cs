@@ -52,6 +52,7 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
 
     private static bool enteringOurs;
     private static SurfaceWaterRegion? enteredRegion;
+    private readonly SpringLifeblood lifeblood = new();
     private static readonly List<(BoxCollider2D Box, Vector2 Size, Vector2 Offset)> lifted = new(2);
 
     internal static bool FeetLifted => lifted.Count != 0 && lifted[0].Box != null;
@@ -60,6 +61,15 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     {
         enteredRegion = region;
         enteringOurs = region != null && Owns(region);
+    }
+
+    internal static SpringLifeblood? CurrentSpring => enteringOurs && enteredRegion != null
+        && enteredRegion.TryGetComponent(out Hk1SpringSurface spring) && spring.isActiveAndEnabled
+        ? spring.lifeblood : null;
+
+    private void LateUpdate()
+    {
+        lifeblood.FinishPending();
     }
 
     internal static bool TryExitKnightWater(HeroWaterController water)
@@ -140,6 +150,7 @@ internal sealed class Hk1SpringSurface : MonoBehaviour
     // 前作温泉的区域在场景里被关掉、大黄蜂正泡在这块水里时，补上出水：不然她在岸上也一直游着、碰撞体收着（审查）。
     private void OnDisable()
     {
+        lifeblood.FinishPending();
         // 1.1 起主角还没就位时碰到水面，入水挂在 heroInPosition 回调上，回调只看 heroColliderInside：
         // 水面关掉时清掉，免得就位后进了这块已经关掉的水（Codex 审查 1.1 适配）。
         if (Region != null)
@@ -319,6 +330,7 @@ internal static class Hk1SpringSwimPatch
         if (__instance.CurrentState != HeroWaterController.States.Inactive)
         {
             Hk1SpringSurface.LiftFeet(__instance);
+            Hk1SpringSurface.CurrentSpring?.CheckOnEntry();
         }
     }
 
